@@ -17,7 +17,10 @@ test("final projection returns only local AGENTS files and attributed addenda", 
   const project = projection.projectLocalPromptSources
   assert.ok(typeof project === "function")
   assert.deepEqual(
-    project([agents, other], [addendum], sections.addendum, sections),
+    project([agents, other], [addendum], sections.addendum, {
+      project_context: `<project_context>\n${sections.project_context}\n</project_context>`,
+      addendum: `<addendum>\n${sections.addendum}\n</addendum>`,
+    }),
     [addendum, agents],
   )
   assert.deepEqual(

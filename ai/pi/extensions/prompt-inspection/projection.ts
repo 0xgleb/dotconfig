@@ -40,6 +40,17 @@ interface FinalLocalSections {
   readonly addendum?: string | null
 }
 
+const sectionBody = (
+  name: keyof FinalLocalSections,
+  section: string | null | undefined,
+): string | undefined => {
+  const opening = `<${name}>\n`
+  const closing = `\n</${name}>`
+  if (!section?.startsWith(opening) || !section.endsWith(closing))
+    return undefined
+  return section.slice(opening.length, -closing.length)
+}
+
 export const projectLocalPromptSources = (
   loadedContext: readonly LocalInstruction[],
   loadedAddenda: readonly LocalInstruction[],
@@ -56,13 +67,13 @@ export const projectLocalPromptSources = (
   return [
     ...includedAddenda(
       loadedAddenda,
-      sections?.addendum ?? undefined,
+      sectionBody("addendum", sections?.addendum),
       assembledAddendum,
     ),
     ...includedInstructions(
       loadedContext,
       admitted,
-      sections?.project_context ?? undefined,
+      sectionBody("project_context", sections?.project_context),
     ),
   ]
 }
