@@ -2,7 +2,7 @@ use std/assert
 
 # The fake executable is the external package boundary, not copied package code.
 def stub [path: path, body: string] {
-  [$"#!($nu.current-exe) --no-config-file" $body ""]
+  [$"#!($nu.current-exe) --no-config-file", $body, ""]
   | str join (char newline)
   | save $path
   ^chmod +x $path
@@ -39,16 +39,44 @@ def verify-consumer [fixture: path] {
   | save --force $module
 
   let cases = [
-    {code: 'fj', provider: git, args: [status]}
-    {code: 'fj issue list --state all --limit 2', provider: metagenda, args: [issue list --state all --limit "2"]}
-    {code: 'fj issue view "42" --comments', provider: metagenda, args: [issue view "42" --comments]}
-    {code: 'fj issue view "42" --web', provider: metagenda, args: [issue view "42" --web]}
-    {code: 'fj pr list --search "two words; literal text"', provider: metagenda, args: [pr list --search "two words; literal text"]}
-    {code: 'fj pr view', provider: metagenda, args: [pr view]}
-    {code: 'fj pr view "feature/topic" --comments', provider: metagenda, args: [pr view feature/topic --comments]}
-    {code: 'fj pr view --web --comments', provider: metagenda, args: [pr view --web --comments]}
-    {code: 'fj add "file with spaces"', provider: git, args: [add "file with spaces"]}
-    {code: 'fj pr create --draft', provider: gh, args: [pr create --draft]}
+    { code: 'fj', provider: git, args: [status] }
+    {
+      code: 'fj issue list --state all --limit 2'
+      provider: metagenda
+      args: [issue, list, --state, all, --limit, "2"]
+    }
+    {
+      code: 'fj issue view "42" --comments'
+      provider: metagenda
+      args: [issue, view, "42", --comments]
+    }
+    {
+      code: 'fj issue view "42" --web'
+      provider: metagenda
+      args: [issue, view, "42", --web]
+    }
+    {
+      code: 'fj pr list --search "two words; literal text"'
+      provider: metagenda
+      args: [pr, list, --search, "two words; literal text"]
+    }
+    { code: 'fj pr view', provider: metagenda, args: [pr, view] }
+    {
+      code: 'fj pr view "feature/topic" --comments'
+      provider: metagenda
+      args: [pr, view, feature/topic, --comments]
+    }
+    {
+      code: 'fj pr view --web --comments'
+      provider: metagenda
+      args: [pr, view, --web, --comments]
+    }
+    {
+      code: 'fj add "file with spaces"'
+      provider: git
+      args: [add, "file with spaces"]
+    }
+    { code: 'fj pr create --draft', provider: gh, args: [pr, create, --draft] }
   ]
 
   with-env {PATH: ($env.PATH | prepend $bin), HOME: $fixture} {

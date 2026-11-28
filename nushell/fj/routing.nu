@@ -86,7 +86,9 @@ const git_commands = [
 #   <git verb> [..]   -> git
 #   help | --help|-h  -> help
 #   anything else     -> unknown
-export def fj-route [...args: string]: nothing -> record<tool: string, args: list<string>> {
+export def fj-route [
+  ...args: string
+]: nothing -> record<tool: string, args: list<string>> {
   if ($args | length) == 0 {
     return { tool: "status", args: [] }
   }
@@ -119,16 +121,12 @@ export def fj-route [...args: string]: nothing -> record<tool: string, args: lis
 # the environment. Retain cwd/home arguments for caller compatibility; paths no
 # longer select a special organization-specific backend.
 export def vcs-backend [
-  cwd: string               # absolute working directory
-  home: string              # home directory prefix (e.g. $env.HOME)
-  gitbutler_managed: bool   # whether HEAD is on a gitbutler/* branch
-  is_main_worktree: bool    # whether current top-level is the first worktree
+  cwd: string # absolute working directory
+  home: string # home directory prefix (e.g. $env.HOME)
+  gitbutler_managed: bool # whether HEAD is on a gitbutler/* branch
+  is_main_worktree: bool # whether current top-level is the first worktree
 ]: nothing -> string {
-  if $gitbutler_managed and $is_main_worktree {
-    "but"
-  } else {
-    "git"
-  }
+  if $gitbutler_managed and $is_main_worktree { "but" } else { "git" }
 }
 
 # Verb translations from fj's stack-style commands to the
@@ -141,7 +139,7 @@ const but_translations = {
   ls: [status]
   ll: [status]
   modify: [amend]
-  ss: [push all]
+  ss: [push, all]
   submit: [push]
   sync: [pull]
   squash: [squash]
@@ -149,7 +147,7 @@ const but_translations = {
   move: [move]
   reorder: [move]
   rename: [reword]
-  create: [branch new]
+  create: [branch, new]
   co: [apply]
   checkout: [apply]
   untrack: [unapply]
@@ -161,14 +159,14 @@ const but_translations = {
 # unambiguous Git equivalent are listed;
 # the rest are unsupported on git.
 const git_translations = {
-  modify: [commit --amend]
-  ss: [push --force-with-lease]
+  modify: [commit, --amend]
+  ss: [push, --force-with-lease]
   submit: [push]
   sync: [pull]
   co: [checkout]
   checkout: [checkout]
-  create: [checkout -b]
-  rename: [branch -m]
+  create: [checkout, -b]
+  rename: [branch, -m]
 }
 
 # Translate a logical stack command to the active backend, mapping both the
@@ -187,15 +185,19 @@ export def resolve-stack [
   }
 
   let verb = ($route.args | first)
-  if $backend not-in ["but" "git"] {
-    return { tool: "unsupported", args: [$verb $backend] }
+  if $backend not-in ["but", "git"] {
+    return { tool: "unsupported", args: [$verb, $backend] }
   }
   let rest = ($route.args | skip 1)
-  let table = if $backend == "but" { $but_translations } else { $git_translations }
+  let table = if $backend == "but" {
+    $but_translations
+  } else {
+    $git_translations
+  }
   let mapped = ($table | get -o $verb)
 
   if $mapped == null {
-    { tool: "unsupported", args: [$verb $backend] }
+    { tool: "unsupported", args: [$verb, $backend] }
   } else {
     { tool: $backend, args: ($mapped | append $rest) }
   }
@@ -210,7 +212,9 @@ export def protected-push-blocked [
   current_branch: string
 ]: nothing -> bool {
   let verb = ($raw.args | first | default "")
-  ($raw.tool == "stack") and ($verb == "ss") and ($backend in ["git" "but"]) and ($current_branch in ["master" "main"])
+  ($raw.tool == "stack") and ($verb == "ss") and (
+    $backend in ["git", "but"]
+  ) and ($current_branch in ["master", "main"])
 }
 
 # Encode an absolute path the way Claude Code names its per-directory
@@ -232,9 +236,18 @@ export def pi-project-dirname [path: string]: nothing -> string {
   $"--($safe)--"
 }
 
-def session-args [has_session: bool, start_fresh: bool, resume_flags: list<string>, args: list<string>]: nothing -> list<string> {
+def session-args [
+  has_session: bool
+  start_fresh: bool
+  resume_flags: list<string>
+  args: list<string>
+]: nothing -> list<string> {
   let steers_session = ($args | any {|arg| $arg in $resume_flags })
-  if $has_session and not ($start_fresh or $steers_session) { ["--continue"] } else { [] }
+  if $has_session and not ($start_fresh or $steers_session) {
+    ["--continue"]
+  } else {
+    []
+  }
 }
 
 export def pi-session-id-from-path [path: path]: nothing -> string {
@@ -271,11 +284,7 @@ export def replace-pi-continue [
 ]: nothing -> list<string> {
   $args
   | each {|arg|
-      if $arg == "--continue" {
-        ["--session" $session_id]
-      } else {
-        [$arg]
-      }
+      if $arg == "--continue" { ["--session", $session_id] } else { [$arg] }
     }
   | flatten
 }
@@ -285,9 +294,13 @@ export def live-safe-pi-resume-route [
   ordered_session_ids: list<string>
   active_session_ids: list<string>
 ]: nothing -> record {
-  if ($route.tool != "pi") or (not ("--continue" in $route.args)) { return $route }
+  if ($route.tool != "pi") or (not ("--continue" in $route.args)) {
+    return $route
+  }
   let latest = ($ordered_session_ids | get 0?)
-  if ($latest == null) or ($latest not-in $active_session_ids) { return $route }
+  if ($latest == null) or ($latest not-in $active_session_ids) {
+    return $route
+  }
   let selected = (
     select-inactive-pi-session $ordered_session_ids $active_session_ids
     | get 0?
@@ -313,9 +326,25 @@ export def --wrapped clanker-route [
   let wants_claude = ("--claude" in $args)
   let wants_dispatcher = ("--dispatcher" in $args)
   let start_fresh = ("--new" in $args)
-  let forwarded = ($args | where {|arg| $arg not-in ["--claude" "--new" "--dispatcher"] })
+  let forwarded = (
+    $args | where {|arg| $arg not-in ["--claude", "--new", "--dispatcher"] }
+  )
   if $wants_dispatcher {
-    let resume = (session-args $pi_has_session $start_fresh ["--continue" "-c" "--resume" "-r" "--session" "--session-id" "--fork"] $forwarded)
+    let resume = (
+      session-args
+        $pi_has_session
+        $start_fresh
+        [
+          "--continue"
+          "-c"
+          "--resume"
+          "-r"
+          "--session"
+          "--session-id"
+          "--fork"
+        ]
+        $forwarded
+    )
     let prompt = if ($forwarded | is-empty) and ($resume | is-empty) {
       ["/loop 10m /register"]
     } else {
@@ -325,7 +354,7 @@ export def --wrapped clanker-route [
       tool: "pi-dispatcher"
       cwd: $dispatcher_root
       args: (
-        ["--model" "ollama/qwen3.5:9b"]
+        ["--model", "ollama/qwen3.5:9b"]
         | append $resume
         | append $forwarded
         | append $prompt
@@ -333,22 +362,47 @@ export def --wrapped clanker-route [
     }
   }
   if $wants_claude {
-    let resume = (session-args $claude_has_session $start_fresh ["--continue" "-c" "--resume" "-r" "--from-pr"] $forwarded)
+    let resume = (
+      session-args
+        $claude_has_session
+        $start_fresh
+        ["--continue", "-c", "--resume", "-r", "--from-pr"]
+        $forwarded
+    )
     let remote = if $remote_control { ["--remote-control"] } else { [] }
     {
       tool: "claude"
-      args: ([
-        "--settings"
-        '{"effortLevel": "high", "enableWorkflows": true, "tui": "fullscreen"}'
-        "--permission-mode"
-        "auto"
-      ] | append $remote | append $resume | append $forwarded)
+      args: (
+        [
+          "--settings"
+          '{"effortLevel": "high", "enableWorkflows": true, "tui": "fullscreen"}'
+          "--permission-mode"
+          "auto"
+        ]
+        | append $remote
+        | append $resume
+        | append $forwarded
+      )
     }
   } else {
-    let resume = (session-args $pi_has_session $start_fresh ["--continue" "-c" "--resume" "-r" "--session" "--session-id" "--fork"] $forwarded)
+    let resume = (
+      session-args
+        $pi_has_session
+        $start_fresh
+        [
+          "--continue"
+          "-c"
+          "--resume"
+          "-r"
+          "--session"
+          "--session-id"
+          "--fork"
+        ]
+        $forwarded
+    )
     {
       tool: "pi"
-      args: (["--thinking" "high"] | append $resume | append $forwarded)
+      args: (["--thinking", "high"] | append $resume | append $forwarded)
     }
   }
 }

@@ -1,5 +1,5 @@
 use std/assert
-use workflow.nu [strip-comments execute]
+use workflow.nu [strip-comments, execute]
 use check.test.nu [with-check-fixture]
 
 def with-workflow-fixture [block: closure] {
@@ -114,7 +114,7 @@ def "test execute rejects files created during checks" [] {
 }
 
 def "test execute supports editor arguments without evaluating shell text" [] {
-  for style in [bare double single escaped literal-path] {
+  for style in [bare, double, single, escaped, literal-path] {
     with-check-fixture {|root, bin|
       let editor = ($bin | path join "fixture editor")
       let editor_arguments = ($bin | path join editor-arguments.nuon)
@@ -165,10 +165,10 @@ def "test execute supports editor arguments without evaluating shell text" [] {
 
 def "test execute rejects malformed editor commands" [] {
   for case in [
-    {raw: '"unterminated', message: "invalid EDITOR quoting"}
-    {raw: 'fixture-editor \', message: "invalid EDITOR quoting"}
-    {raw: '', message: "EDITOR executable is empty"}
-    {raw: '""', message: "EDITOR executable is empty"}
+    { raw: '"unterminated', message: "invalid EDITOR quoting" }
+    { raw: 'fixture-editor \', message: "invalid EDITOR quoting" }
+    { raw: '', message: "EDITOR executable is empty" }
+    { raw: '""', message: "EDITOR executable is empty" }
   ] {
     with-check-fixture {|root, bin|
       let rejected = try {
@@ -211,8 +211,7 @@ def "test strip-comments editor template with context" [] {
 
 def "test strip-comments multiple comments with context" [] {
   let input = (
-    "# line one\n# line two\n"
-    + "my actual context\nmore context"
+    "# line one\n# line two\n" + "my actual context\nmore context"
   )
   assert equal (
     strip-comments $input
@@ -235,24 +234,26 @@ def "test strip-comments whitespace only" [] {
 
 def main [] {
   print "Running fj workflow tests..."
-  let tests = (scope commands
+  let tests = (
+    scope commands
     | where (
-      ($it.type == "custom")
-      and ($it.name | str starts-with "test ")
-    )
-    | get name)
+        ($it.type == "custom") and ($it.name | str starts-with "test ")
+      )
+    | get name
+  )
 
-  let test_commands = ($tests
+  let test_commands = (
+    $tests
     | each {|t|
       $"($t); print '  ok ($t)'"
     }
-    | str join "; ")
+    | str join "; "
+  )
 
   ^$nu.current-exe --no-config-file --no-history --commands (
     $"source ($env.CURRENT_FILE); ($test_commands)"
   )
   print (
-    $"(ansi green)All ($tests | length) tests passed"
-    + $"(ansi reset)"
+    $"(ansi green)All ($tests | length) tests passed" + $"(ansi reset)"
   )
 }

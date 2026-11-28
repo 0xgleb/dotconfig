@@ -660,7 +660,7 @@ def "test run-apply propagates copy failures and retains the plan" [] {
 }
 
 def "test run-apply rejects missing sources before writing any action" [] {
-  for direction in [create forward reverse] {
+  for direction in [create, forward, reverse] {
     with-temp-dir {|dir|
       let org = $"($dir)/org"
       let repo = $"($org)/repo"
@@ -792,13 +792,17 @@ def "test run-apply aborts on source drift" [] {
 
 def main [] {
   print "Running md lib tests..."
-  let tests = (scope commands
+  let tests = (
+    scope commands
     | where ($it.type == "custom") and ($it.name | str starts-with "test ")
-    | get name)
+    | get name
+  )
 
-  let test_commands = ($tests
+  let test_commands = (
+    $tests
     | each {|test_name| $"($test_name); print '  ok ($test_name)'" }
-    | str join "; ")
+    | str join "; "
+  )
 
   nu --commands $"source ($env.CURRENT_FILE); ($test_commands)"
   print $"(ansi green)All ($tests | length) tests passed(ansi reset)"

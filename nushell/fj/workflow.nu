@@ -4,13 +4,17 @@ use routing.nu [claude-project-dirname]
 def claude-has-session []: nothing -> bool {
   let dirname = (claude-project-dirname $env.PWD)
   let project_dir = $"($env.HOME)/.claude/projects/($dirname)"
-  ($project_dir | path exists) and ((glob $"($project_dir)/*.jsonl") | is-not-empty)
+  ($project_dir | path exists) and (
+    (glob $"($project_dir)/*.jsonl") | is-not-empty
+  )
 }
 
 # Quotes group EDITOR arguments; backslashes escape outside single quotes.
 # This tokenizes data without shell expansion or evaluation.
 def editor-arguments [raw: string]: nothing -> list<string> {
-  if ($raw | path exists) { return [$raw] }
+  if ($raw | path exists) {
+    return [$raw]
+  }
   mut arguments = []
   mut word = ""
   mut quote = ""
@@ -27,7 +31,7 @@ def editor-arguments [raw: string]: nothing -> list<string> {
       $started = true
     } else if $quote == '"' {
       if $character == '"' { $quote = "" } else { $word += $character }
-    } else if $character in ["'" '"'] {
+    } else if $character in ["'", '"'] {
       $quote = $character
       $started = true
     } else if $character =~ '\s' {
@@ -41,10 +45,18 @@ def editor-arguments [raw: string]: nothing -> list<string> {
       $started = true
     }
   }
-  if $escaped or $quote != "" { error make {msg: "invalid EDITOR quoting"} }
-  if $started { $arguments = ($arguments | append $word) }
-  if ($arguments | is-empty) { error make {msg: "EDITOR executable is empty"} }
-  if $arguments.0 == "" { error make {msg: "EDITOR executable is empty"} }
+  if $escaped or $quote != "" {
+    error make {msg: "invalid EDITOR quoting"}
+  }
+  if $started {
+    $arguments = ($arguments | append $word)
+  }
+  if ($arguments | is-empty) {
+    error make {msg: "EDITOR executable is empty"}
+  }
+  if $arguments.0 == "" {
+    error make {msg: "EDITOR executable is empty"}
+  }
   $arguments
 }
 
@@ -66,10 +78,10 @@ export def strip-comments [
   raw: string
 ]: nothing -> string {
   $raw
-    | lines
-    | where { not ($in | str starts-with "#") }
-    | str join "\n"
-    | str trim
+  | lines
+  | where { not ($in | str starts-with "#") }
+  | str join "\n"
+  | str trim
 }
 
 export def execute [] {
@@ -83,12 +95,14 @@ export def execute [] {
     if $result.passed {
       print $"\n(ansi green_bold)checks passed(ansi reset)\n"
       let working = (do { ^git diff --quiet } | complete)
-      if $working.exit_code not-in [0 1] {
+      if $working.exit_code not-in [0, 1] {
         error make {msg: ("cannot compare working tree: " + $working.stderr)}
       }
       let current_tree = (^git write-tree)
       let untracked = (^git ls-files --others --exclude-standard)
-      if $working.exit_code != 0 or $current_tree != $checked_tree or ($untracked | is-not-empty) {
+      if $working.exit_code != 0 or $current_tree != $checked_tree or (
+        $untracked | is-not-empty
+      ) {
         error make {msg: "repository changed during checks; rerun fj do"}
       }
       let staged = (do { ^git diff --cached --quiet } | complete)

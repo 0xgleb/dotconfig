@@ -1,8 +1,8 @@
-{ vault:
-    "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/repos",
-    orgs: [
-        "~/code/0xgleb/",
-        "~/code/data-cartel/",
-        "~/code/rainlanguage/"
-    ]
+{
+  vault: "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/repos"
+  orgs: [
+    "~/code/0xgleb/"
+    "~/code/data-cartel/"
+    "~/code/rainlanguage/"
+  ]
 }
