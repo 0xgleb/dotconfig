@@ -1,6 +1,7 @@
 {
   "version": 1,
   "enabled": true,
+  "minimalist": true,
   "separator": "dot",
   "lines": [
     [
@@ -13,6 +14,13 @@
     ]
   ],
   "extensionStatusRow": {
-    "hiddenKeys": ["activity-phase"]
+    "hiddenKeys": [
+      "activity-phase",
+      "auto-reload",
+      "browser-control",
+      "disk-pressure",
+      "issue-tasks",
+      "owner-allowance"
+    ]
   }
 }

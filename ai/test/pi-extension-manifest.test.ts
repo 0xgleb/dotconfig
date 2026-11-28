@@ -10,6 +10,39 @@ const manifest = JSON.parse(
 )
 const extensions: unknown = manifest.pi?.extensions
 
+const footer = JSON.parse(
+  readFileSync(new URL("../pi/footer.settings.json", import.meta.url), "utf8"),
+)
+
+test("managed footer renders one row of values without duplicate status text", () => {
+  assert.equal(footer.minimalist, true)
+  assert.deepEqual(
+    footer.lines.map((line: { type: string }[]) =>
+      line.map(widget => widget.type),
+    ),
+    [
+      [
+        "cwd",
+        "flex-separator",
+        "model",
+        "thinking-level",
+        "context",
+        "context-window",
+      ],
+    ],
+  )
+  for (const key of [
+    "activity-phase",
+    "auto-reload",
+    "browser-control",
+    "disk-pressure",
+    "issue-tasks",
+    "owner-allowance",
+  ]) {
+    assert.ok(footer.extensionStatusRow.hiddenKeys.includes(key), key)
+  }
+})
+
 test("managed Pi package loads coordination extensions in normal sessions", () => {
   assert.ok(Array.isArray(extensions))
   assert.equal(extensions.includes("./activity-status/index.ts"), true)
