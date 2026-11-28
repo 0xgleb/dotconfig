@@ -1,4 +1,7 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent"
 import { Text } from "@earendil-works/pi-tui"
 import {
   includedAddenda,
@@ -7,6 +10,31 @@ import {
 } from "./projection.ts"
 
 const WIDGET = "local-prompt-inspection"
+
+export const renderLocalPromptInspection = (
+  ctx: Pick<ExtensionContext, "mode" | "ui">,
+  local: readonly LocalInstruction[],
+): void => {
+  if (ctx.mode !== "tui") return
+  if (local.length === 0) {
+    ctx.ui.setWidget(WIDGET, undefined)
+    return
+  }
+  ctx.ui.setWidget(WIDGET, () => ({
+    invalidate() {},
+    render(width) {
+      const expanded = ctx.ui.getToolsExpanded()
+      const text = local
+        .map(({ path, content }) => (expanded ? `${path}\n${content}` : path))
+        .join("\n\n")
+      const printable = text.replace(
+        /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu,
+        character => JSON.stringify(character).slice(1, -1),
+      )
+      return new Text(printable, 0, 0).render(width)
+    },
+  }))
+}
 
 export const installLocalPromptInspection = (
   pi: Pick<ExtensionAPI, "on">,
@@ -46,25 +74,7 @@ export const installLocalPromptInspection = (
     }
     const files = includedInstructions(sources, admitted, projectContext)
     const addenda = includedAddenda(localAddenda, addendum)
-    const local = [...addenda, ...files]
-    if (local.length === 0) {
-      ctx.ui.setWidget(WIDGET, undefined)
-      return
-    }
-    ctx.ui.setWidget(WIDGET, () => ({
-      invalidate() {},
-      render(width) {
-        const expanded = ctx.ui.getToolsExpanded()
-        const text = local
-          .map(({ path, content }) => (expanded ? `${path}\n${content}` : path))
-          .join("\n\n")
-        const printable = text.replace(
-          /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu,
-          character => JSON.stringify(character).slice(1, -1),
-        )
-        return new Text(printable, 0, 0).render(width)
-      },
-    }))
+    renderLocalPromptInspection(ctx, [...addenda, ...files])
   })
 
   pi.on("session_shutdown", (_event, ctx) => {
