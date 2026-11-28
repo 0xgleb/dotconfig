@@ -137,6 +137,16 @@ test("long external arguments are separated from neighboring statements", () => 
   )
 })
 
+test("long external flags and quoted arguments reflow without splitting literals", () => {
+  assert.equal(
+    breakAtNushellBoundaries(
+      'gh issue list --search "one two" --json number,title',
+      25,
+    ),
+    '(gh\n  issue\n  list\n  --search\n  "one two"\n  --json\n  number,title\n)',
+  )
+})
+
 test("a long simple external invocation uses Nushell multiline arguments", () => {
   assert.equal(
     breakAtNushellBoundaries("^printf fixture alpha bravo charlie", 24),

@@ -38,7 +38,10 @@ export const breakAtNushellBoundaries = (
         const list = reflowLoopList(line, width)
         if (list !== line) return list
         const command = line.trimStart()
-        if (!/^(?:if\s|.*\bwhere\s+\{\|)/u.test(command)) return line
+        if (
+          !/^(?:if\s|gh\s|\^[a-zA-Z][\w-]*\s|.*\bwhere\s+\{\|)/u.test(command)
+        )
+          return line
         const indent = line.slice(0, line.length - command.length)
         return breakAtNushellBoundaries(
           command,
@@ -142,10 +145,14 @@ export const breakAtNushellBoundaries = (
   if (quote || stack.length > 0) return text
   if (breaks.length === 0) {
     const command = text.trim()
-    if (!/^\^[a-zA-Z][\w-]*(?: +[a-zA-Z0-9][\w.-]*){2,}$/u.test(command))
-      return text
-    const [head, ...args] = command.split(/ +/u)
-    return [`(${head}`, ...args.map(arg => `  ${arg}`), ")"].join("\n")
+    const invocation = /^(\^[a-zA-Z][\w-]*|gh)( +.*)$/u.exec(command)
+    if (!invocation?.[1] || !invocation[2]) return text
+    const [, head, tail] = invocation
+    const args = tail.match(/(?: +)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[\w.,/-]+)+/gu)
+    if (!args || args.length < 2 || args.join("") !== tail) return text
+    return [`(${head}`, ...args.map(arg => `  ${arg.trimStart()}`), ")"].join(
+      "\n",
+    )
   }
 
   let offset = 0
