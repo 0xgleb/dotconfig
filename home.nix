@@ -86,8 +86,9 @@ let
       ${but-unwrapped}/bin/but "$@"
   '';
 
+  unstable = import ./ai/pi/host/with-local-prompt-inspection.nix unstableBase;
   system = pkgs.stdenv.hostPlatform.system;
-  unstable = import inputs.nixpkgs-unstable {
+  unstableBase = import inputs.nixpkgs-unstable {
     inherit system;
     config.allowUnfree = true;
   };
