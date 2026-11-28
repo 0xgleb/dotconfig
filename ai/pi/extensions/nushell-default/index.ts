@@ -50,18 +50,9 @@ const insetCardContent = (body: Component): Component => ({
   invalidate: () => body.invalidate(),
 })
 
-export const renderNushellCall = (
-  args: BashToolInput,
-  theme: Pick<Theme, "fg" | "bold">,
-  highlight: (script: string) => string | undefined = highlightNushellPreview,
-  readOutcome: () => string | undefined = () => undefined,
-  expanded = false,
-): Component => {
-  const command =
-    typeof args.command === "string" && args.command.length > 0
-      ? args.command
-      : "..."
+type PreviewHighlighter = (script: string) => string | undefined
 
+const preparePreview = (command: string, highlight: PreviewHighlighter) => {
   const display = formatCommandForDisplay(command)
   const broken = breakAtNushellBoundaries(display, 0)
   const colored = highlight(display)
@@ -77,6 +68,35 @@ export const renderNushellCall = (
           .map(line => [stripVTControlCharacters(line), line] as const) ?? [],
     ),
   )
+  return { command, highlight, display, colorsByLine }
+}
+
+const preparedPreviews = new WeakMap<
+  object,
+  ReturnType<typeof preparePreview>
+>()
+
+export const renderNushellCall = (
+  args: BashToolInput,
+  theme: Pick<Theme, "fg" | "bold">,
+  highlight: PreviewHighlighter = highlightNushellPreview,
+  readOutcome: () => string | undefined = () => undefined,
+  expanded = false,
+  previewOwner?: object,
+): Component => {
+  const command =
+    typeof args.command === "string" && args.command.length > 0
+      ? args.command
+      : "..."
+  const cached = previewOwner && preparedPreviews.get(previewOwner)
+  const prepared =
+    cached && cached.command === command && cached.highlight === highlight
+      ? cached
+      : preparePreview(command, highlight)
+  if (previewOwner && prepared !== cached)
+    preparedPreviews.set(previewOwner, prepared)
+  const { display, colorsByLine } = prepared
+
   return insetCardContent({
     render: width => {
       latestNushellTuiWidth = width
@@ -186,6 +206,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         undefined,
         () => outcomes.get(context.state),
         context.expanded,
+        context.state,
       ),
     renderResult(result, options, theme, context) {
       const original = definition.renderResult?.(

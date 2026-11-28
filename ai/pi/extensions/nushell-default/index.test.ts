@@ -76,6 +76,36 @@ test("syntax-aware continuation rows retain highlighting", async () => {
   assert.doesNotMatch(clipped, /\u001b\[0m/)
 })
 
+test("disclosure changes reuse preparation for the same card and command", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const state = {}
+  const scripts: string[] = []
+  const highlight = (script: string) => {
+    scripts.push(script)
+    return script
+  }
+  for (const expanded of [false, true, false]) {
+    renderNushellCall(
+      { command: "echo cached" },
+      theme,
+      highlight,
+      undefined,
+      expanded,
+      state,
+    ).render(42)
+  }
+  renderNushellCall(
+    { command: "echo changed" },
+    theme,
+    highlight,
+    undefined,
+    false,
+    state,
+  ).render(42)
+  assert.deepEqual(scripts, ["echo cached", "echo changed"])
+})
+
 const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
 
 test("multiline command previews use one shell prompt for the whole program", () => {
