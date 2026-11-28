@@ -96,6 +96,13 @@ let
       });
     };
     config.allowUnfree = true;
+    overlays = [
+      (_final: previous: {
+        pi-coding-agent = previous.pi-coding-agent.overrideAttrs (attrs: {
+          patches = (attrs.patches or [ ]) ++ [ ./ai/pi/host/reply-width.patch ];
+        });
+      })
+    ];
   };
   nuConfigDir =
     if isDarwin && !config.xdg.enable then
