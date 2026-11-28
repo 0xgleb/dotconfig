@@ -8,12 +8,9 @@ export interface LocalInstruction {
 export const includedAddenda = (
   sources: readonly LocalInstruction[],
   addendum: string | undefined,
+  assembled = sources.map(source => source.content).join("\n\n"),
 ): readonly LocalInstruction[] => {
-  if (
-    !addendum ||
-    sources.map(source => source.content).join("\n\n") !== addendum
-  )
-    return []
+  if (!addendum || addendum !== assembled) return []
   return sources.filter(source => source.content.length > 0)
 }
 

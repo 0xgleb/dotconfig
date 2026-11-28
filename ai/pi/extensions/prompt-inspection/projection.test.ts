@@ -15,6 +15,9 @@ test("addenda retain individual attribution only when the joined bytes match", (
   assert.deepEqual(includedAddenda(sources, "FIRST\n\nSECOND"), sources)
   assert.deepEqual(includedAddenda(sources, "PREFIX FIRST\n\nSECOND"), [])
   assert.deepEqual(includedAddenda(sources, undefined), [])
+  const assembled = "CLI_LITERAL\n\nFIRST\n\nSECOND"
+  assert.deepEqual(includedAddenda(sources, assembled, assembled), sources)
+  assert.deepEqual(includedAddenda(sources, "FIRST\n\nSECOND", assembled), [])
 })
 
 test("only explicitly admitted source bytes retained in the final request are inspectable", () => {
