@@ -4,6 +4,28 @@ import * as projection from "./projection.ts"
 
 const { includedInstructions } = projection
 
+test("final projection returns only local AGENTS files and attributed addenda", () => {
+  const agents = { path: "/fixture/AGENTS.md", content: "LOCAL_RULE" }
+  const other = { path: "/fixture/CLAUDE.md", content: "OTHER_RULE" }
+  const addendum = { path: "/fixture/local.md", content: "LOCAL_ADDENDUM" }
+  const sections = {
+    project_context: `Project-specific instructions and guidelines:\n\n<project_instructions path="${agents.path}">\nLOCAL_RULE\n</project_instructions>\n\n<project_instructions path="${other.path}">\nOTHER_RULE\n</project_instructions>`,
+    addendum: "LITERAL\n\nLOCAL_ADDENDUM",
+    preamble: "PROVIDER_TEXT",
+  }
+  assert.ok("projectLocalPromptSources" in projection)
+  const project = projection.projectLocalPromptSources
+  assert.ok(typeof project === "function")
+  assert.deepEqual(
+    project([agents, other], [addendum], sections.addendum, sections),
+    [addendum, agents],
+  )
+  assert.deepEqual(
+    project([agents, other], [addendum], sections.addendum, undefined),
+    [],
+  )
+})
+
 test("addenda retain individual attribution only when the joined bytes match", () => {
   const sources = [
     { path: "/fixture/first.md", content: "FIRST" },
