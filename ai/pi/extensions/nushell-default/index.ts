@@ -209,14 +209,14 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         context.state,
       ),
     renderResult(result, options, theme, context) {
-      const original = definition.renderResult?.(
-        result,
-        options,
-        theme,
-        context,
-      )
-      if (options.isPartial)
-        return insetCardContent(original ?? new Text("", 0, 0))
+      const renderNative = () =>
+        insetCardContent(
+          definition.renderResult?.(result, options, theme, {
+            ...context,
+            lastComponent: undefined,
+          }) ?? new Text("", 0, 0),
+        )
+      if (options.isPartial) return renderNative()
       const first = result.content[0]
       const outcome = commandOutcome(
         context.isError,
@@ -233,7 +233,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
       outcomes.set(context.state, icon)
       if (outcome.icon === "▲")
         return insetCardContent(verdictView(undefined, outcome.explanation))
-      return insetCardContent(original ?? new Text("", 0, 0))
+      return renderNative()
     },
   })
 }
