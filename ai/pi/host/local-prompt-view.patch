@@ -1,0 +1,33 @@
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -120,7 +120,9 @@
+ import type { ModelRuntime } from "./model-runtime.ts";
+ import { NestedToolCallRunner } from "./nested-tool-calls.ts";
+ import { expandPromptTemplate, type PromptTemplate } from "./prompt-templates.ts";
+-import type { ResourceExtensionPaths, ResourceLoader } from "./resource-loader.ts";
++import { renderLocalPromptInspection } from "./local-prompt-inspection/index.ts";
++import { projectLocalPromptSources } from "./local-prompt-inspection/projection.ts";
++import { DefaultResourceLoader, type ResourceExtensionPaths, type ResourceLoader } from "./resource-loader.ts";
+ import { exportSessionToJsonl } from "./session-export.ts";
+ import {
+ 	type BranchSummaryEntry,
+@@ -1830,6 +1832,19 @@
+ 		this.agent.transformContext = async (messages, signal) => {
+ 			const transformed = previousTransformContext ? await previousTransformContext(messages, signal) : messages;
+ 			const forced = this._runSystemPromptOptions?.forceSystemPrompt;
++			const ctx = this._extensionRunner.createContext();
++			if (ctx.mode === "tui") {
++				const loader = this._resourceLoader;
++				const local = forced === undefined && loader instanceof DefaultResourceLoader
++					? projectLocalPromptSources(
++						loader.getAgentsFiles().agentsFiles,
++						loader.getLocalAppendSystemPromptSources(),
++						loader.getAppendSystemPrompt().join("\n\n"),
++						getCurrentSystemMessage(transformed)?.sections,
++					)
++					: [];
++				renderLocalPromptInspection(ctx, local);
++			}
+ 			if (forced === undefined) return transformed;
+ 			const current = getCurrentSystemMessage(transformed);
+ 			const head: SystemMessage = {
