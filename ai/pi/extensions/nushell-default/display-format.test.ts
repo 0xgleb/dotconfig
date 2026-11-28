@@ -32,13 +32,16 @@ test("reflows a parenthesized condition and a closure within authored nesting", 
   )
 })
 
-test("preserves authored indentation in multiline previews", () => {
+test("formats multiline previews and preserves the original on formatter failure", () => {
   const script =
     "for w in [42 140] {\n  with-env {MODE: 'fixture'} {\n    print $w\n  }\n}"
+  const formatted = script.replace("MODE:", "MODE: ")
   assert.equal(
-    formatCommandForDisplay(script, () =>
-      script.replace("    print", "  print"),
-    ),
+    formatCommandForDisplay(script, () => formatted),
+    formatted,
+  )
+  assert.equal(
+    formatCommandForDisplay(script, () => undefined),
     script,
   )
 })

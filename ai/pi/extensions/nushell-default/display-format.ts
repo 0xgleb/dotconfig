@@ -53,4 +53,4 @@ const runNuten = (raw: string): string | undefined => {
 export const formatCommandForDisplay = (
   raw: string,
   format: (text: string) => string | undefined = runNuten,
-): string => (/[\r\n]/u.test(raw) ? raw : format(raw) || raw)
+): string => format(raw) || raw
