@@ -14,6 +14,15 @@ test("reflows a long loop list inside an authored multiline script", () => {
   )
 })
 
+test("narrow panes reflow a list with Nuten's inline commas", () => {
+  const script =
+    'for p in ["first long path", "second long path"] {\n  print $p\n}'
+  assert.equal(
+    breakAtNushellBoundaries(script, 28),
+    'for p in [\n  "first long path",\n  "second long path"\n] {\n  print $p\n}',
+  )
+})
+
 test("expands a simple braced if inside a multiline loop", () => {
   const script =
     'for p in [one two] {\n  if true { print "long message"; print $p }\n}'

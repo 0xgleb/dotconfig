@@ -1,6 +1,6 @@
 // Match only plain list elements and complete quote-delimited literals.
 const loopListHeader =
-  /^( *)(for [\w-]+ in \[)( *(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[\w./-]+)(?: +(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[\w./-]+))* *)\]( \{)$/u
+  /^( *)(for [\w-]+ in \[)( *(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[\w./-]+)(?:(?: *, *| +)(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[\w./-]+))* *)\]( \{)$/u
 const listElement = /"(?:[^"\\]|\\.)*"|'[^']*'|[\w./-]+/gu
 
 const reflowLoopList = (text: string, width: number): string => {
@@ -10,7 +10,9 @@ const reflowLoopList = (text: string, width: number): string => {
   const match = loopListHeader.exec(header)
   if (!match) return text
   const [, indent, prefix, list, suffix] = match
-  const elements = list?.match(listElement)
+  const elements = list?.match(
+    new RegExp(`(?:${listElement.source})(?: *,)?`, "gu"),
+  )
   if (!elements || elements.length < 2) return text
   return (
     [
