@@ -31,11 +31,11 @@ export const highlightNushellPreview = (text: string): string | undefined => {
   return result.status === 0 && !result.error ? result.stdout : undefined
 }
 
-const runNufmt = (raw: string): string | undefined => {
+const runNuten = (raw: string): string | undefined => {
   if (Buffer.byteLength(raw) > 32_768) return undefined
   const result = spawnSync(
-    join(homedir(), ".pi/agent/bin/nufmt"),
-    ["--stdin"],
+    join(homedir(), ".pi/agent/bin/nuten"),
+    ["format", "-"],
     {
       input: raw,
       encoding: "utf8",
@@ -52,5 +52,5 @@ const runNufmt = (raw: string): string | undefined => {
 
 export const formatCommandForDisplay = (
   raw: string,
-  format: (text: string) => string | undefined = runNufmt,
+  format: (text: string) => string | undefined = runNuten,
 ): string => (/[\r\n]/u.test(raw) ? raw : format(raw) || raw)

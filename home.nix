@@ -294,7 +294,7 @@ in
 
     file = {
       "${nuConfigDir}/fj".source = "${jf.fjLib}/fj";
-      ".pi/agent/bin/nufmt".source = "${unstable.nufmt}/bin/nufmt";
+      ".pi/agent/bin/nuten".source = "${inputs.nuten.packages.${system}.default}/bin/nuten";
       ".agents/skills".source = skills;
       ".claude/skills".source = skills;
       ".cursor/skills".source = skills;
