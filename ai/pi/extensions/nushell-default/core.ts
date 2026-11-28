@@ -64,33 +64,6 @@ const wrapPreviewLine: PreviewLineWrapper = (line, width) => {
   return lines
 }
 
-export const nushellCommandPreviewLines = (
-  command: string,
-  width: number,
-  wrapLine: PreviewLineWrapper = wrapPreviewLine,
-): string[] => {
-  const safeWidth = Math.max(1, Math.floor(width))
-  const markerWidth = safeWidth >= 3 ? 2 : 0
-  const contentWidth = Math.max(1, safeWidth - markerWidth)
-
-  const sourceLines = command.split("\n")
-  const firstCommandLine = sourceLines.findIndex(line => line.length > 0)
-  return sourceLines.flatMap((sourceLine, sourceLineIndex) => {
-    if (sourceLine.length === 0) return [""]
-    const wrapped = wrapLine(sourceLine, contentWidth)
-    if (markerWidth === 0) return wrapped
-
-    return wrapped.map(
-      (line, wrappedLineIndex) =>
-        `${
-          sourceLineIndex === firstCommandLine && wrappedLineIndex === 0
-            ? "ν "
-            : "  "
-        }${line}`,
-    )
-  })
-}
-
 const continuePreviewLine = (line: string, width: number): string[] => {
   const columns = visibleWidth(line)
   if (columns <= width) return [line]

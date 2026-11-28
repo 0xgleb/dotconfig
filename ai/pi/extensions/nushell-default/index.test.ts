@@ -5,7 +5,6 @@ import test from "node:test"
 import { Effect } from "effect"
 
 import {
-  nushellCommandPreviewLines,
   nushellTableWidthPrefix,
   nushellToolPreviewLines,
   resolveNushellPath as resolveNushellPathEffect,
@@ -108,35 +107,11 @@ test("disclosure changes reuse preparation for the same card and command", async
 
 const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
 
-test("multiline command previews use one shell prompt for the whole program", () => {
+test("command previews retain authored blank rows", () => {
   assert.deepEqual(
-    nushellCommandPreviewLines(
-      "let package = 'pi-coding-agent'\n^nix build $package",
-      80,
-    ),
-    ["ν let package = 'pi-coding-agent'", "  ^nix build $package"],
+    nushellToolPreviewLines("let a = 1\n\n", undefined, 80).commandLines,
+    ["let a = 1", "", ""],
   )
-})
-
-test("command previews retain deliberate blank source lines without inventing prompts", () => {
-  assert.deepEqual(nushellCommandPreviewLines("let a = 1\n\n$a", 80), [
-    "ν let a = 1",
-    "",
-    "  $a",
-  ])
-})
-
-test("narrow command previews wrap with visible continuation structure", () => {
-  const width = 20
-  const lines = nushellCommandPreviewLines(
-    "^nix build --no-link .#darwinConfigurations.darwwwin.system",
-    width,
-  )
-
-  assert.ok(lines.length > 1)
-  assert.match(lines[0] ?? "", /^ν /)
-  for (const line of lines.slice(1)) assert.match(line, /^  \S/)
-  for (const line of lines) assert.ok(line.length <= width)
 })
 
 test("wide command previews stay on one line and timeout metadata is demoted", () => {
@@ -151,7 +126,14 @@ test("wide command previews stay on one line and timeout metadata is demoted", (
 })
 
 test("extremely narrow previews still honor the TUI width contract", () => {
-  const lines = nushellCommandPreviewLines("abc", 1)
+  const lines = nushellToolPreviewLines(
+    "abc",
+    undefined,
+    1,
+    undefined,
+    undefined,
+    true,
+  ).commandLines
   assert.deepEqual(lines, ["a", "b", "c"])
   assert.ok(lines.every(line => line.length <= 1))
 })
