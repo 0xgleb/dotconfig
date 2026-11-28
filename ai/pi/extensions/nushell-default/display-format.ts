@@ -35,7 +35,7 @@ const runNuten = (raw: string): string | undefined => {
   if (Buffer.byteLength(raw) > 32_768) return undefined
   const result = spawnSync(
     join(homedir(), ".pi/agent/bin/nuten"),
-    ["format", "-"],
+    ["format", "--config", join(homedir(), ".pi/agent/nuten.json"), "-"],
     {
       input: raw,
       encoding: "utf8",
