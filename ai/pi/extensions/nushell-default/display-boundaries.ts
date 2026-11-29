@@ -87,11 +87,15 @@ export const breakAtNushellBoundaries = (
 
         const sameIndent =
           previous.match(/^ */u)?.[0] === current.match(/^ */u)?.[0]
+        const startsEnvBlock = /^with-env\s+\{(?:.*\{)?\s*$/u.test(command)
         const reflowed =
-          line.includes("\n") ||
-          rendered[index - 1]?.includes("\n") ||
-          /^with-env\s+\{.*\{$/u.test(command)
-        return sameIndent && reflowed && /[\w"'`]$/u.test(previous.trimEnd())
+          line.includes("\n") || rendered[index - 1]?.includes("\n")
+        const precedingStatement = previous.trimEnd()
+        const endsValue = /[\w"'`]$/u.test(precedingStatement)
+        const followsAssignment = /^\s*let\s+.*\)$/u.test(precedingStatement)
+        return sameIndent &&
+          ((reflowed && endsValue) ||
+            (startsEnvBlock && (endsValue || followsAssignment)))
           ? `\n${line}`
           : line
       })

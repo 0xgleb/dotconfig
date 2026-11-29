@@ -10,6 +10,8 @@ test("reflows surrounding Nushell without altering a multiline Expect literal", 
     "'log_user 0\n  spawn -noecho pi --offline --no-session\nexpect eof'"
   const command = `let mode = 'fixture'\nwith-env { MODE: $mode } {\n  ^expect -c ${literal}\n}\n^printf fixture alpha bravo charlie`
   const preview = breakAtNushellBoundaries(command, 24)
+  const multiline = `let mode = ("fixture")\nwith-env {\n  MODE: $mode\n} {\n  ^expect -c ${literal}\n}`
+  assert.match(breakAtNushellBoundaries(multiline, 107), /\)\n\nwith-env/u)
   assert.ok(preview.includes(literal))
   assert.match(preview, /'fixture'\n\nwith-env/u)
   assert.match(preview, /\n}\n\n\(\^printf\n  fixture/)
