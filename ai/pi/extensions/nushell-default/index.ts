@@ -166,6 +166,31 @@ export const renderNushellCall = (
               })
               .join("\n")
           }
+          if (indent !== undefined && visibleWidth(indent + line) > width) {
+            const conditional =
+              /^( *if \{!?\[[\w ,().]+\]) (\|\| \$[\w(),]+ (?:eq|ne) "[^"\\]*"\}) (\{[\w ]+\})$/u.exec(
+                line,
+              )
+            if (conditional) {
+              const [, head, condition, body] = conditional
+              const continuation =
+                indent + (line.match(/^ */u)?.[0] ?? "") + "  "
+              const color = colorsByLine
+                .get(line)
+                ?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+              return [
+                indent + head,
+                continuation + condition,
+                continuation + body,
+              ]
+                .map(row =>
+                  color
+                    ? `${color}${row}\u001b[39m`
+                    : theme.fg("toolOutput", row),
+                )
+                .join("\n")
+            }
+          }
           return (
             (indent ?? "") +
             (colorsByLine.get(line) ?? theme.fg("toolOutput", line))

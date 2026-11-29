@@ -97,6 +97,17 @@ test("a long Expect spawn line wraps between plain arguments when collapsed", as
   assert.ok(!rows.some(row => row.includes("…")))
 })
 
+test("the Expect conditional reflows without splitting its quoted operand", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const command = `^expect -c 'log_user 0
+ if {![info exists expect_out(0,string)] || $expect_out(0,string) ne "Tool output: $state"} {exit 5}
+expect eof'`
+  const rows = renderNushellCall({ command }, theme, () => undefined).render(80)
+  assert.ok(rows.some(row => row.includes('ne "Tool output: $state"')))
+  assert.ok(!rows.some(row => row.includes("…")))
+})
+
 test("the actual-width statement layout retains highlighting", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }
