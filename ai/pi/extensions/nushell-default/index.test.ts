@@ -84,7 +84,7 @@ test("multiline literal rows retain the highlighter's string color", async () =>
     theme,
     script => script.replace("'log_user", "\u001b[32m'log_user") + "\u001b[0m",
   ).render(100)
-  assert.ok(rows.some(row => row.includes("\u001b[32mspawn pi")))
+  assert.ok(rows.some(row => row.includes("   \u001b[32mspawn pi")))
 })
 
 test("the actual-width statement layout retains highlighting", async () => {

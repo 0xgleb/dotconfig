@@ -125,12 +125,29 @@ export const renderNushellCall = (
           colorsByLine.set(stripVTControlCharacters(line), line)
         }
       }
+      const literalIndent = new Map<number, string>()
+      const lines = layout.split("\n")
+      for (const match of layout.matchAll(
+        /^( *)\^?expect +(?:[^\S\n]*-\w+ +)*-c +'[^']*\n[^']*'/gmu,
+      )) {
+        const first = layout.slice(0, match.index).split("\n").length - 1
+        const indent = `${match[1]}  `
+        for (
+          let row = first + 1;
+          row < first + match[0].split("\n").length;
+          row++
+        ) {
+          if (lines[row]) literalIndent.set(row, indent)
+        }
+      }
       const preview = nushellToolPreviewLines(
         display,
         args.timeout,
         width,
         wrapTextWithAnsi,
-        line => colorsByLine.get(line) ?? theme.fg("toolOutput", line),
+        (line, index) =>
+          (literalIndent.get(index) ?? "") +
+          (colorsByLine.get(line) ?? theme.fg("toolOutput", line)),
         expanded,
       )
       const outcome = readOutcome()

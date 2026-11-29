@@ -132,7 +132,7 @@ export const nushellToolPreviewLines = (
   timeout: number | undefined,
   width: number,
   wrapLine: PreviewLineWrapper = wrapPreviewLine,
-  styleLine: (line: string) => string = line => line,
+  styleLine: (line: string, index: number) => string = line => line,
   expanded = false,
 ): { header: string; commandLines: string[]; timeoutLines: string[] } => {
   const safeWidth = Math.max(1, Math.floor(width))
@@ -140,8 +140,8 @@ export const nushellToolPreviewLines = (
     header: truncateToWidth("󰆍 Nushell", safeWidth, ""),
     commandLines: breakAtNushellBoundaries(command, safeWidth)
       .split("\n")
-      .flatMap(line => {
-        const styled = styleLine(line)
+      .flatMap((line, index) => {
+        const styled = styleLine(line, index)
         return expanded
           ? continuePreviewLine(styled, safeWidth)
           : [truncateToWidth(styled, safeWidth, "…")]
