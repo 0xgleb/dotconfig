@@ -1,18 +1,22 @@
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent"
-import { Text } from "@earendil-works/pi-tui"
-import {
-  includedAddenda,
-  includedInstructions,
-  type LocalInstruction,
-} from "./projection.ts"
+import { Text, type Component } from "@earendil-works/pi-tui"
+import type { LocalInstruction } from "./projection.ts"
 
 const WIDGET = "local-prompt-inspection"
 
+interface InspectionContext {
+  /** Pi mode; inspection is only rendered in the local terminal. */
+  readonly mode: string
+  /** Local display operations, never transcript or export operations. */
+  readonly ui: {
+    /** Current global tool disclosure preference. */
+    getToolsExpanded(): boolean
+    /** Set or clear the local inspection widget. */
+    setWidget(key: string, content: (() => Component) | undefined): void
+  }
+}
+
 export const renderLocalPromptInspection = (
-  ctx: Pick<ExtensionContext, "mode" | "ui">,
+  ctx: InspectionContext,
   local: readonly LocalInstruction[],
 ): void => {
   if (ctx.mode !== "tui") return
@@ -34,51 +38,4 @@ export const renderLocalPromptInspection = (
       return new Text(printable, 0, 0).render(width)
     },
   }))
-}
-
-export const installLocalPromptInspection = (
-  pi: Pick<ExtensionAPI, "on">,
-  admitted: ReadonlySet<string>,
-  localAddendum?: LocalInstruction | readonly LocalInstruction[],
-): void => {
-  const localAddenda: readonly LocalInstruction[] = !localAddendum
-    ? []
-    : "content" in localAddendum
-      ? [localAddendum]
-      : localAddendum
-  let sources: readonly LocalInstruction[] = []
-
-  pi.on("before_agent_start", event => {
-    sources = event.systemPromptOptions.contextFiles.map(
-      ({ path, content }) => ({
-        path,
-        content,
-      }),
-    )
-  })
-
-  pi.on("context_with_system", (event, ctx) => {
-    if (ctx.mode !== "tui") return
-    let projectContext: string | undefined
-    let addendum: string | undefined
-    for (const message of event.messages) {
-      if (message.role !== "system") continue
-      if (message.content) {
-        projectContext = undefined
-        addendum = undefined
-      }
-      if (message.sections?.addendum !== undefined)
-        addendum = message.sections.addendum ?? undefined
-      const section = message.sections?.project_context
-      if (section !== undefined) projectContext = section ?? undefined
-    }
-    const files = includedInstructions(sources, admitted, projectContext)
-    const addenda = includedAddenda(localAddenda, addendum)
-    renderLocalPromptInspection(ctx, [...addenda, ...files])
-  })
-
-  pi.on("session_shutdown", (_event, ctx) => {
-    sources = []
-    if (ctx.mode === "tui") ctx.ui.setWidget(WIDGET, undefined)
-  })
 }
