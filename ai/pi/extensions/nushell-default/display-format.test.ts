@@ -5,6 +5,23 @@ import { nushellToolPreviewLines } from "./core.ts"
 import { breakAtNushellBoundaries } from "./display-boundaries.ts"
 import { formatCommandForDisplay } from "./display-format.ts"
 
+test("reflows a plain pipeline inside a multiline script", () => {
+  assert.equal(
+    breakAtNushellBoundaries("echo ok\nls | where type == file | get name", 24),
+    "echo ok\nls\n  | where type == file\n  | get name",
+  )
+})
+
+test("expands external arguments before the next pipeline stage", () => {
+  assert.equal(
+    breakAtNushellBoundaries(
+      "^printf fixture alpha bravo charlie | str length",
+      24,
+    ),
+    "(^printf\n  fixture\n  alpha\n  bravo\n  charlie\n)\n  | str length",
+  )
+})
+
 test("reflows a pipeline whose wide characters exceed the pane", () => {
   const command = 'echo "界界界界界界界界界界界界" | str length'
   assert.equal(

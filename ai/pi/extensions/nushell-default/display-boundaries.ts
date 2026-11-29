@@ -43,7 +43,10 @@ export const breakAtNushellBoundaries = (
         if (list !== line) return list
         const command = line.trimStart()
         if (
-          !/^(?:if\s|gh\s|\^[a-zA-Z][\w-]*\s|.*\bwhere\s+\{\|)/u.test(command)
+          !/^(?:if\s|gh\s|\^[a-zA-Z][\w-]*\s|.*\bwhere\s+\{\|)/u.test(
+            command,
+          ) &&
+          !command.includes(" | ")
         )
           return line
         const indent = line.slice(0, line.length - command.length)
@@ -165,12 +168,13 @@ export const breakAtNushellBoundaries = (
   const finish = (lines: string[]) => {
     const first = lines[0]
     const command = first?.replace(/;$/u, "")
-    if (lines.length === 1 && first && command && visibleWidth(first) > width) {
+    if (first && command && visibleWidth(first) > width) {
       const expanded = breakAtNushellBoundaries(command, width)
       if (expanded.includes("\n")) {
-        statements.push(
-          (expanded + (first.endsWith(";") ? ";" : "")).split("\n"),
-        )
+        statements.push([
+          ...(expanded + (first.endsWith(";") ? ";" : "")).split("\n"),
+          ...lines.slice(1),
+        ])
         return
       }
     }
