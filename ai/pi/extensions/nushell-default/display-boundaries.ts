@@ -72,15 +72,24 @@ export const breakAtNushellBoundaries = (
           .map(row => indent + row)
           .join("\n")
       })
-      .map((line, index) => {
+      .map((line, index, rendered) => {
         if (literalRows.has(index) || literalRows.has(index - 1)) return line
-        const previous = lines[index - 1]?.trim()
-        const command = lines[index]?.trimStart()
-        return previous &&
-          /^[})]$/u.test(previous) &&
-          command &&
-          /^(?:\^?[A-Za-z]|\$)/u.test(command) &&
-          !/^(?:else|and|or)\b/u.test(command)
+        const previous = lines[index - 1]
+        const current = lines[index]
+        if (!previous || !current) return line
+        const command = current.trimStart()
+        if (
+          !/^(?:\^?[A-Za-z]|\$)/u.test(command) ||
+          /^(?:else|and|or)\b/u.test(command)
+        )
+          return line
+        if (/^[})]$/u.test(previous.trim())) return `\n${line}`
+
+        const sameIndent =
+          previous.match(/^ */u)?.[0] === current.match(/^ */u)?.[0]
+        const reflowed =
+          line.includes("\n") || rendered[index - 1]?.includes("\n")
+        return sameIndent && reflowed && /[\w"'`]$/u.test(previous.trimEnd())
           ? `\n${line}`
           : line
       })

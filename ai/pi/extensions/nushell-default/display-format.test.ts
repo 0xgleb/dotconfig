@@ -27,7 +27,7 @@ test("preserves multiline raw strings containing ordinary quotes", () => {
 test("reflows a plain pipeline inside a multiline script", () => {
   assert.equal(
     breakAtNushellBoundaries("echo ok\nls | where type == file | get name", 24),
-    "echo ok\nls\n  | where type == file\n  | get name",
+    "echo ok\n\nls\n  | where type == file\n  | get name",
   )
 })
 
