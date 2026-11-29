@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import test from "node:test"
 import { Effect } from "effect"
 
@@ -39,7 +41,7 @@ test("the rendered Nushell header is separated from the unbolded script", async 
   assert.equal(visibleWidth(completed[0] ?? ""), 42)
   assert.match(completed[0] ?? "", /^ .*check $/u)
   assert.doesNotMatch(rows[0] ?? "", /check/u)
-  view.render(140)
+  view.render(42)
   assert.equal(calls, 1)
   const timed = renderNushellCall(
     { command: "echo fixture", timeout: 3 },
@@ -64,7 +66,7 @@ test("syntax-aware continuation rows retain highlighting", async () => {
       .map(line => `\u001b[32m${line}\u001b[0m`)
       .join("\n"),
   ).render(18)
-  assert.ok(rows.some(row => row.includes("\u001b[32m  | str upcase")))
+  assert.ok(rows.some(row => /\u001b\[32m *\| str upcase/u.test(row)))
   const clipped =
     renderNushellCall(
       { command: "echo abcdefghijklmnop" },
@@ -255,6 +257,35 @@ test("disclosure changes reuse preparation for the same card and command", async
 })
 
 const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
+
+test(
+  "pinned Nuten fits a list to the preview pane, not the hook target",
+  {
+    skip: !existsSync(join(homedir(), ".pi/agent/bin/nuten")),
+  },
+  async () => {
+    const { renderNushellCall } = await import("./index.ts")
+    const items = Array.from({ length: 12 }, (_, index) => `item_${index + 1}`)
+    const args = { command: `let values = [${items.join(" ")}]` }
+    const view = renderNushellCall(
+      args,
+      { fg: (_color, text) => text, bold: String },
+      () => undefined,
+    )
+    for (const [width, expectedRows] of [
+      [120, 1],
+      [70, 12],
+      [120, 1],
+    ]) {
+      const rows = view.render(width)
+      assert.equal(
+        rows.filter(row => row.includes("item_")).length,
+        expectedRows,
+      )
+      for (const item of items) assert.ok(rows.some(row => row.includes(item)))
+    }
+  },
+)
 
 test("command previews retain authored blank rows", () => {
   assert.deepEqual(

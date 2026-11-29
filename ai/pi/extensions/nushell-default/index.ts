@@ -62,8 +62,12 @@ type PreviewHighlighter = (script: string) => string | undefined
 const highlightedRows = (script: string): string[] =>
   wrapTextWithAnsi(script, Number.POSITIVE_INFINITY)
 
-const preparePreview = (command: string, highlight: PreviewHighlighter) => {
-  const display = formatCommandForDisplay(command)
+const preparePreview = (
+  command: string,
+  highlight: PreviewHighlighter,
+  width: number,
+) => {
+  const display = formatCommandForDisplay(command, undefined, width)
   const broken = breakAtNushellBoundaries(display, 0)
   const colored = highlight(display)
   const coloredBroken = broken === display ? colored : highlight(broken)
@@ -85,6 +89,7 @@ const preparePreview = (command: string, highlight: PreviewHighlighter) => {
   return {
     command,
     highlight,
+    width,
     display,
     baseLayouts,
     fallback: new Map<string, readonly string[]>(),
@@ -120,18 +125,20 @@ export const renderNushellCall = (
       invalidate: () => undefined,
     })
 
-  const cached = previewOwner && preparedPreviews.get(previewOwner)
-  const prepared =
-    cached && cached.command === command && cached.highlight === highlight
-      ? cached
-      : preparePreview(command, highlight)
-  if (previewOwner && prepared !== cached)
-    preparedPreviews.set(previewOwner, prepared)
-  const { display, baseLayouts, fallback } = prepared
+  let cached = previewOwner && preparedPreviews.get(previewOwner)
 
   return insetCardContent(
     {
       render: width => {
+        if (
+          cached?.command !== command ||
+          cached.highlight !== highlight ||
+          cached.width !== width
+        ) {
+          cached = preparePreview(command, highlight, width)
+          if (previewOwner) preparedPreviews.set(previewOwner, cached)
+        }
+        const { display, baseLayouts, fallback } = cached
         const layout = breakAtNushellBoundaries(display, width)
         let colors = baseLayouts.get(layout) ?? fallback.get(layout)
         if (colors === undefined) {
