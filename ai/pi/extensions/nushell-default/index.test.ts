@@ -209,6 +209,21 @@ test("streamed arguments are highlighted only once complete", async () => {
   assert.deepEqual(scripts, [args.command])
 })
 
+test("restored results format arguments even without the live completion flag", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const rows = renderNushellCall(
+    { command: "echo restored" },
+    { fg: (_color, text) => text, bold: String },
+    script => `\u001b[32m${script}\u001b[39m`,
+    undefined,
+    false,
+    {},
+    false,
+    false,
+  ).render(80)
+  assert.ok(rows.some(row => row.includes("\u001b[32mecho restored")))
+})
+
 test("disclosure changes reuse preparation for the same card and command", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }

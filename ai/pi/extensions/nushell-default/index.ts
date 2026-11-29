@@ -104,12 +104,13 @@ export const renderNushellCall = (
   expanded = false,
   previewOwner?: object,
   argsComplete = true,
+  resultIsPartial = true,
 ): Component => {
   const command =
     typeof args.command === "string" && args.command.length > 0
       ? args.command
       : "..."
-  if (!argsComplete)
+  if (!argsComplete && resultIsPartial)
     return insetCardContent({
       render: width =>
         [
@@ -341,6 +342,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         context.expanded,
         context.state,
         context.argsComplete,
+        context.isPartial,
       ),
     renderResult(result, options, theme, context) {
       const renderNative = () =>
