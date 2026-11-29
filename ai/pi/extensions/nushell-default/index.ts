@@ -42,11 +42,16 @@ export const nushellPromptGuidelines = [
   "Write native Nushell commands. Put sequential statements on literal newlines instead of separating them with semicolons, and keep each line concise for the current terminal width.",
 ] as const
 
-const insetCardContent = (body: Component): Component => ({
-  render: width =>
-    width < 3
+const insetCardContent = (
+  body: Component,
+  observeWidth?: (width: number) => void,
+): Component => ({
+  render: width => {
+    observeWidth?.(width)
+    return width < 3
       ? body.render(width)
-      : body.render(width - 2).map(row => (row ? ` ${row} ` : row)),
+      : body.render(width - 2).map(row => (row ? ` ${row} ` : row))
+  },
   invalidate: () => body.invalidate(),
 })
 
@@ -111,126 +116,137 @@ export const renderNushellCall = (
     preparedPreviews.set(previewOwner, prepared)
   const { display, baseLayouts, fallback } = prepared
 
-  return insetCardContent({
-    render: width => {
-      latestNushellTuiWidth = width
-      const layout = breakAtNushellBoundaries(display, width)
-      let colors = baseLayouts.get(layout) ?? fallback.get(layout)
-      if (colors === undefined) {
-        const colored = highlight(layout)
-        colors = colored === undefined ? [] : highlightedRows(colored)
-        fallback.clear()
-        fallback.set(layout, colors)
-      }
-      const coloredRows = colors
-      const literalIndent = new Map<number, string>()
-      const lines = layout.split("\n")
-      for (const match of layout.matchAll(
-        /^( *)\^?expect +(?:[^\S\n]*-\w+ +)*-c +'[^']*\n[^']*'/gmu,
-      )) {
-        const first = layout.slice(0, match.index).split("\n").length - 1
-        const indent = `${match[1]}  `
-        for (
-          let row = first + 1;
-          row < first + match[0].split("\n").length;
-          row++
-        ) {
-          if (lines[row]) literalIndent.set(row, indent)
+  return insetCardContent(
+    {
+      render: width => {
+        const layout = breakAtNushellBoundaries(display, width)
+        let colors = baseLayouts.get(layout) ?? fallback.get(layout)
+        if (colors === undefined) {
+          const colored = highlight(layout)
+          colors = colored === undefined ? [] : highlightedRows(colored)
+          fallback.clear()
+          fallback.set(layout, colors)
         }
-      }
-      const preview = nushellToolPreviewLines(
-        display,
-        args.timeout,
-        width,
-        wrapTextWithAnsi,
-        (line, index) => {
-          const indent = literalIndent.get(index)
-          const styled = coloredRows[index]
-          const colored =
-            styled !== undefined && stripVTControlCharacters(styled) === line
-              ? styled
-              : undefined
-          if (
-            indent !== undefined &&
-            /^ *spawn(?: +[\w./:$(),-]+)+$/u.test(line) &&
-            visibleWidth(indent + line) > width
+        const coloredRows = colors
+        const literalIndent = new Map<number, string>()
+        const lines = layout.split("\n")
+        for (const match of layout.matchAll(
+          /^( *)\^?expect +(?:[^\S\n]*-\w+ +)*-c +'[^']*\n[^']*'/gmu,
+        )) {
+          const first = layout.slice(0, match.index).split("\n").length - 1
+          const indent = `${match[1]}  `
+          for (
+            let row = first + 1;
+            row < first + match[0].split("\n").length;
+            row++
           ) {
-            const sourceStyle = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
-            const [head, ...args] = line.trimStart().split(/ +/u)
-            const nested =
-              indent + line.slice(0, line.length - line.trimStart().length)
-            return [`${nested}${head}`, ...args.map(arg => `${nested}  ${arg}`)]
-              .map(row => {
-                return sourceStyle
-                  ? `${sourceStyle}${row}\u001b[39m`
-                  : theme.fg("toolOutput", row)
-              })
-              .join("\n")
+            if (lines[row]) literalIndent.set(row, indent)
           }
-          if (indent !== undefined && visibleWidth(indent + line) > width) {
-            // Only split complete, flat pattern/action pairs; leave other Tcl opaque.
-            const handlers =
-              /^( *)expect \{((?: +[\w-]+ +\{[\w ;.-]*\})+) *\}$/u.exec(line)
-            if (handlers) {
-              const nested = indent + handlers[1]
-              const pairs = handlers[2]?.match(/[\w-]+ +\{[\w ;.-]*\}/gu) ?? []
-              const color = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+        }
+        const preview = nushellToolPreviewLines(
+          display,
+          args.timeout,
+          width,
+          wrapTextWithAnsi,
+          (line, index) => {
+            const indent = literalIndent.get(index)
+            const styled = coloredRows[index]
+            const colored =
+              styled !== undefined && stripVTControlCharacters(styled) === line
+                ? styled
+                : undefined
+            if (
+              indent !== undefined &&
+              /^ *spawn(?: +[\w./:$(),-]+)+$/u.test(line) &&
+              visibleWidth(indent + line) > width
+            ) {
+              const sourceStyle = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+              const [head, ...args] = line.trimStart().split(/ +/u)
+              const nested =
+                indent + line.slice(0, line.length - line.trimStart().length)
               return [
-                `${nested}expect {`,
-                ...pairs.map(pair => `${nested}  ${pair}`),
-                `${nested}}`,
+                `${nested}${head}`,
+                ...args.map(arg => `${nested}  ${arg}`),
               ]
-                .map(row =>
-                  color
-                    ? `${color}${row}\u001b[39m`
-                    : theme.fg("toolOutput", row),
-                )
+                .map(row => {
+                  return sourceStyle
+                    ? `${sourceStyle}${row}\u001b[39m`
+                    : theme.fg("toolOutput", row)
+                })
                 .join("\n")
             }
-            const conditional =
-              /^( *if \{!?\[[\w ,().]+\]) (\|\| \$[\w(),]+ (?:eq|ne) "[^"\\]*"\}) (\{[\w ]+\})$/u.exec(
-                line,
-              )
-            if (conditional) {
-              const [, head, condition, body] = conditional
-              const continuation =
-                indent + (line.match(/^ */u)?.[0] ?? "") + "  "
-              const color = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
-              return [
-                indent + head,
-                continuation + condition,
-                continuation + body,
-              ]
-                .map(row =>
-                  color
-                    ? `${color}${row}\u001b[39m`
-                    : theme.fg("toolOutput", row),
+            if (indent !== undefined && visibleWidth(indent + line) > width) {
+              // Only split complete, flat pattern/action pairs; leave other Tcl opaque.
+              const handlers =
+                /^( *)expect \{((?: +[\w-]+ +\{[\w ;.-]*\})+) *\}$/u.exec(line)
+              if (handlers) {
+                const nested = indent + handlers[1]
+                const pairs =
+                  handlers[2]?.match(/[\w-]+ +\{[\w ;.-]*\}/gu) ?? []
+                const color = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+                return [
+                  `${nested}expect {`,
+                  ...pairs.map(pair => `${nested}  ${pair}`),
+                  `${nested}}`,
+                ]
+                  .map(row =>
+                    color
+                      ? `${color}${row}\u001b[39m`
+                      : theme.fg("toolOutput", row),
+                  )
+                  .join("\n")
+              }
+              const conditional =
+                /^( *if \{!?\[[\w ,().]+\]) (\|\| \$[\w(),]+ (?:eq|ne) "[^"\\]*"\}) (\{[\w ]+\})$/u.exec(
+                  line,
                 )
-                .join("\n")
+              if (conditional) {
+                const [, head, condition, body] = conditional
+                const continuation =
+                  indent + (line.match(/^ */u)?.[0] ?? "") + "  "
+                const color = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+                return [
+                  indent + head,
+                  continuation + condition,
+                  continuation + body,
+                ]
+                  .map(row =>
+                    color
+                      ? `${color}${row}\u001b[39m`
+                      : theme.fg("toolOutput", row),
+                  )
+                  .join("\n")
+              }
             }
-          }
-          return (indent ?? "") + (colored ?? theme.fg("toolOutput", line))
-        },
-        expanded,
-      )
-      const outcome = readOutcome()
-      const title = theme.fg("toolTitle", theme.bold(preview.header))
-      const gap = outcome
-        ? width - visibleWidth(title) - visibleWidth(outcome)
-        : 0
-      return [
-        outcome && gap >= 2 ? `${title}${" ".repeat(gap)}${outcome}` : title,
-        "",
-        ...preview.commandLines.map(line =>
-          line.replace(/\u001b\[(?:0|)m/gu, "\u001b[22;23;24;25;27;28;29;39m"),
-        ),
-        ...(preview.timeoutLines.length > 0 ? [""] : []),
-        ...preview.timeoutLines.map(line => theme.fg("muted", line)),
-        ...(preview.timeoutLines.length > 0 ? [""] : []),
-      ]
+            return (indent ?? "") + (colored ?? theme.fg("toolOutput", line))
+          },
+          expanded,
+        )
+        const outcome = readOutcome()
+        const title = theme.fg("toolTitle", theme.bold(preview.header))
+        const gap = outcome
+          ? width - visibleWidth(title) - visibleWidth(outcome)
+          : 0
+        return [
+          outcome && gap >= 2 ? `${title}${" ".repeat(gap)}${outcome}` : title,
+          "",
+          ...preview.commandLines.map(line =>
+            line.replace(
+              /\u001b\[(?:0|)m/gu,
+              "\u001b[22;23;24;25;27;28;29;39m",
+            ),
+          ),
+          ...(preview.timeoutLines.length > 0 ? [""] : []),
+          ...preview.timeoutLines.map(line => theme.fg("muted", line)),
+          ...(preview.timeoutLines.length > 0 ? [""] : []),
+        ]
+      },
+      invalidate: () => undefined,
     },
-    invalidate: () => undefined,
-  })
+    width => {
+      latestNushellTuiWidth = width
+    },
+  )
 }
 
 export default function nushellDefault(pi: ExtensionAPI): void {

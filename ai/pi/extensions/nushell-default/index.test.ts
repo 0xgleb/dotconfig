@@ -281,7 +281,10 @@ test("the renderer changes presentation without rewriting executed command bytes
     source,
     /literal newlines instead of separating them with semicolons/,
   )
-  assert.match(source, /latestNushellTuiWidth = width/)
+  assert.match(
+    source,
+    /insetCardContent\([\s\S]*?,\s*width => \{\s*latestNushellTuiWidth = width\s*\},?\s*\)/,
+  )
   assert.match(
     source,
     /await new Promise<void>\(resolve => setImmediate\(resolve\)\)/,
