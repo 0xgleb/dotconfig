@@ -167,6 +167,27 @@ export const renderNushellCall = (
               .join("\n")
           }
           if (indent !== undefined && visibleWidth(indent + line) > width) {
+            // Only split complete, flat pattern/action pairs; leave other Tcl opaque.
+            const handlers =
+              /^( *)expect \{((?: +[\w-]+ +\{[\w ;.-]*\})+) *\}$/u.exec(line)
+            if (handlers) {
+              const nested = indent + handlers[1]
+              const pairs = handlers[2]?.match(/[\w-]+ +\{[\w ;.-]*\}/gu) ?? []
+              const color = colorsByLine
+                .get(line)
+                ?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+              return [
+                `${nested}expect {`,
+                ...pairs.map(pair => `${nested}  ${pair}`),
+                `${nested}}`,
+              ]
+                .map(row =>
+                  color
+                    ? `${color}${row}\u001b[39m`
+                    : theme.fg("toolOutput", row),
+                )
+                .join("\n")
+            }
             const conditional =
               /^( *if \{!?\[[\w ,().]+\]) (\|\| \$[\w(),]+ (?:eq|ne) "[^"\\]*"\}) (\{[\w ]+\})$/u.exec(
                 line,

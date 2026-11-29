@@ -97,6 +97,16 @@ test("a long Expect spawn line wraps between plain arguments when collapsed", as
   assert.ok(!rows.some(row => row.includes("…")))
 })
 
+test("an Expect pattern/action block shows each handler when collapsed", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const command =
+    "^expect -c 'log_user 0\nexpect { REVIEW_FIXTURE_DONE {} timeout {puts fixture-timeout; exit 3} eof {exit 4} }\nexpect eof'"
+  const rows = renderNushellCall({ command }, theme, () => undefined).render(80)
+  assert.ok(rows.some(row => row.trim() === "eof {exit 4}"))
+  assert.ok(!rows.some(row => row.includes("…")))
+})
+
 test("the Expect conditional reflows without splitting its quoted operand", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }
