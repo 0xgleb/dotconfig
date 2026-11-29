@@ -64,24 +64,24 @@ const preparePreview = (command: string, highlight: PreviewHighlighter) => {
   const inline = breakAtNushellBoundaries(display, 0, true)
   const coloredInline =
     inline === display || inline === broken ? undefined : highlight(inline)
-  const colorsByLine = new Map(
-    [colored, coloredBroken, coloredInline].flatMap(script =>
-      script === undefined
-        ? []
-        : highlightedRows(script).map(
-            line => [stripVTControlCharacters(line), line] as const,
-          ),
-    ),
-  )
+  const baseLayouts = new Map<string, readonly string[]>()
+  for (const [layout, script] of [
+    [display, colored],
+    [broken, coloredBroken],
+    [inline, coloredInline],
+  ] as const) {
+    if (!baseLayouts.has(layout))
+      baseLayouts.set(
+        layout,
+        script === undefined ? [] : highlightedRows(script),
+      )
+  }
   return {
     command,
     highlight,
     display,
-    colorsByLine,
-    fallback: {
-      layout: undefined as string | undefined,
-      colors: new Map<string, string>(),
-    },
+    baseLayouts,
+    fallback: new Map<string, readonly string[]>(),
   }
 }
 
@@ -109,27 +109,20 @@ export const renderNushellCall = (
       : preparePreview(command, highlight)
   if (previewOwner && prepared !== cached)
     preparedPreviews.set(previewOwner, prepared)
-  const { display, colorsByLine: baseColors, fallback } = prepared
+  const { display, baseLayouts, fallback } = prepared
 
   return insetCardContent({
     render: width => {
       latestNushellTuiWidth = width
       const layout = breakAtNushellBoundaries(display, width)
-      if (
-        fallback.layout !== layout &&
-        layout.split("\n").some(line => line && !baseColors.has(line))
-      ) {
-        fallback.layout = layout
-        fallback.colors = new Map(baseColors)
+      let colors = baseLayouts.get(layout) ?? fallback.get(layout)
+      if (colors === undefined) {
         const colored = highlight(layout)
-        for (const line of colored === undefined
-          ? []
-          : highlightedRows(colored)) {
-          fallback.colors.set(stripVTControlCharacters(line), line)
-        }
+        colors = colored === undefined ? [] : highlightedRows(colored)
+        fallback.clear()
+        fallback.set(layout, colors)
       }
-      const colorsByLine =
-        fallback.layout === layout ? fallback.colors : baseColors
+      const coloredRows = colors
       const literalIndent = new Map<number, string>()
       const lines = layout.split("\n")
       for (const match of layout.matchAll(
@@ -152,14 +145,17 @@ export const renderNushellCall = (
         wrapTextWithAnsi,
         (line, index) => {
           const indent = literalIndent.get(index)
+          const styled = coloredRows[index]
+          const colored =
+            styled !== undefined && stripVTControlCharacters(styled) === line
+              ? styled
+              : undefined
           if (
             indent !== undefined &&
             /^ *spawn(?: +[\w./:$(),-]+)+$/u.test(line) &&
             visibleWidth(indent + line) > width
           ) {
-            const sourceStyle = colorsByLine
-              .get(line)
-              ?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+            const sourceStyle = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
             const [head, ...args] = line.trimStart().split(/ +/u)
             const nested =
               indent + line.slice(0, line.length - line.trimStart().length)
@@ -178,9 +174,7 @@ export const renderNushellCall = (
             if (handlers) {
               const nested = indent + handlers[1]
               const pairs = handlers[2]?.match(/[\w-]+ +\{[\w ;.-]*\}/gu) ?? []
-              const color = colorsByLine
-                .get(line)
-                ?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+              const color = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
               return [
                 `${nested}expect {`,
                 ...pairs.map(pair => `${nested}  ${pair}`),
@@ -201,9 +195,7 @@ export const renderNushellCall = (
               const [, head, condition, body] = conditional
               const continuation =
                 indent + (line.match(/^ */u)?.[0] ?? "") + "  "
-              const color = colorsByLine
-                .get(line)
-                ?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+              const color = colored?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
               return [
                 indent + head,
                 continuation + condition,
@@ -217,10 +209,7 @@ export const renderNushellCall = (
                 .join("\n")
             }
           }
-          return (
-            (indent ?? "") +
-            (colorsByLine.get(line) ?? theme.fg("toolOutput", line))
-          )
+          return (indent ?? "") + (colored ?? theme.fg("toolOutput", line))
         },
         expanded,
       )

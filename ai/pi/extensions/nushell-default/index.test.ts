@@ -75,6 +75,17 @@ test("syntax-aware continuation rows retain highlighting", async () => {
   assert.doesNotMatch(clipped, /\u001b\[0m/)
 })
 
+test("identical literal and command rows keep their own colors", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const rows = renderNushellCall(
+    { command: "print 'start\nls\nend'\nls" },
+    { fg: (_color, text) => text, bold: String },
+    () => "print 'start\n\u001b[32mls\u001b[39m\nend'\n\u001b[36mls\u001b[39m",
+  ).render(80)
+  assert.ok(rows.some(row => row.includes("\u001b[32mls")))
+  assert.ok(rows.some(row => row.includes("\u001b[36mls")))
+})
+
 test("multiline literal rows retain the highlighter's string color", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }
