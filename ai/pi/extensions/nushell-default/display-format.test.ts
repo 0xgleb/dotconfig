@@ -5,6 +5,21 @@ import { nushellToolPreviewLines } from "./core.ts"
 import { breakAtNushellBoundaries } from "./display-boundaries.ts"
 import { formatCommandForDisplay } from "./display-format.ts"
 
+test("reflows surrounding Nushell without altering a multiline Expect literal", () => {
+  const literal =
+    "'log_user 0\n  spawn -noecho pi --offline --no-session\nexpect eof'"
+  const command = `with-env { MODE: 'fixture' } {\n  ^expect -c ${literal}\n}\n^printf fixture alpha bravo charlie`
+  const preview = breakAtNushellBoundaries(command, 24)
+  assert.ok(preview.includes(literal))
+  assert.match(preview, /\n}\n\n\(\^printf\n  fixture/)
+})
+
+test("preserves multiline raw strings containing ordinary quotes", () => {
+  const raw =
+    "print r#'alpha\n^printf fixture alpha bravo charlie\nomega ' tail'#"
+  assert.equal(breakAtNushellBoundaries(raw, 24), raw)
+})
+
 test("reflows a plain pipeline inside a multiline script", () => {
   assert.equal(
     breakAtNushellBoundaries("echo ok\nls | where type == file | get name", 24),

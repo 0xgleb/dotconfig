@@ -34,11 +34,24 @@ export const breakAtNushellBoundaries = (
   if (visibleWidth(text) <= width || /[\r\u001b]/u.test(text)) return text
   if (text.includes("\n")) {
     const lines = text.split("\n")
-    // Leave scripts containing potentially multiline literals unchanged.
-    const singleLineTokens = /^(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^"'`#])*$/u
-    if (!lines.every(line => singleLineTokens.test(line))) return text
+    // Leave opaque literal rows alone without disabling reflow elsewhere.
+    const tokens =
+      /\br(#+)'[\s\S]*?'\1|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|`[^`]*`|#[^\n]*|[^"'`#]/guy
+    const literalRows = new Set<number>()
+    let row = 0
+    while (tokens.lastIndex < text.length) {
+      const token = tokens.exec(text)?.[0]
+      if (token === undefined) return text
+      const newlines = token.split("\n").length - 1
+      if (token.length > 1 && newlines > 0) {
+        for (let index = row; index <= row + newlines; index++)
+          literalRows.add(index)
+      }
+      row += newlines
+    }
     return lines
-      .map(line => {
+      .map((line, index) => {
+        if (literalRows.has(index)) return line
         const list = reflowLoopList(line, width)
         if (list !== line) return list
         const command = line.trimStart()
@@ -58,6 +71,18 @@ export const breakAtNushellBoundaries = (
           .split("\n")
           .map(row => indent + row)
           .join("\n")
+      })
+      .map((line, index) => {
+        if (literalRows.has(index) || literalRows.has(index - 1)) return line
+        const previous = lines[index - 1]?.trim()
+        const command = lines[index]?.trimStart()
+        return previous &&
+          /^[})]$/u.test(previous) &&
+          command &&
+          /^(?:\^?[A-Za-z]|\$)/u.test(command) &&
+          !/^(?:else|and|or)\b/u.test(command)
+          ? `\n${line}`
+          : line
       })
       .join("\n")
   }
