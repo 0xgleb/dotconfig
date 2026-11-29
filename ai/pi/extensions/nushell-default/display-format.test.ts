@@ -8,13 +8,16 @@ import { formatCommandForDisplay } from "./display-format.ts"
 test("reflows surrounding Nushell without altering a multiline Expect literal", () => {
   const literal =
     "'log_user 0\n  spawn -noecho pi --offline --no-session\nexpect eof'"
-  const command = `with-env { MODE: 'fixture' } {\n  ^expect -c ${literal}\n}\n^printf fixture alpha bravo charlie`
+  const command = `let mode = 'fixture'\nwith-env { MODE: $mode } {\n  ^expect -c ${literal}\n}\n^printf fixture alpha bravo charlie`
   const preview = breakAtNushellBoundaries(command, 24)
   assert.ok(preview.includes(literal))
+  assert.match(preview, /'fixture'\n\nwith-env/u)
   assert.match(preview, /\n}\n\n\(\^printf\n  fixture/)
   assert.equal(
     breakAtNushellBoundaries(command, 200),
-    command.replace("\n}\n^printf", "\n}\n\n^printf"),
+    command
+      .replace("\nwith-env", "\n\nwith-env")
+      .replace("\n}\n^printf", "\n}\n\n^printf"),
   )
 })
 

@@ -88,7 +88,9 @@ export const breakAtNushellBoundaries = (
         const sameIndent =
           previous.match(/^ */u)?.[0] === current.match(/^ */u)?.[0]
         const reflowed =
-          line.includes("\n") || rendered[index - 1]?.includes("\n")
+          line.includes("\n") ||
+          rendered[index - 1]?.includes("\n") ||
+          /^with-env\s+\{.*\{$/u.test(command)
         return sameIndent && reflowed && /[\w"'`]$/u.test(previous.trimEnd())
           ? `\n${line}`
           : line
