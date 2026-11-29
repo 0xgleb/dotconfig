@@ -64,6 +64,11 @@ const wrapPreviewLine: PreviewLineWrapper = (line, width) => {
   return lines
 }
 
+const previewGraphemes = new Intl.Segmenter(undefined, {
+  granularity: "grapheme",
+})
+const previewSgr = /\u001b\[[0-9;]*m/gu
+
 const continuePreviewLine = (line: string, width: number): string[] => {
   const rows: string[] = []
   if (/^[ -~]*$/u.test(line)) {
@@ -76,6 +81,42 @@ const continuePreviewLine = (line: string, width: number): string[] => {
 
   const columns = visibleWidth(line)
   if (columns <= width) return [line]
+  // The Nushell highlighter emits SGR. Keep other terminal sequences on Pi's
+  // compatibility path rather than treating them as visible graphemes.
+  if (!line.replace(previewSgr, "").includes("\u001b")) {
+    let row = ""
+    let used = 0
+    let offset = 0
+    const styles = new Set<string>()
+    const append = (text: string) => {
+      for (const { segment } of previewGraphemes.segment(text)) {
+        const cells = visibleWidth(segment)
+        if (used > 0 && used + cells > width) {
+          rows.push(row)
+          row = [...styles].join("")
+          used = 0
+        }
+        row += segment
+        used += cells
+      }
+    }
+
+    for (const match of line.matchAll(previewSgr)) {
+      append(line.slice(offset, match.index))
+      const code = match[0]
+      row += code
+      if (code === "\u001b[0m" || code === "\u001b[m") styles.clear()
+      else {
+        styles.delete(code)
+        styles.add(code)
+      }
+      offset = match.index + code.length
+    }
+    append(line.slice(offset))
+    if (row) rows.push(row)
+    return rows
+  }
+
   for (let offset = 0; offset < columns;) {
     const fitting = sliceByColumn(line, offset, width, true)
     const row =

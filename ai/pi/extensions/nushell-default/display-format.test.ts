@@ -139,6 +139,22 @@ test("expanded large plain literals retain spaces at every continuation boundary
   )
 })
 
+test("expanded styled Unicode previews preserve graphemes and spaces", () => {
+  const raw = `echo "${"界 e\u0301  ".repeat(10_000)}tail"`
+  const started = performance.now()
+  const { commandLines } = nushellToolPreviewLines(
+    raw,
+    undefined,
+    9,
+    undefined,
+    line => `\u001b[32m${line}\u001b[39m`,
+    true,
+  )
+  assert.equal(commandLines.map(stripVTControlCharacters).join(""), raw)
+  assert.ok(commandLines.every(line => line.startsWith("\u001b[32m")))
+  assert.ok(performance.now() - started < 2_000)
+})
+
 test("an oversized GraphQL literal does not introduce continuation rows", () => {
   const command = `gh api graphql -f query="${"fragment with spaces ".repeat(8)}"`
   const { commandLines } = nushellToolPreviewLines(command, undefined, 42)
