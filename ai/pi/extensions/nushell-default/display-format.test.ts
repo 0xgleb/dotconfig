@@ -12,6 +12,10 @@ test("reflows surrounding Nushell without altering a multiline Expect literal", 
   const preview = breakAtNushellBoundaries(command, 24)
   assert.ok(preview.includes(literal))
   assert.match(preview, /\n}\n\n\(\^printf\n  fixture/)
+  assert.equal(
+    breakAtNushellBoundaries(command, 200),
+    command.replace("\n}\n^printf", "\n}\n\n^printf"),
+  )
 })
 
 test("preserves multiline raw strings containing ordinary quotes", () => {

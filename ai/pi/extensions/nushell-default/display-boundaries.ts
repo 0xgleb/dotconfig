@@ -31,7 +31,7 @@ export const breakAtNushellBoundaries = (
   width: number,
   keepClosurePipeline = false,
 ): string => {
-  if (visibleWidth(text) <= width || /[\r\u001b]/u.test(text)) return text
+  if (/[\r\u001b]/u.test(text)) return text
   if (text.includes("\n")) {
     const lines = text.split("\n")
     // Leave opaque literal rows alone without disabling reflow elsewhere.
@@ -86,6 +86,7 @@ export const breakAtNushellBoundaries = (
       })
       .join("\n")
   }
+  if (visibleWidth(text) <= width) return text
   const stack: string[] = []
   const breaks: Array<{ index: number; indent: string; statementEnd?: true }> =
     []
