@@ -15,7 +15,13 @@ const footer = JSON.parse(
 )
 
 test("managed footer renders one row of values without duplicate status text", () => {
-  assert.equal(footer.minimalist, true)
+  assert.equal(footer.iconMode, "nerd")
+  assert.ok(
+    footer.lines[0].every(
+      (widget: { type: string; options?: { bg?: string } }) =>
+        widget.type === "flex-separator" || Boolean(widget.options?.bg),
+    ),
+  )
   assert.deepEqual(
     footer.lines.map((line: { type: string }[]) =>
       line.map(widget => widget.type),
@@ -35,6 +41,7 @@ test("managed footer renders one row of values without duplicate status text", (
     "activity-phase",
     "auto-reload",
     "browser-control",
+    "continuation-pause",
     "disk-pressure",
     "issue-tasks",
     "owner-allowance",

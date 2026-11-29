@@ -1,16 +1,39 @@
 {
   "version": 1,
   "enabled": true,
-  "minimalist": true,
-  "separator": "dot",
+  "iconMode": "nerd",
+  "separator": "none",
   "lines": [
     [
-      { "type": "cwd", "options": { "cwdDisplayStyle": "full-home" } },
+      {
+        "type": "cwd",
+        "options": {
+          "cwdDisplayStyle": "full-home",
+          "fg": "brightWhite",
+          "bg": "ansi256:61"
+        }
+      },
       { "type": "flex-separator" },
-      { "type": "model" },
-      { "type": "thinking-level", "options": { "hideWhenEmpty": true } },
-      { "type": "context" },
-      { "type": "context-window" }
+      {
+        "type": "model",
+        "options": { "fg": "brightWhite", "bg": "ansi256:33" }
+      },
+      {
+        "type": "thinking-level",
+        "options": {
+          "hideWhenEmpty": true,
+          "fg": "brightWhite",
+          "bg": "ansi256:61"
+        }
+      },
+      {
+        "type": "context",
+        "options": { "fg": "brightWhite", "bg": "ansi256:64" }
+      },
+      {
+        "type": "context-window",
+        "options": { "fg": "brightWhite", "bg": "ansi256:236" }
+      }
     ]
   ],
   "extensionStatusRow": {
@@ -18,6 +41,7 @@
       "activity-phase",
       "auto-reload",
       "browser-control",
+      "continuation-pause",
       "disk-pressure",
       "issue-tasks",
       "owner-allowance"
