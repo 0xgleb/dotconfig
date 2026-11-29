@@ -1,3 +1,5 @@
+import { visibleWidth } from "@earendil-works/pi-tui"
+
 // Match only plain list elements and complete quote-delimited literals.
 const loopListHeader =
   /^( *)(for [\w-]+ in \[)( *(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[\w./-]+)(?:(?: *, *| +)(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[\w./-]+))* *)\]( \{)$/u
@@ -6,7 +8,7 @@ const listElement = /"(?:[^"\\]|\\.)*"|'[^']*'|[\w./-]+/gu
 const reflowLoopList = (text: string, width: number): string => {
   const newline = text.indexOf("\n")
   const header = newline < 0 ? text : text.slice(0, newline)
-  if (header.length <= width) return text
+  if (visibleWidth(header) <= width) return text
   const match = loopListHeader.exec(header)
   if (!match) return text
   const [, indent, prefix, list, suffix] = match
@@ -29,7 +31,7 @@ export const breakAtNushellBoundaries = (
   width: number,
   keepClosurePipeline = false,
 ): string => {
-  if (text.length <= width || /[\r\u001b]/u.test(text)) return text
+  if (visibleWidth(text) <= width || /[\r\u001b]/u.test(text)) return text
   if (text.includes("\n")) {
     const lines = text.split("\n")
     // Leave scripts containing potentially multiline literals unchanged.
@@ -163,7 +165,7 @@ export const breakAtNushellBoundaries = (
   const finish = (lines: string[]) => {
     const first = lines[0]
     const command = first?.replace(/;$/u, "")
-    if (lines.length === 1 && first && command && first.length > width) {
+    if (lines.length === 1 && first && command && visibleWidth(first) > width) {
       const expanded = breakAtNushellBoundaries(command, width)
       if (expanded.includes("\n")) {
         statements.push(
@@ -190,7 +192,8 @@ export const breakAtNushellBoundaries = (
   if (tail || rows.length > 0) finish([...rows, indent + tail])
   if (expandedClosure && !keepClosurePipeline && width > 0) {
     const inline = breakAtNushellBoundaries(text, 0, true)
-    if (inline.split("\n").every(line => line.length <= width)) return inline
+    if (inline.split("\n").every(line => visibleWidth(line) <= width))
+      return inline
   }
   return statements
     .map((lines, index) => {

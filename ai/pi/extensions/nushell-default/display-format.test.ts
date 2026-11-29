@@ -5,6 +5,14 @@ import { nushellToolPreviewLines } from "./core.ts"
 import { breakAtNushellBoundaries } from "./display-boundaries.ts"
 import { formatCommandForDisplay } from "./display-format.ts"
 
+test("reflows a pipeline whose wide characters exceed the pane", () => {
+  const command = 'echo "界界界界界界界界界界界界" | str length'
+  assert.equal(
+    breakAtNushellBoundaries(command, 40),
+    'echo "界界界界界界界界界界界界"\n  | str length',
+  )
+})
+
 test("reflows a long loop list inside an authored multiline script", () => {
   const script =
     'for p in ["first long path" "second long path"] {\n  print $p\n}'
