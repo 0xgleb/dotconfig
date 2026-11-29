@@ -357,6 +357,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         first?.type === "text" ? first.text : "",
         context.executionStarted,
         result.details,
+        context.durationMs,
       )
       const icon =
         outcome.icon === "▲"
