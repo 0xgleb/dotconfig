@@ -68,7 +68,13 @@ const preparePreview = (command: string, highlight: PreviewHighlighter) => {
           .map(line => [stripVTControlCharacters(line), line] as const) ?? [],
     ),
   )
-  return { command, highlight, display, colorsByLine }
+  return {
+    command,
+    highlight,
+    display,
+    colorsByLine,
+    fallbackLayouts: new Set<string>(),
+  }
 }
 
 const preparedPreviews = new WeakMap<
@@ -95,11 +101,23 @@ export const renderNushellCall = (
       : preparePreview(command, highlight)
   if (previewOwner && prepared !== cached)
     preparedPreviews.set(previewOwner, prepared)
-  const { display, colorsByLine } = prepared
+  const { display, colorsByLine, fallbackLayouts } = prepared
 
   return insetCardContent({
     render: width => {
       latestNushellTuiWidth = width
+      const layout = breakAtNushellBoundaries(display, width)
+      if (
+        fallbackLayouts.size < 8 &&
+        !fallbackLayouts.has(layout) &&
+        layout.split("\n").some(line => line && !colorsByLine.has(line))
+      ) {
+        fallbackLayouts.add(layout)
+        const colored = highlight(layout)
+        for (const line of colored?.split("\n") ?? []) {
+          colorsByLine.set(stripVTControlCharacters(line), line)
+        }
+      }
       const preview = nushellToolPreviewLines(
         display,
         args.timeout,

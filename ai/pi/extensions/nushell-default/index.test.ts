@@ -75,6 +75,25 @@ test("syntax-aware continuation rows retain highlighting", async () => {
   assert.doesNotMatch(clipped, /\u001b\[0m/)
 })
 
+test("the actual-width statement layout retains highlighting", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const view = renderNushellCall(
+    { command: "^echo alpha bravo charlie; print after" },
+    theme,
+    script =>
+      script
+        .split("\n")
+        .map(line => `\u001b[32m${line}`)
+        .join("\n"),
+  )
+  assert.ok(
+    view
+      .render(30)
+      .some(row => row.includes("\u001b[32m^echo alpha bravo charlie;")),
+  )
+})
+
 test("disclosure changes reuse preparation for the same card and command", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }
