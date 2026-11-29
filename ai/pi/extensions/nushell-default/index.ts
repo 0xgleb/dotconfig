@@ -145,9 +145,32 @@ export const renderNushellCall = (
         args.timeout,
         width,
         wrapTextWithAnsi,
-        (line, index) =>
-          (literalIndent.get(index) ?? "") +
-          (colorsByLine.get(line) ?? theme.fg("toolOutput", line)),
+        (line, index) => {
+          const indent = literalIndent.get(index)
+          if (
+            indent !== undefined &&
+            /^ *spawn(?: +[\w./:$(),-]+)+$/u.test(line) &&
+            visibleWidth(indent + line) > width
+          ) {
+            const sourceStyle = colorsByLine
+              .get(line)
+              ?.match(/^(?:\u001b\[[\d;]*m)+/u)?.[0]
+            const [head, ...args] = line.trimStart().split(/ +/u)
+            const nested =
+              indent + line.slice(0, line.length - line.trimStart().length)
+            return [`${nested}${head}`, ...args.map(arg => `${nested}  ${arg}`)]
+              .map(row => {
+                return sourceStyle
+                  ? `${sourceStyle}${row}\u001b[39m`
+                  : theme.fg("toolOutput", row)
+              })
+              .join("\n")
+          }
+          return (
+            (indent ?? "") +
+            (colorsByLine.get(line) ?? theme.fg("toolOutput", line))
+          )
+        },
         expanded,
       )
       const outcome = readOutcome()

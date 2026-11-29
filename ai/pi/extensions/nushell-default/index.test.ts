@@ -87,6 +87,16 @@ test("multiline literal rows retain the highlighter's string color", async () =>
   assert.ok(rows.some(row => row.includes("   \u001b[32mspawn pi")))
 })
 
+test("a long Expect spawn line wraps between plain arguments when collapsed", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const command =
+    "^expect -c 'log_user 0\nspawn -noecho pi --offline --no-extensions --no-context-files\nexpect eof'"
+  const rows = renderNushellCall({ command }, theme, () => undefined).render(32)
+  assert.ok(rows.some(row => /^\s+--no-context-files\s*$/u.test(row)))
+  assert.ok(!rows.some(row => row.includes("…")))
+})
+
 test("the actual-width statement layout retains highlighting", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }

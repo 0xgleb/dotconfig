@@ -141,10 +141,13 @@ export const nushellToolPreviewLines = (
     commandLines: breakAtNushellBoundaries(command, safeWidth)
       .split("\n")
       .flatMap((line, index) => {
-        const styled = styleLine(line, index)
-        return expanded
-          ? continuePreviewLine(styled, safeWidth)
-          : [truncateToWidth(styled, safeWidth, "…")]
+        return styleLine(line, index)
+          .split("\n")
+          .flatMap(styled =>
+            expanded
+              ? continuePreviewLine(styled, safeWidth)
+              : [truncateToWidth(styled, safeWidth, "…")],
+          )
       }),
     timeoutLines: timeout ? wrapLine(`timeout ${timeout}s`, safeWidth) : [],
   }
