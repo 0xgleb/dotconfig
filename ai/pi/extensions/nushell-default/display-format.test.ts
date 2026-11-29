@@ -36,6 +36,13 @@ test("reflows a plain pipeline inside a multiline script", () => {
   )
 })
 
+test("a tab-indented pipeline reflows using terminal columns", () => {
+  assert.match(
+    breakAtNushellBoundaries("print before\n\tprint one | str length", 24),
+    /\tprint one\n\t  \| str length/u,
+  )
+})
+
 test("expands external arguments before the next pipeline stage", () => {
   assert.equal(
     breakAtNushellBoundaries(

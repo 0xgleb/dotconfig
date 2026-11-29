@@ -65,7 +65,7 @@ export const breakAtNushellBoundaries = (
         const indent = line.slice(0, line.length - command.length)
         return breakAtNushellBoundaries(
           command,
-          width - indent.length,
+          width - visibleWidth(indent),
           keepClosurePipeline,
         )
           .split("\n")
