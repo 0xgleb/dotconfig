@@ -176,6 +176,39 @@ test("highlighting survives more than eight distinct resize layouts", async () =
   }
 })
 
+test("streamed arguments are highlighted only once complete", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const state = {}
+  const scripts: string[] = []
+  const highlight = (script: string) => {
+    scripts.push(script)
+    return script
+  }
+  const args = { command: "echo streamed" }
+  const partial = renderNushellCall(
+    args,
+    theme,
+    highlight,
+    undefined,
+    false,
+    state,
+    false,
+  )
+  assert.ok(partial.render(80).some(row => row.includes(args.command)))
+  assert.deepEqual(scripts, [])
+  renderNushellCall(
+    args,
+    theme,
+    highlight,
+    undefined,
+    false,
+    state,
+    true,
+  ).render(80)
+  assert.deepEqual(scripts, [args.command])
+})
+
 test("disclosure changes reuse preparation for the same card and command", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }

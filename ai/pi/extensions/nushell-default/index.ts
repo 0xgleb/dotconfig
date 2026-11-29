@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-coding-agent"
 import {
   Text,
+  truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
   type Component,
@@ -102,11 +103,22 @@ export const renderNushellCall = (
   readOutcome: () => string | undefined = () => undefined,
   expanded = false,
   previewOwner?: object,
+  argsComplete = true,
 ): Component => {
   const command =
     typeof args.command === "string" && args.command.length > 0
       ? args.command
       : "..."
+  if (!argsComplete)
+    return insetCardContent({
+      render: width =>
+        [
+          ...(width > 0 ? [theme.fg("toolTitle", "󰆍 Nushell")] : []),
+          ...command.split("\n").map(line => truncateToWidth(line, width, "…")),
+        ].map(row => truncateToWidth(row, width, "…")),
+      invalidate: () => undefined,
+    })
+
   const cached = previewOwner && preparedPreviews.get(previewOwner)
   const prepared =
     cached && cached.command === command && cached.highlight === highlight
@@ -328,6 +340,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         () => outcomes.get(context.state),
         context.expanded,
         context.state,
+        context.argsComplete,
       ),
     renderResult(result, options, theme, context) {
       const renderNative = () =>
