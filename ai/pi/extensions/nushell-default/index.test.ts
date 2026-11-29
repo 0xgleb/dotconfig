@@ -137,6 +137,34 @@ test("the actual-width statement layout retains highlighting", async () => {
   )
 })
 
+test("highlighting survives more than eight distinct resize layouts", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const statements = Array.from(
+    { length: 12 },
+    (_, index) => `^echo ${"x".repeat(20 + index)} end${index}; print after`,
+  )
+  const view = renderNushellCall(
+    { command: statements.join("\n") },
+    { fg: (_color, text) => text, bold: String },
+    script =>
+      script
+        .split("\n")
+        .map(line => `\u001b[32m${line}\u001b[39m`)
+        .join("\n"),
+  )
+  for (let width = 33; width < 45; width++) {
+    const rows = view.render(width)
+    const intact = rows.filter(row => row.includes("^echo x"))
+    assert.ok(intact.length > 0)
+    for (const row of intact) {
+      assert.ok(
+        row.includes("\u001b[32m"),
+        `missing color at width ${width}: ${row}`,
+      )
+    }
+  }
+})
+
 test("disclosure changes reuse preparation for the same card and command", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }

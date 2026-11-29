@@ -78,7 +78,10 @@ const preparePreview = (command: string, highlight: PreviewHighlighter) => {
     highlight,
     display,
     colorsByLine,
-    fallbackLayouts: new Set<string>(),
+    fallback: {
+      layout: undefined as string | undefined,
+      colors: new Map<string, string>(),
+    },
   }
 }
 
@@ -106,25 +109,27 @@ export const renderNushellCall = (
       : preparePreview(command, highlight)
   if (previewOwner && prepared !== cached)
     preparedPreviews.set(previewOwner, prepared)
-  const { display, colorsByLine, fallbackLayouts } = prepared
+  const { display, colorsByLine: baseColors, fallback } = prepared
 
   return insetCardContent({
     render: width => {
       latestNushellTuiWidth = width
       const layout = breakAtNushellBoundaries(display, width)
       if (
-        fallbackLayouts.size < 8 &&
-        !fallbackLayouts.has(layout) &&
-        layout.split("\n").some(line => line && !colorsByLine.has(line))
+        fallback.layout !== layout &&
+        layout.split("\n").some(line => line && !baseColors.has(line))
       ) {
-        fallbackLayouts.add(layout)
+        fallback.layout = layout
+        fallback.colors = new Map(baseColors)
         const colored = highlight(layout)
         for (const line of colored === undefined
           ? []
           : highlightedRows(colored)) {
-          colorsByLine.set(stripVTControlCharacters(line), line)
+          fallback.colors.set(stripVTControlCharacters(line), line)
         }
       }
+      const colorsByLine =
+        fallback.layout === layout ? fallback.colors : baseColors
       const literalIndent = new Map<number, string>()
       const lines = layout.split("\n")
       for (const match of layout.matchAll(
