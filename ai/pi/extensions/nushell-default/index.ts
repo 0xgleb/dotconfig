@@ -52,6 +52,10 @@ const insetCardContent = (body: Component): Component => ({
 
 type PreviewHighlighter = (script: string) => string | undefined
 
+// Replay ANSI state at authored newlines without wrapping or trimming the text.
+const highlightedRows = (script: string): string[] =>
+  wrapTextWithAnsi(script, Number.POSITIVE_INFINITY)
+
 const preparePreview = (command: string, highlight: PreviewHighlighter) => {
   const display = formatCommandForDisplay(command)
   const broken = breakAtNushellBoundaries(display, 0)
@@ -61,11 +65,12 @@ const preparePreview = (command: string, highlight: PreviewHighlighter) => {
   const coloredInline =
     inline === display || inline === broken ? undefined : highlight(inline)
   const colorsByLine = new Map(
-    [colored, coloredBroken, coloredInline].flatMap(
-      script =>
-        script
-          ?.split("\n")
-          .map(line => [stripVTControlCharacters(line), line] as const) ?? [],
+    [colored, coloredBroken, coloredInline].flatMap(script =>
+      script === undefined
+        ? []
+        : highlightedRows(script).map(
+            line => [stripVTControlCharacters(line), line] as const,
+          ),
     ),
   )
   return {
@@ -114,7 +119,9 @@ export const renderNushellCall = (
       ) {
         fallbackLayouts.add(layout)
         const colored = highlight(layout)
-        for (const line of colored?.split("\n") ?? []) {
+        for (const line of colored === undefined
+          ? []
+          : highlightedRows(colored)) {
           colorsByLine.set(stripVTControlCharacters(line), line)
         }
       }

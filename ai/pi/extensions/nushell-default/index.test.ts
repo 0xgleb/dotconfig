@@ -75,6 +75,18 @@ test("syntax-aware continuation rows retain highlighting", async () => {
   assert.doesNotMatch(clipped, /\u001b\[0m/)
 })
 
+test("multiline literal rows retain the highlighter's string color", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const command = "^expect -c 'log_user 0\nspawn pi\nexpect eof'"
+  const rows = renderNushellCall(
+    { command },
+    theme,
+    script => script.replace("'log_user", "\u001b[32m'log_user") + "\u001b[0m",
+  ).render(100)
+  assert.ok(rows.some(row => row.includes("\u001b[32mspawn pi")))
+})
+
 test("the actual-width statement layout retains highlighting", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }
