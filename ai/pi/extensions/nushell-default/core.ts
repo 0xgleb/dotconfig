@@ -65,10 +65,17 @@ const wrapPreviewLine: PreviewLineWrapper = (line, width) => {
 }
 
 const continuePreviewLine = (line: string, width: number): string[] => {
+  const rows: string[] = []
+  if (/^[ -~]*$/u.test(line)) {
+    if (line.length <= width) return [line]
+    for (let offset = 0; offset < line.length; offset += width) {
+      rows.push(line.slice(offset, offset + width))
+    }
+    return rows
+  }
+
   const columns = visibleWidth(line)
   if (columns <= width) return [line]
-
-  const rows: string[] = []
   for (let offset = 0; offset < columns;) {
     const fitting = sliceByColumn(line, offset, width, true)
     const row =

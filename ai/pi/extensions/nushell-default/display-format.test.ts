@@ -120,6 +120,25 @@ test("expanded previews retain every character of a long quoted literal", () => 
   assert.equal(commandLines.map(stripVTControlCharacters).join(""), raw)
 })
 
+test("expanded large plain literals retain spaces at every continuation boundary", () => {
+  const raw = `echo "${"alpha  ".repeat(15_000)}tail"`
+  const started = performance.now()
+  const { commandLines } = nushellToolPreviewLines(
+    raw,
+    undefined,
+    40,
+    undefined,
+    undefined,
+    true,
+  )
+  assert.equal(commandLines.join(""), raw)
+  assert.ok(commandLines.every(line => line.length <= 40))
+  assert.ok(
+    performance.now() - started < 2_000,
+    "large previews must not stall rendering",
+  )
+})
+
 test("an oversized GraphQL literal does not introduce continuation rows", () => {
   const command = `gh api graphql -f query="${"fragment with spaces ".repeat(8)}"`
   const { commandLines } = nushellToolPreviewLines(command, undefined, 42)
