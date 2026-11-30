@@ -42,6 +42,7 @@ test("the rendered Nushell header is separated from the unbolded script", async 
   assert.match(completed[0] ?? "", /^ .*check $/u)
   assert.doesNotMatch(rows[0] ?? "", /check/u)
   view.render(42)
+  view.render(43)
   assert.equal(calls, 1)
   const timed = renderNushellCall(
     { command: "echo fixture", timeout: 3 },

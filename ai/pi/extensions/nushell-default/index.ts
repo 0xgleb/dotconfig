@@ -142,7 +142,13 @@ export const renderNushellCall = (
         if (
           cached?.command !== command ||
           cached.highlight !== highlight ||
-          cached.width !== width
+          (cached.width !== width &&
+            (command.includes("\n") ||
+              cached.display.includes("\n") ||
+              visibleWidth(command) > width ||
+              visibleWidth(cached.display) > width ||
+              visibleWidth(command) > cached.width ||
+              visibleWidth(cached.display) > cached.width))
         ) {
           cached = preparePreview(command, highlight, width)
           if (previewOwner) preparedPreviews.set(previewOwner, cached)
