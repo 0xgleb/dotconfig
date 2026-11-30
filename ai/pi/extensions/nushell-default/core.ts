@@ -67,7 +67,9 @@ const wrapPreviewLine: PreviewLineWrapper = (line, width) => {
 const previewGraphemes = new Intl.Segmenter(undefined, {
   granularity: "grapheme",
 })
-const previewSgr = /\u001b\[[0-9;]*m/gu
+const previewControls =
+  /\u001b(?:\[[0-9;]*m|\]8;[^;\u0007\u001b]*;[^\u0007\u001b]*(?:\u0007|\u001b\\))/gu
+const closePreviewLink = "\u001b]8;;\u001b\\"
 
 const continuePreviewLine = (line: string, width: number): string[] => {
   const rows: string[] = []
@@ -81,19 +83,19 @@ const continuePreviewLine = (line: string, width: number): string[] => {
 
   const columns = visibleWidth(line)
   if (columns <= width) return [line]
-  // The Nushell highlighter emits SGR. Keep other terminal sequences on Pi's
-  // compatibility path rather than treating them as visible graphemes.
-  if (!line.replace(previewSgr, "").includes("\u001b")) {
+  // Keep unsupported terminal sequences on Pi's compatibility path.
+  if (!line.replace(previewControls, "").includes("\u001b")) {
     let row = ""
     let used = 0
     let offset = 0
     const styles = new Set<string>()
+    let link = ""
     const append = (text: string) => {
       for (const { segment } of previewGraphemes.segment(text)) {
         const cells = visibleWidth(segment)
         if (used > 0 && used + cells > width) {
-          rows.push(row)
-          row = [...styles].join("")
+          rows.push(row + (link ? closePreviewLink : ""))
+          row = [...styles].join("") + link
           used = 0
         }
         row += segment
@@ -101,11 +103,14 @@ const continuePreviewLine = (line: string, width: number): string[] => {
       }
     }
 
-    for (const match of line.matchAll(previewSgr)) {
+    for (const match of line.matchAll(previewControls)) {
       append(line.slice(offset, match.index))
       const code = match[0]
       row += code
-      if (code === "\u001b[0m" || code === "\u001b[m") styles.clear()
+      if (code.startsWith("\u001b]")) {
+        const uri = code.replace(/^\u001b\]8;[^;]*;|(?:\u0007|\u001b\\)$/gu, "")
+        link = uri ? code : ""
+      } else if (code === "\u001b[0m" || code === "\u001b[m") styles.clear()
       else {
         styles.delete(code)
         styles.add(code)
@@ -113,7 +118,7 @@ const continuePreviewLine = (line: string, width: number): string[] => {
       offset = match.index + code.length
     }
     append(line.slice(offset))
-    if (row) rows.push(row)
+    if (row) rows.push(row + (link ? closePreviewLink : ""))
     return rows
   }
 

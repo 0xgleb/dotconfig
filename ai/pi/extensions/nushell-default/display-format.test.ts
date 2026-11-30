@@ -187,6 +187,24 @@ test("expanded large plain literals retain spaces at every continuation boundary
   )
 })
 
+test("expanded hyperlink previews keep links and spaces across continuation rows", () => {
+  const raw = `echo "${"界 e\u0301  ".repeat(100)}tail"`
+  const open = "\u001b]8;;https://example.com\u001b\\"
+  const close = "\u001b]8;;\u001b\\"
+  const { commandLines } = nushellToolPreviewLines(
+    raw,
+    undefined,
+    40,
+    undefined,
+    line => open + line + close,
+    true,
+  )
+  assert.equal(commandLines.map(stripVTControlCharacters).join(""), raw)
+  assert.ok(
+    commandLines.every(line => line.startsWith(open) && line.endsWith(close)),
+  )
+})
+
 test("expanded styled Unicode previews preserve graphemes and spaces", () => {
   const raw = `echo "${"界 e\u0301  ".repeat(10_000)}tail"`
   const started = performance.now()
