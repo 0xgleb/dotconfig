@@ -179,6 +179,46 @@ test("highlighting survives more than eight distinct resize layouts", async () =
   }
 })
 
+test("resizing a transcript does not highlight width-sensitive cards synchronously", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const scripts: string[] = []
+  const highlight = (script: string) => {
+    scripts.push(script)
+    return script
+  }
+  const callbacks = Array.from({ length: 12 }, () =>
+    Promise.withResolvers<void>(),
+  )
+  const cards = Array.from({ length: 12 }, (_, index) =>
+    renderNushellCall(
+      {
+        command: `^echo card-${index} ${"argument ".repeat(9)}tail\nprint after`,
+      },
+      theme,
+      highlight,
+      undefined,
+      true,
+      {},
+      true,
+      false,
+      () => callbacks[index]?.resolve(),
+    ),
+  )
+  for (const card of cards) card.render(120)
+  const beforeResize = scripts.length
+  for (const card of cards) {
+    assert.ok(card.render(72).length > 0)
+    assert.ok(card.render(64).length > 0)
+  }
+  assert.equal(scripts.length, beforeResize)
+  await Promise.all(callbacks.map(callback => callback.promise))
+  assert.equal(scripts.length, beforeResize + cards.length)
+  for (const card of cards)
+    assert.ok(card.render(64).some(row => row.includes("tail")))
+  assert.equal(scripts.length, beforeResize + cards.length)
+})
+
 test("streamed arguments are highlighted only once complete", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = { fg: (_color: string, text: string) => text, bold: String }

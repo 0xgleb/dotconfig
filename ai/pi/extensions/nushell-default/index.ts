@@ -29,7 +29,9 @@ import {
 
 import {
   formatCommandForDisplay,
+  formatNushellPreviewAsync,
   highlightNushellPreview,
+  highlightNushellPreviewAsync,
 } from "./display-format.ts"
 import { stripVTControlCharacters } from "node:util"
 import { commandOutcome } from "./outcome.ts"
@@ -105,6 +107,8 @@ const preparedPreviews = new WeakMap<
   ReturnType<typeof preparePreview>
 >()
 
+let resizeQueue = Promise.resolve()
+
 export const renderNushellCall = (
   args: BashToolInput,
   theme: Pick<Theme, "fg" | "bold">,
@@ -114,6 +118,7 @@ export const renderNushellCall = (
   previewOwner?: object,
   argsComplete = true,
   resultIsPartial = true,
+  onResizeReady?: () => void,
 ): Component => {
   const command =
     typeof args.command === "string" && args.command.length > 0
@@ -135,10 +140,13 @@ export const renderNushellCall = (
     )
 
   let cached = previewOwner && preparedPreviews.get(previewOwner)
+  let requestedWidth: number | undefined
+  let resizePending = false
 
   return insetCardContent(
     {
       render: width => {
+        requestedWidth = width
         if (
           cached?.command !== command ||
           cached.highlight !== highlight ||
@@ -150,19 +158,62 @@ export const renderNushellCall = (
               visibleWidth(command) > cached.width ||
               visibleWidth(cached.display) > cached.width))
         ) {
-          cached = preparePreview(command, highlight, width)
-          if (previewOwner) preparedPreviews.set(previewOwner, cached)
+          if (
+            !onResizeReady ||
+            cached?.command !== command ||
+            cached.highlight !== highlight
+          ) {
+            cached = preparePreview(command, highlight, width)
+            if (previewOwner) preparedPreviews.set(previewOwner, cached)
+          } else if (!resizePending) {
+            resizePending = true
+            resizeQueue = resizeQueue
+              .then(async () => {
+                const target = requestedWidth
+                if (target === undefined || target === cached?.width) return
+                const display = await formatNushellPreviewAsync(command, target)
+                if (target !== requestedWidth) return
+                const layout = breakAtNushellBoundaries(display, target)
+                const styled =
+                  highlight === highlightNushellPreview
+                    ? await highlightNushellPreviewAsync(layout)
+                    : highlight(layout)
+                if (target !== requestedWidth) return
+                cached = {
+                  command,
+                  highlight,
+                  width: target,
+                  display,
+                  baseLayouts: new Map([
+                    [
+                      layout,
+                      styled === undefined ? [] : highlightedRows(styled),
+                    ],
+                  ]),
+                  fallback: new Map(),
+                }
+                if (previewOwner) preparedPreviews.set(previewOwner, cached)
+              })
+              .catch(() => undefined)
+              .then(() => {
+                resizePending = false
+                onResizeReady()
+              })
+          }
         }
         const { display, baseLayouts, fallback } = cached
         const layout = breakAtNushellBoundaries(display, width)
         let colors = baseLayouts.get(layout) ?? fallback.get(layout)
-        if (colors === undefined) {
+        if (
+          colors === undefined &&
+          !(onResizeReady && cached.width !== width)
+        ) {
           const colored = highlight(layout)
           colors = colored === undefined ? [] : highlightedRows(colored)
           fallback.clear()
           fallback.set(layout, colors)
         }
-        const coloredRows = colors
+        const coloredRows = colors ?? []
         const literalIndent = new Map<number, string>()
         const lines = layout.split("\n")
         for (const match of layout.matchAll(
@@ -363,6 +414,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         context.state,
         context.argsComplete,
         context.isPartial,
+        context.invalidate,
       ),
     renderResult(result, options, theme, context) {
       const renderNative = () =>
