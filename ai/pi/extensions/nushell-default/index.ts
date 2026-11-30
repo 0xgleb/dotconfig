@@ -366,7 +366,9 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         first?.type === "text" ? first.text : "",
         context.executionStarted,
         result.details,
-        context.durationMs,
+        "durationMs" in context && typeof context.durationMs === "number"
+          ? context.durationMs
+          : undefined,
       )
       const icon =
         outcome.icon === "▲"
@@ -375,7 +377,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
             ? theme.fg("muted", outcome.icon)
             : outcome.icon
       outcomes.set(context.state, icon)
-      if (outcome.icon === "▲")
+      if (outcome.refusal)
         return insetCardContent(verdictView(undefined, outcome.explanation))
       return renderNative()
     },

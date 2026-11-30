@@ -17,9 +17,15 @@ export const commandOutcome = (
           text,
         )
       : null
-  if (refusal) return { icon: "▲", explanation: text.slice(refusal[0].length) }
+  if (refusal)
+    return {
+      icon: "▲",
+      explanation: text.slice(refusal[0].length),
+      refusal: true,
+    }
   return {
     icon: failed ? (executed && !blocked ? "✖" : "▲") : "",
     explanation: text,
+    refusal: failed && blocked,
   }
 }
