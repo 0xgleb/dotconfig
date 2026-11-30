@@ -2,7 +2,8 @@
   "version": 1,
   "enabled": true,
   "iconMode": "nerd",
-  "separator": "space",
+  "separator": "powerline",
+  "separatorFg": "ansi256:245",
   "lines": [
     [
       {
@@ -31,7 +32,6 @@
           "bg": "ansi256:239"
         }
       },
-      { "type": "flex-separator" },
       {
         "type": "external-status",
         "options": {

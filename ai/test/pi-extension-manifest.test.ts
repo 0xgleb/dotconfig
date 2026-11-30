@@ -16,6 +16,7 @@ const footer = JSON.parse(
 
 test("managed footer renders one row of values without duplicate status text", () => {
   assert.equal(footer.iconMode, "nerd")
+  assert.equal(footer.separator, "powerline")
   assert.ok(
     footer.lines[0].every(
       (widget: { type: string; options?: { bg?: string } }) =>
@@ -32,7 +33,6 @@ test("managed footer renders one row of values without duplicate status text", (
         "git-branch",
         "flex-separator",
         "context-bar",
-        "flex-separator",
         "external-status",
         "model",
         "thinking-level",
@@ -40,8 +40,8 @@ test("managed footer renders one row of values without duplicate status text", (
     ],
   )
   assert.equal(footer.lines[0][3].options.contextBarMode, "short-only")
-  assert.equal(footer.lines[0][5].options.externalStatusKey, "pi-questions")
-  assert.equal(footer.lines[0][5].options.hideWhenEmpty, true)
+  assert.equal(footer.lines[0][4].options.externalStatusKey, "pi-questions")
+  assert.equal(footer.lines[0][4].options.hideWhenEmpty, true)
   for (const key of [
     "pi-questions",
     "activity-phase",
