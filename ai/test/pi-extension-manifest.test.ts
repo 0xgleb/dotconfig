@@ -29,15 +29,21 @@ test("managed footer renders one row of values without duplicate status text", (
     [
       [
         "cwd",
+        "git-branch",
         "flex-separator",
+        "context-bar",
+        "flex-separator",
+        "external-status",
         "model",
         "thinking-level",
-        "context",
-        "context-window",
       ],
     ],
   )
+  assert.equal(footer.lines[0][3].options.contextBarMode, "short-only")
+  assert.equal(footer.lines[0][5].options.externalStatusKey, "pi-questions")
+  assert.equal(footer.lines[0][5].options.hideWhenEmpty, true)
   for (const key of [
+    "pi-questions",
     "activity-phase",
     "auto-reload",
     "browser-control",

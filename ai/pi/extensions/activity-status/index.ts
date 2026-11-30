@@ -2,15 +2,11 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
-import { alignChromeLine } from "../shared/chrome.ts"
+
 import {
   ACTIVITY_PHASE_EVENT,
   type ClassifierActivityEvent,
 } from "../shared/activity-events.ts"
-import {
-  QUESTION_PENDING_COUNT_EVENT,
-  type UserQuestionPendingCount,
-} from "../shared/question-events.ts"
 import { registerRuntimeVersion } from "../shared/runtime-version.ts"
 import {
   assistantPhase,
@@ -22,20 +18,12 @@ import {
 } from "./core.ts"
 
 const STATUS_KEY = "activity-phase"
-const TOOL_PROGRESS_WIDGET_KEY = "activity-tool-progress"
 
 export default function activityStatus(pi: ExtensionAPI): void {
   registerRuntimeVersion(pi, "activity-status", "2026.08.20.1")
   const runningTools = new Map<string, ToolProgress>()
   let latestCtx: ExtensionContext | undefined
   let classifierDepth = 0
-  let pendingQuestionCount = 0
-
-  const actionLabel = (): string | undefined =>
-    pendingQuestionCount > 0
-      ? `ACTION REQUIRED · ${pendingQuestionCount} question${pendingQuestionCount === 1 ? "" : "s"} · /questions`
-      : undefined
-
   const show = (phase: ActivityPhase, ctx = latestCtx): void => {
     if (!ctx) return
     latestCtx = ctx
@@ -43,38 +31,9 @@ export default function activityStatus(pi: ExtensionAPI): void {
     ctx.ui.setStatus(STATUS_KEY, phase.label)
   }
 
-  const setProgressWidget = (
-    label: string | undefined,
-    ctx = latestCtx,
-  ): void => {
-    if (!ctx) return
-    if (label === undefined) {
-      ctx.ui.setWidget(TOOL_PROGRESS_WIDGET_KEY, undefined)
-      return
-    }
-    ctx.ui.setWidget(
-      TOOL_PROGRESS_WIDGET_KEY,
-      () => ({
-        render: (width: number) => [alignChromeLine(label, width)],
-        invalidate: () => {},
-      }),
-      { placement: "aboveEditor" },
-    )
-  }
-
   const showRunningTools = (ctx = latestCtx): void => {
     show(runningToolProgressPhase([...runningTools.values()], Date.now()), ctx)
   }
-
-  pi.events.on(
-    QUESTION_PENDING_COUNT_EVENT,
-    ({ pending }: UserQuestionPendingCount) => {
-      pendingQuestionCount = Math.max(0, pending)
-      if (!latestCtx) return
-
-      setProgressWidget(actionLabel(), latestCtx)
-    },
-  )
 
   pi.events.on(ACTIVITY_PHASE_EVENT, (event: ClassifierActivityEvent) => {
     classifierDepth = Math.max(0, classifierDepth + (event.active ? 1 : -1))
@@ -92,7 +51,6 @@ export default function activityStatus(pi: ExtensionAPI): void {
     latestCtx = ctx
     runningTools.clear()
     classifierDepth = 0
-    setProgressWidget(actionLabel(), ctx)
     ctx.ui.setWorkingIndicator({ frames: ["●"] })
     ctx.ui.setWorkingMessage()
   })
@@ -100,7 +58,6 @@ export default function activityStatus(pi: ExtensionAPI): void {
   pi.on("agent_start", (_event, ctx) => {
     latestCtx = ctx
     runningTools.clear()
-    setProgressWidget(actionLabel(), ctx)
     show({ kind: "model", label: "MODEL · awaiting generation" }, ctx)
   })
 
@@ -158,13 +115,11 @@ export default function activityStatus(pi: ExtensionAPI): void {
   pi.on("agent_end", (_event, ctx) => {
     runningTools.clear()
     classifierDepth = 0
-    setProgressWidget(actionLabel(), ctx)
     ctx.ui.setWorkingMessage()
   })
 
   pi.on("session_shutdown", (_event, ctx) => {
     runningTools.clear()
-    setProgressWidget(actionLabel(), ctx)
     ctx.ui.setStatus(STATUS_KEY, undefined)
     ctx.ui.setWorkingIndicator()
     ctx.ui.setWorkingMessage()

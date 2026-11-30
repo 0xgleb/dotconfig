@@ -2,37 +2,56 @@
   "version": 1,
   "enabled": true,
   "iconMode": "nerd",
-  "separator": "none",
+  "separator": "space",
   "lines": [
     [
       {
         "type": "cwd",
         "options": {
-          "cwdDisplayStyle": "full-home",
-          "fg": "brightWhite",
-          "bg": "ansi256:61"
+          "cwdDisplayStyle": "fish",
+          "segments": 1,
+          "fg": "ansi256:250",
+          "bg": "ansi256:237"
+        }
+      },
+      {
+        "type": "git-branch",
+        "options": {
+          "hideWhenEmpty": true,
+          "fg": "ansi256:250",
+          "bg": "ansi256:237"
         }
       },
       { "type": "flex-separator" },
       {
+        "type": "context-bar",
+        "options": {
+          "contextBarMode": "short-only",
+          "fg": "ansi256:250",
+          "bg": "ansi256:239"
+        }
+      },
+      { "type": "flex-separator" },
+      {
+        "type": "external-status",
+        "options": {
+          "externalStatusKey": "pi-questions",
+          "hideWhenEmpty": true,
+          "fg": "ansi256:250",
+          "bg": "ansi256:239"
+        }
+      },
+      {
         "type": "model",
-        "options": { "fg": "brightWhite", "bg": "ansi256:33" }
+        "options": { "fg": "ansi256:250", "bg": "ansi256:237" }
       },
       {
         "type": "thinking-level",
         "options": {
           "hideWhenEmpty": true,
-          "fg": "brightWhite",
-          "bg": "ansi256:61"
+          "fg": "ansi256:250",
+          "bg": "ansi256:237"
         }
-      },
-      {
-        "type": "context",
-        "options": { "fg": "brightWhite", "bg": "ansi256:64" }
-      },
-      {
-        "type": "context-window",
-        "options": { "fg": "brightWhite", "bg": "ansi256:236" }
       }
     ]
   ],
@@ -44,7 +63,8 @@
       "continuation-pause",
       "disk-pressure",
       "issue-tasks",
-      "owner-allowance"
+      "owner-allowance",
+      "pi-questions"
     ]
   }
 }
