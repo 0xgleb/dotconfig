@@ -36,6 +36,23 @@ test("reflows a plain pipeline inside a multiline script", () => {
   )
 })
 
+test("reflows plain Node arguments before independent statements", () => {
+  const command = [
+    "node --import ./ai/test/pi14-host-test-support.mjs --experimental-strip-types --test ai/test/pi-telegram-config.test.ts",
+    "but diff ai/pi.settings.json",
+    "but diff ai/pi/extensions/classified-workflows/main.ts",
+    "but diff ai/test/pi-telegram-config.test.ts",
+  ].join("\n")
+  assert.equal(
+    breakAtNushellBoundaries(command, 105),
+    command.replace(/^(node) (.*)$/mu, (_, head, args: string) =>
+      [`(${head}`, ...args.split(" ").map(arg => `  ${arg}`), ")", ""].join(
+        "\n",
+      ),
+    ),
+  )
+})
+
 test("a tab-indented pipeline reflows using terminal columns", () => {
   assert.match(
     breakAtNushellBoundaries("print before\n\tprint one | str length", 24),

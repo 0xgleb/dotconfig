@@ -56,7 +56,7 @@ export const breakAtNushellBoundaries = (
         if (list !== line) return list
         const command = line.trimStart()
         if (
-          !/^(?:if\s|gh\s|\^[a-zA-Z][\w-]*\s|.*\bwhere\s+\{\|)/u.test(
+          !/^(?:if\s|(?:gh|node|but)\s|\^[a-zA-Z][\w-]*\s|.*\bwhere\s+\{\|)/u.test(
             command,
           ) &&
           !command.includes(" | ")
@@ -193,7 +193,7 @@ export const breakAtNushellBoundaries = (
   if (quote || stack.length > 0) return text
   if (breaks.length === 0) {
     const command = text.trim()
-    const invocation = /^(\^[a-zA-Z][\w-]*|gh)( +.*)$/u.exec(command)
+    const invocation = /^(\^[a-zA-Z][\w-]*|gh|node|but)( +.*)$/u.exec(command)
     if (!invocation?.[1] || !invocation[2]) return text
     const [, head, tail] = invocation
     const args = tail.match(/(?: +)(?:"(?:[^"\\]|\\.)*"|'[^']*'|[\w.,/-]+)+/gu)
