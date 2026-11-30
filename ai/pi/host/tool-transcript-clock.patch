@@ -40,7 +40,7 @@
  		this.result = result;
  		this.isPartial = isPartial;
  		this.updateDisplay();
-@@ -262,10 +268,18 @@
+@@ -262,10 +268,20 @@
  					lines.push(...imageComponent.render(width));
  				}
  			}
@@ -52,6 +52,8 @@
 +		return this.withStartClock(super.render(width), width);
 +	}
 +
++	private withStartClock(lines: string[], width: number): string[];
++	private withStartClock(lines: readonly string[], width: number): readonly string[];
 +	private withStartClock(lines: readonly string[], width: number): readonly string[] {
 +		const clock = formatTranscriptClock(this.startedAt);
 +		// Reuse the existing spacer without shifting mouse coordinates.
