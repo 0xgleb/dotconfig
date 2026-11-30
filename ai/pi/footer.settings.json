@@ -25,19 +25,19 @@
       },
       { "type": "flex-separator" },
       {
-        "type": "context-bar",
-        "options": {
-          "contextBarMode": "short-only",
-          "fg": "ansi256:250",
-          "bg": "ansi256:239"
-        }
-      },
-      {
         "type": "external-status",
         "options": {
           "externalStatusKey": "pi-questions",
           "trimValue": 9,
           "hideWhenEmpty": true,
+          "fg": "ansi256:250",
+          "bg": "ansi256:239"
+        }
+      },
+      {
+        "type": "context-bar",
+        "options": {
+          "contextBarMode": "short-only",
           "fg": "ansi256:250",
           "bg": "ansi256:239"
         }
