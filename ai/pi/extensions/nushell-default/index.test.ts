@@ -261,7 +261,9 @@ const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
 test(
   "pinned Nuten fits a list to the preview pane, not the hook target",
   {
-    skip: !existsSync(join(homedir(), ".pi/agent/bin/nuten")),
+    skip: !["bin/nuten", "nuten.json"].every(path =>
+      existsSync(join(homedir(), ".pi/agent", path)),
+    ),
   },
   async () => {
     const { renderNushellCall } = await import("./index.ts")
