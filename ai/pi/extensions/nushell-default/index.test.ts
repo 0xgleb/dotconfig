@@ -17,6 +17,20 @@ const resolveNushellPath = (
   ...args: Parameters<typeof resolveNushellPathEffect>
 ) => Effect.runSync(resolveNushellPathEffect(...args))
 
+test("previews stay uncolored when Pi has no Nushell grammar", async () => {
+  const { renderNushellCall } = await import("./index.ts")
+  const command = "print 'fixture'"
+  const rows = renderNushellCall(
+    { command },
+    {
+      fg: (_color, text) => text,
+      bold: String,
+    },
+  ).render(80)
+  assert.ok(rows.some(row => row.trim() === command))
+  assert.ok(rows.every(row => !row.includes("\u001b")))
+})
+
 test("the rendered Nushell header is separated from the unbolded script", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = {

@@ -30,8 +30,6 @@ import {
 import {
   formatCommandForDisplay,
   formatNushellPreviewAsync,
-  highlightNushellPreview,
-  highlightNushellPreviewAsync,
 } from "./display-format.ts"
 import { stripVTControlCharacters } from "node:util"
 import { commandOutcome } from "./outcome.ts"
@@ -112,7 +110,7 @@ let resizeQueue = Promise.resolve()
 export const renderNushellCall = (
   args: BashToolInput,
   theme: Pick<Theme, "fg" | "bold">,
-  highlight: PreviewHighlighter = highlightNushellPreview,
+  highlight: PreviewHighlighter = () => undefined,
   readOutcome: () => string | undefined = () => undefined,
   expanded = false,
   previewOwner?: object,
@@ -174,10 +172,7 @@ export const renderNushellCall = (
                 const display = await formatNushellPreviewAsync(command, target)
                 if (target !== requestedWidth) return
                 const layout = breakAtNushellBoundaries(display, target)
-                const styled =
-                  highlight === highlightNushellPreview
-                    ? await highlightNushellPreviewAsync(layout)
-                    : highlight(layout)
+                const styled = highlight(layout)
                 if (target !== requestedWidth) return
                 cached = {
                   command,
