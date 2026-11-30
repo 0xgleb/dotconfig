@@ -159,7 +159,10 @@ const fixture = (t: test.TestContext) => {
     >
     const sessionManager = {
       getSessionId: () => (manager ? "manager-pair" : "worker-pair"),
-      getLeafId: () => entries.at(-1)?.id ?? null,
+      getLeafId: () => {
+        const id = entries.at(-1)?.id
+        return typeof id === "string" ? id : null
+      },
       // Session hydration consumes these entry projections, not full SDK records.
       getBranch: () =>
         entries as unknown as ReturnType<
