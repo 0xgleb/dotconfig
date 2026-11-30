@@ -205,6 +205,21 @@ test("expanded hyperlink previews keep links and spaces across continuation rows
   )
 })
 
+test("expanded previews retain a positional marker at the end of a wrapped command", () => {
+  const raw = "echo " + "x".repeat(75)
+  const marker = "\u001b_fixture\u001b\\"
+  const { commandLines } = nushellToolPreviewLines(
+    raw,
+    undefined,
+    40,
+    undefined,
+    line => line + marker,
+    true,
+  )
+  assert.equal(commandLines.length, 2)
+  assert.equal(commandLines.join(""), raw + marker)
+})
+
 test("expanded styled Unicode previews preserve graphemes and spaces", () => {
   const raw = `echo "${"界 e\u0301  ".repeat(10_000)}tail"`
   const started = performance.now()

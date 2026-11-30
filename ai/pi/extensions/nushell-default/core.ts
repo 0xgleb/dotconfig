@@ -68,7 +68,7 @@ const previewGraphemes = new Intl.Segmenter(undefined, {
   granularity: "grapheme",
 })
 const previewControls =
-  /\u001b(?:\[[0-9;]*m|\]8;[^;\u0007\u001b]*;[^\u0007\u001b]*(?:\u0007|\u001b\\))/gu
+  /\u001b(?:\[[0-9;]*m|\]8;[^;\u0007\u001b]*;[^\u0007\u001b]*(?:\u0007|\u001b\\)|_[^\u0007\u001b]*(?:\u0007|\u001b\\))/gu
 const closePreviewLink = "\u001b]8;;\u001b\\"
 
 const continuePreviewLine = (line: string, width: number): string[] => {
@@ -111,7 +111,7 @@ const continuePreviewLine = (line: string, width: number): string[] => {
         const uri = code.replace(/^\u001b\]8;[^;]*;|(?:\u0007|\u001b\\)$/gu, "")
         link = uri ? code : ""
       } else if (code === "\u001b[0m" || code === "\u001b[m") styles.clear()
-      else {
+      else if (code.startsWith("\u001b[")) {
         styles.delete(code)
         styles.add(code)
       }
