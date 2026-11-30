@@ -36,6 +36,7 @@
         "type": "external-status",
         "options": {
           "externalStatusKey": "pi-questions",
+          "trimValue": 9,
           "hideWhenEmpty": true,
           "fg": "ansi256:250",
           "bg": "ansi256:239"
