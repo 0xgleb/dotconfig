@@ -38,6 +38,10 @@ import { verdictView } from "./verdict-view.ts"
 
 let latestNushellTuiWidth: number | undefined
 
+const recordExecutionWidth = (width: number): void => {
+  latestNushellTuiWidth = width
+}
+
 export const nushellPromptGuidelines = [
   "The bash tool name is retained only for API compatibility; its command text is parsed directly by Nushell, not Bash.",
   "Write native Nushell commands. Put sequential statements on literal newlines instead of separating them with semicolons, and keep each line concise for the current terminal width.",
@@ -116,14 +120,19 @@ export const renderNushellCall = (
       ? args.command
       : "..."
   if (!argsComplete && resultIsPartial)
-    return insetCardContent({
-      render: width =>
-        [
-          ...(width > 0 ? [theme.fg("toolTitle", "󰆍 Nushell")] : []),
-          ...command.split("\n").map(line => truncateToWidth(line, width, "…")),
-        ].map(row => truncateToWidth(row, width, "…")),
-      invalidate: () => undefined,
-    })
+    return insetCardContent(
+      {
+        render: width =>
+          [
+            ...(width > 0 ? [theme.fg("toolTitle", "󰆍 Nushell")] : []),
+            ...command
+              .split("\n")
+              .map(line => truncateToWidth(line, width, "…")),
+          ].map(row => truncateToWidth(row, width, "…")),
+        invalidate: () => undefined,
+      },
+      recordExecutionWidth,
+    )
 
   let cached = previewOwner && preparedPreviews.get(previewOwner)
 
@@ -263,9 +272,7 @@ export const renderNushellCall = (
       },
       invalidate: () => undefined,
     },
-    width => {
-      latestNushellTuiWidth = width
-    },
+    recordExecutionWidth,
   )
 }
 

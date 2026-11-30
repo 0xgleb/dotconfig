@@ -332,6 +332,46 @@ test("Nushell table width follows the live Pi terminal instead of the piped 80-c
   )
 })
 
+test("execution uses the latest outer width from a streaming preview", async () => {
+  const { default: register, renderNushellCall } = await import("./index.ts")
+  let tool:
+    Parameters<Parameters<typeof register>[0]["registerTool"]>[0] | undefined
+  const host = {
+    events: { on() {} },
+    registerTool(definition: typeof tool) {
+      tool = definition
+    },
+  } as unknown as Parameters<typeof register>[0]
+  register(host)
+  assert.ok(tool)
+
+  const theme = { fg: (_color: string, text: string) => text, bold: String }
+  const detail = "x".repeat(100)
+  const args = { command: `[[detail]; ['${detail}']]` }
+  renderNushellCall(args, theme, () => undefined).render(80)
+  renderNushellCall(
+    args,
+    theme,
+    () => undefined,
+    undefined,
+    false,
+    {},
+    false,
+  ).render(120)
+  const result = await tool.execute("fixture", args, undefined, undefined, {
+    cwd: "/private/tmp",
+    sessionManager: {
+      getSessionId: () => "fixture",
+      getSessionFile: () => undefined,
+    },
+  } as Parameters<typeof tool.execute>[4])
+  assert.ok(
+    result.content.some(
+      item => item.type === "text" && item.text.includes(detail),
+    ),
+  )
+})
+
 test("the injected display hook renders a wide table in a piped Nushell process", () => {
   const detail = "x".repeat(100)
   const command = `${nushellTableWidthPrefix(120)}
@@ -361,10 +401,6 @@ test("the renderer changes presentation without rewriting executed command bytes
   assert.match(
     source,
     /literal newlines instead of separating them with semicolons/,
-  )
-  assert.match(
-    source,
-    /insetCardContent\([\s\S]*?,\s*width => \{\s*latestNushellTuiWidth = width\s*\},?\s*\)/,
   )
   assert.match(
     source,
