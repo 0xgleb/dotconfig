@@ -11,7 +11,7 @@
         "options": {
           "cwdDisplayStyle": "fish",
           "segments": 1,
-          "fg": "ansi256:250",
+          "fg": "ansi256:248",
           "bg": "ansi256:237"
         }
       },
@@ -19,7 +19,7 @@
         "type": "git-branch",
         "options": {
           "hideWhenEmpty": true,
-          "fg": "ansi256:250",
+          "fg": "ansi256:248",
           "bg": "ansi256:237"
         }
       },
@@ -30,27 +30,27 @@
           "externalStatusKey": "pi-questions",
           "trimValue": 9,
           "hideWhenEmpty": true,
-          "fg": "ansi256:250",
-          "bg": "ansi256:239"
+          "fg": "ansi256:248",
+          "bg": "ansi256:238"
         }
       },
       {
         "type": "context-bar",
         "options": {
           "contextBarMode": "short-only",
-          "fg": "ansi256:250",
-          "bg": "ansi256:239"
+          "fg": "ansi256:248",
+          "bg": "ansi256:238"
         }
       },
       {
         "type": "model",
-        "options": { "fg": "ansi256:250", "bg": "ansi256:237" }
+        "options": { "fg": "ansi256:248", "bg": "ansi256:237" }
       },
       {
         "type": "thinking-level",
         "options": {
           "hideWhenEmpty": true,
-          "fg": "ansi256:250",
+          "fg": "ansi256:248",
           "bg": "ansi256:237"
         }
       }
