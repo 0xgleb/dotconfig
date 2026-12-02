@@ -16,6 +16,7 @@ const footer = JSON.parse(
 
 test("managed footer renders one row of values without duplicate status text", () => {
   assert.equal(footer.iconMode, "nerd")
+  assert.equal(footer.extensionStatusRow.enabled, false)
   assert.equal(footer.separator, "powerline")
   assert.ok(
     footer.lines[0].every(

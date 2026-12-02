@@ -57,6 +57,7 @@
     ]
   ],
   "extensionStatusRow": {
+    "enabled": false,
     "hiddenKeys": [
       "activity-phase",
       "auto-reload",

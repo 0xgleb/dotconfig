@@ -1,0 +1,64 @@
+--- a/src/extension-statuses.ts
++++ b/src/extension-statuses.ts
+@@ -3,6 +3,8 @@
+ export const EMPTY_STATUS_LABEL = "[Empty status]";
+ 
+ export interface ExtensionStatusRowConfig {
++  /** Whether to append a separate extension-status row. Inline widgets are unaffected. */
++  enabled: boolean;
+   hiddenKeys: string[];
+   knownKeys: string[];
+ }
+@@ -16,6 +18,7 @@
+ export type GetExtensionStatuses = () => ReadonlyMap<string, string>;
+ 
+ export const DEFAULT_EXTENSION_STATUS_ROW: ExtensionStatusRowConfig = {
++  enabled: true,
+   hiddenKeys: [],
+   knownKeys: [],
+ };
+@@ -55,7 +58,9 @@
+   statuses: ReadonlyMap<string, string>,
+   hiddenKeys: readonly string[],
+   ownStatusKey: string,
++  enabled: boolean = true,
+ ): ExtensionStatusEntry[] {
++  if (!enabled) return [];
+   const hidden = new Set(hiddenKeys);
+   return extensionStatusEntries(statuses, ownStatusKey).filter((entry) => !hidden.has(entry.key));
+ }
+@@ -70,6 +75,7 @@
+   if (hidden.has(key)) hidden.delete(key);
+   else hidden.add(key);
+   return {
++    enabled: rowConfig.enabled,
+     hiddenKeys: sortedKeys(hidden),
+     knownKeys: sortedKeys(known),
+   };
+@@ -78,6 +84,8 @@
+ export function normalizeExtensionStatusRow(value: unknown): ExtensionStatusRowConfig {
+   if (!isRecord(value)) return cloneExtensionStatusRow(DEFAULT_EXTENSION_STATUS_ROW);
+   return {
++    enabled:
++      typeof value.enabled === "boolean" ? value.enabled : DEFAULT_EXTENSION_STATUS_ROW.enabled,
+     hiddenKeys: normalizeKeyList(value.hiddenKeys),
+     knownKeys: normalizeKeyList(value.knownKeys),
+   };
+@@ -85,6 +93,7 @@
+ 
+ export function cloneExtensionStatusRow(value: ExtensionStatusRowConfig): ExtensionStatusRowConfig {
+   return {
++    enabled: value.enabled,
+     hiddenKeys: [...value.hiddenKeys],
+     knownKeys: [...value.knownKeys],
+   };
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -75,6 +75,7 @@
+             footerData.getExtensionStatuses(),
+             config.extensionStatusRow.hiddenKeys,
+             STATUS_KEY,
++            config.extensionStatusRow.enabled,
+           ).map((entry) => entry.value);
+           const renderedLines = lines.map((line) => truncateToWidth(line, width, "…"));
+           if (statuses.length === 0) return renderedLines;
