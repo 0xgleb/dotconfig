@@ -21,7 +21,8 @@ def topology-paths [raw: string, current: string]: nothing -> list<string> {
   if ($records | last) != "" {
     error make --unspanned {msg: "invalid Git topology: trailing record bytes"}
   }
-  let paths = ($records | drop 1 | each {|record|
+  let paths = (
+    $records | drop 1 | each {|record|
     let fields = ($record | split row (char nul))
     if ($fields | length) < 2 or not ($fields.0 | str starts-with "worktree /") {
       error make --unspanned {msg: "invalid Git topology: missing worktree path"}
@@ -52,7 +53,8 @@ def topology-paths [raw: string, current: string]: nothing -> list<string> {
       }
     }
     $path
-  })
+  }
+  )
   if ($paths | is-empty) or (($paths | uniq | length) != ($paths | length)) {
     error make --unspanned {msg: "invalid Git topology: empty or duplicate worktrees"}
   }
@@ -60,8 +62,12 @@ def topology-paths [raw: string, current: string]: nothing -> list<string> {
 }
 
 def status [] {
-  let top = (checked-git [rev-parse --show-toplevel] | str trim --right --char "\n")
-  let topology = (topology-paths (checked-git [worktree list --porcelain -z]) $top)
+  let top = (
+    checked-git [rev-parse --show-toplevel] | str trim --right --char "\n"
+  )
+  let topology = (
+    topology-paths (checked-git [worktree list --porcelain -z]) $top
+  )
   if $top not-in $topology {
     error make --unspanned {msg: "invalid Git topology: current worktree not listed"}
   }
@@ -72,10 +78,12 @@ def status [] {
     return
   }
   let branch = (do { ^git symbolic-ref --quiet --short HEAD } | complete)
-  if $branch.exit_code not-in [0 1] {
+  if $branch.exit_code not-in [0, 1] {
     error make --unspanned {msg: $"Git branch discovery failed: ($branch.stderr | str trim)"}
   }
-  let managed = ($branch.exit_code == 0 and ($branch.stdout | str starts-with "gitbutler/"))
+  let managed = (
+    $branch.exit_code == 0 and ($branch.stdout | str starts-with "gitbutler/")
+  )
   let backend = (vcs-backend $env.PWD "" $managed true)
   if $backend == "but" {
     let result = (do { ^but status } | complete)
@@ -89,38 +97,52 @@ def status [] {
 }
 
 export def --wrapped main [...args: string@fj-complete] {
-  if ($args | is-empty) { status; return }
-  if $args.0 in [help --help -h] {
-    if ($args | length) > 2 { error make --unspanned {msg: "usage: fj help [issue|pr]"} }
+  if ($args | is-empty) {
+    status; return
+  }
+  if $args.0 in [help, --help, -h] {
+    if ($args | length) > 2 {
+      error make --unspanned {msg: "usage: fj help [issue|pr]"}
+    }
     help show ($args | get -o 1)
     return
   }
   # This also handles runtime-spread invocations from the packaged script.
   match ($args | first 2) {
-    [issue list] => { gh issue-list ...($args | skip 2) }
-    [pr list] => { gh pr-list ...($args | skip 2) }
-    [issue view] | [pr view] => {
+    [issue, list] => { gh issue-list ...($args | skip 2) }
+    [pr, list] => { gh pr-list ...($args | skip 2) }
+    [issue, view] | [pr, view] => {
       let tail = ($args | skip 2)
-      let ids = ($tail | where {|arg| $arg not-in [--web -w --comments -c]})
+      let ids = ($tail | where {|arg| $arg not-in [--web, -w, --comments, -c] })
       if ($ids | length) > 1 or ($ids | any {|id| $id | str starts-with "-"}) {
         error make --unspanned {msg: "usage: fj issue view <id> or fj pr view [id], with --web/--comments"}
       }
       let web = ($tail | any {|arg| $arg in [--web -w]})
       let comments = ($tail | any {|arg| $arg in [--comments -c]})
       if $args.0 == "issue" {
-        if ($ids | is-empty) { error make --unspanned {msg: "issue view requires an id"} }
+        if ($ids | is-empty) {
+          error make --unspanned {msg: "issue view requires an id"}
+        }
         gh issue-view $ids.0 --web=$web --comments=$comments
-      } else { gh pr-view ($ids | get -o 0) --web=$web --comments=$comments }
+      } else {
+        gh pr-view ($ids | get -o 0) --web=$web --comments=$comments
+      }
     }
-    _ => { error make --unspanned {msg: "command not included in portable fj; use fj help"} }
+    _ => {
+      error make --unspanned {msg: "command not included in portable fj; use fj help"}
+    }
   }
 }
 
-export def --wrapped "issue list" [...args: string] { gh issue-list ...$args }
-export def "issue view" [id: string, --web (-w), --comments (-c)] {
+export def --wrapped "issue list" [...args: string] {
+  gh issue-list ...$args
+}
+export def "issue view" [id: string, --web(-w), --comments(-c)] {
   gh issue-view $id --web=$web --comments=$comments
 }
-export def --wrapped "pr list" [...args: string] { gh pr-list ...$args }
-export def "pr view" [id?: string, --web (-w), --comments (-c)] {
+export def --wrapped "pr list" [...args: string] {
+  gh pr-list ...$args
+}
+export def "pr view" [id?: string, --web(-w), --comments(-c)] {
   gh pr-view $id --web=$web --comments=$comments
 }

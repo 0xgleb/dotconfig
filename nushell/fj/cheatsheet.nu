@@ -68,7 +68,10 @@ def sections [] {
         { left: "ps | where name =~ nvim", right: "find processes" }
         { left: "ps | where cpu > 10", right: "high-cpu processes" }
         { left: "open file.json", right: "auto-parse json/yaml/toml/csv" }
-        { left: "open file.json | get key.nested", right: "extract a nested value" }
+        {
+          left: "open file.json | get key.nested"
+          right: "extract a nested value"
+        }
         { left: "open file.json | to yaml", right: "convert between formats" }
         { left: "$env | transpose key value", right: "env vars as a table" }
         { left: "sys host", right: "system info" }
@@ -97,9 +100,18 @@ def sections [] {
     {
       title: "Logs & Debugging"
       entries: [
-        { left: "open /tmp/sync-notes.out | lines | last 50", right: "tail syncNotes log" }
-        { left: "ls /var/log/ | sort-by modified -r", right: "recent log files" }
-        { left: "ls ~/Library/Logs/ | sort-by modified -r", right: "macOS app logs" }
+        {
+          left: "open /tmp/sync-notes.out | lines | last 50"
+          right: "tail syncNotes log"
+        }
+        {
+          left: "ls /var/log/ | sort-by modified -r"
+          right: "recent log files"
+        }
+        {
+          left: "ls ~/Library/Logs/ | sort-by modified -r"
+          right: "macOS app logs"
+        }
         { left: "launchctl list | lines", right: "running launchd services" }
         { left: "launchctl print gui/(id -u)", right: "user agent details" }
         { left: "journalctl", right: "systemd logs (nixos only)" }
@@ -117,10 +129,22 @@ def sections [] {
       title: "Nix"
       entries: [
         { left: "which <cmd>", right: "is a command from the nix store?" }
-        { left: "darwin-rebuild switch --flake ~/.config", right: "rebuild the system" }
-        { left: "darwin-rebuild build --flake ~/.config", right: "build without applying" }
-        { left: "nix run nixpkgs#<pkg>", right: "one-off tool without installing" }
-        { left: "nix-store -q --references /nix/store/<h>", right: "package dependencies" }
+        {
+          left: "darwin-rebuild switch --flake ~/.config"
+          right: "rebuild the system"
+        }
+        {
+          left: "darwin-rebuild build --flake ~/.config"
+          right: "build without applying"
+        }
+        {
+          left: "nix run nixpkgs#<pkg>"
+          right: "one-off tool without installing"
+        }
+        {
+          left: "nix-store -q --references /nix/store/<h>"
+          right: "package dependencies"
+        }
       ]
       notes: [
         ""

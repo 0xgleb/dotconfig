@@ -12,7 +12,7 @@ use routing.nu [
 ]
 use check.nu
 use workflow.nu
-use completions.nu [fj-complete issue-complete pr-complete]
+use completions.nu [fj-complete, issue-complete, pr-complete]
 use help.nu
 
 const portable_fj = "@metagendaFj@/bin/fj"
@@ -32,10 +32,18 @@ export use cheatsheet.nu
 export def --wrapped main [...args: string@fj-complete] {
   let raw = (fj-route ...$args)
   let current_branch = (
-    try { do { ^git rev-parse --abbrev-ref HEAD } | complete | get stdout | str trim } catch { "" }
+    try {
+      do { ^git rev-parse --abbrev-ref HEAD } | complete | get stdout | str trim
+    } catch {
+      ""
+    }
   )
   let current_top_level = (
-    try { do { ^git rev-parse --show-toplevel } | complete | get stdout | str trim } catch { "" }
+    try {
+      do { ^git rev-parse --show-toplevel } | complete | get stdout | str trim
+    } catch {
+      ""
+    }
   )
   let main_top_level = (
     try {
@@ -46,15 +54,21 @@ export def --wrapped main [...args: string@fj-complete] {
       | where { $in | str starts-with "worktree " }
       | first
       | str replace "worktree " ""
-    } catch { "" }
+    } catch {
+      ""
+    }
   )
   let is_main_worktree = (
-    ($current_top_level | is-not-empty) and ($current_top_level == $main_top_level)
+    ($current_top_level | is-not-empty)
+    and ($current_top_level == $main_top_level)
   )
   let gitbutler_managed = (
-    (which but | is-not-empty) and ($current_branch | str starts-with "gitbutler/")
+    (which but | is-not-empty)
+    and ($current_branch | str starts-with "gitbutler/")
   )
-  let backend = (vcs-backend $env.PWD $env.HOME $gitbutler_managed $is_main_worktree)
+  let backend = (
+    vcs-backend $env.PWD $env.HOME $gitbutler_managed $is_main_worktree
+  )
 
   if (protected-push-blocked $raw $backend $current_branch) {
     error make --unspanned {
@@ -84,7 +98,11 @@ export def --wrapped main [...args: string@fj-complete] {
     }
     "do" => { workflow execute }
     "help" => {
-      let topic = if ($route.args | is-empty) { null } else { $route.args | first }
+      let topic = if ($route.args | is-empty) {
+        null
+      } else {
+        $route.args | first
+      }
       help show $topic
     }
     "unknown" => {
@@ -96,10 +114,10 @@ export def --wrapped main [...args: string@fj-complete] {
 
 # resolve a merge conflict — take ours or theirs, then stage
 export def take [
-  version: string    # "ours" or "theirs"
-  path: string       # file with conflict
+  version: string # "ours" or "theirs"
+  path: string # file with conflict
 ] {
-  if $version not-in ["ours" "theirs"] {
+  if $version not-in ["ours", "theirs"] {
     error make --unspanned { msg: $"version must be 'ours' or 'theirs', got '($version)'" }
   }
   ^git checkout $"--($version)" -- $path
@@ -118,7 +136,9 @@ export def process-is-alive [pid: int]: nothing -> bool {
 
 def active-pi-session-ids [cwd: string, home: string]: nothing -> list<string> {
   let database = $"($home)/.local/state/pi/agent-registry/registry.sqlite"
-  if not ($database | path exists) { return [] }
+  if not ($database | path exists) {
+    return []
+  }
   let escaped_cwd = ($cwd | str replace --all "'" "''")
   let now_ms = ((date now | format date "%s" | into int) * 1_000)
   let query = $"SELECT agent_id, pid FROM agents WHERE cwd = '($escaped_cwd)' AND expires_at > ($now_ms) ORDER BY agent_id;"
@@ -127,7 +147,9 @@ def active-pi-session-ids [cwd: string, home: string]: nothing -> list<string> {
     error make { msg: "cannot verify active Pi sessions before resume" }
   }
   let output = ($result.stdout | str trim)
-  if ($output | is-empty) { return [] }
+  if ($output | is-empty) {
+    return []
+  }
   let agents = ($output | from json)
   let live_pids = (
     $agents
@@ -139,17 +161,28 @@ def active-pi-session-ids [cwd: string, home: string]: nothing -> list<string> {
 }
 
 def pi-session-ids-newest-first [pi_dir: string]: nothing -> list<string> {
-  if not ($pi_dir | path exists) { return [] }
+  if not ($pi_dir | path exists) {
+    return []
+  }
   let paths = (glob $"($pi_dir)/*.jsonl")
-  if ($paths | is-empty) { return [] }
+  if ($paths | is-empty) {
+    return []
+  }
   ls ...$paths
   | sort-by modified --reverse
   | get name
   | each {|path| pi-session-id-from-path $path }
 }
 
-def live-safe-pi-resume [route: record, pi_dir: string, cwd: string, home: string]: nothing -> record {
-  if ($route.tool != "pi") or (not ("--continue" in $route.args)) { return $route }
+def live-safe-pi-resume [
+  route: record
+  pi_dir: string
+  cwd: string
+  home: string
+]: nothing -> record {
+  if ($route.tool != "pi") or (not ("--continue" in $route.args)) {
+    return $route
+  }
   live-safe-pi-resume-route (
     $route
   ) (pi-session-ids-newest-first $pi_dir) (active-pi-session-ids $cwd $home)
@@ -168,11 +201,16 @@ export def --wrapped clanker [...args: string] {
     and ((glob $"($claude_dir)/*.jsonl") | is-not-empty)
   )
   let pi_has_session = (
-    ($pi_dir | path exists)
-    and ((glob $"($pi_dir)/*.jsonl") | is-not-empty)
+    ($pi_dir | path exists) and ((glob $"($pi_dir)/*.jsonl") | is-not-empty)
   )
   let on_nixxxos = ((^hostname | str trim) == "nixxxos")
-  let routed = (clanker-route $pi_has_session $claude_has_session --remote-control=$on_nixxxos ...$args)
+  let routed = (
+    clanker-route
+      $pi_has_session
+      $claude_has_session
+      --remote-control=$on_nixxxos
+      ...$args
+  )
   let route = (live-safe-pi-resume $routed $pi_dir $env.PWD $env.HOME)
   match $route.tool {
     "pi" => { ^pi ...$route.args }
@@ -229,8 +267,10 @@ export def --wrapped "issue list" [...args: string] {
 }
 
 # view issue in markdown format
-export def "issue view" [id: string, --web (-w), --comments (-c)] {
-  ^$portable_fj issue view $id ...(if $web { [--web] } else { [] }) ...(if $comments { [--comments] } else { [] })
+export def "issue view" [id: string, --web(-w), --comments(-c)] {
+  ^$portable_fj issue view $id ...(if $web { [--web] } else { [] }) ...(
+    if $comments { [--comments] } else { [] }
+  )
 }
 
 # github issues (other subcommands pass through to gh)
@@ -244,9 +284,11 @@ export def --wrapped "pr list" [...args: string] {
 }
 
 # view PR in markdown format
-export def "pr view" [id?: string, --web (-w), --comments (-c)] {
+export def "pr view" [id?: string, --web(-w), --comments(-c)] {
   let id_args = if $id == null { [] } else { [$id] }
-  ^$portable_fj pr view ...$id_args ...(if $web { [--web] } else { [] }) ...(if $comments { [--comments] } else { [] })
+  ^$portable_fj pr view ...$id_args ...(if $web { [--web] } else { [] }) ...(
+    if $comments { [--comments] } else { [] }
+  )
 }
 
 # pull requests (other subcommands pass through to gh)

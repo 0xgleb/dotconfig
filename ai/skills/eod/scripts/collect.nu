@@ -1,4 +1,17 @@
-use evidence.nu [classify-commit deployment-environment deployment-pr-refs deployment-reportability github-failure-kind graphite-pr-reportability in-window is-bot is-deployment-workflow parse-graphite-batch-spec pr-event-in-window reportable-review]
+use evidence.nu [
+  classify-commit
+  deployment-environment
+  deployment-pr-refs
+  deployment-reportability
+  github-failure-kind
+  graphite-pr-reportability
+  in-window
+  is-bot
+  is-deployment-workflow
+  parse-graphite-batch-spec
+  pr-event-in-window
+  reportable-review
+]
 
 def run-gh-json [args: list<string>]: nothing -> record {
   let result = do { ^gh ...$args } | complete
@@ -13,12 +26,17 @@ def run-gh-json [args: list<string>]: nothing -> record {
   } else {
     let output = $result.stdout | str trim
     if ($output | is-empty) {
-      {ok: true, data: [], error: null, exit_code: 0}
+      { ok: true, data: [], error: null, exit_code: 0 }
     } else {
       try {
-        {ok: true, data: ($output | from json), error: null, exit_code: 0}
+        { ok: true, data: ($output | from json), error: null, exit_code: 0 }
       } catch {
-        {ok: false, data: null, error: "GitHub returned invalid JSON", exit_code: 0}
+        {
+          ok: false
+          data: null
+          error: "GitHub returned invalid JSON"
+          exit_code: 0
+        }
       }
     }
   }
@@ -32,18 +50,34 @@ def first-line [text: any]: nothing -> string {
   }
 }
 
-def collect-git [workspace: path, since: datetime, until: datetime, since_text: string, until_text: string]: nothing -> record {
+def collect-git [
+  workspace: path
+  since: datetime
+  until: datetime
+  since_text: string
+  until_text: string
+]: nothing -> record {
   let email_result = do { ^git config --global user.email } | complete
-  if $email_result.exit_code != 0 or ($email_result.stdout | str trim | is-empty) {
-    return {status: "unavailable", error: "Git author email is not configured", repos: []}
+  if $email_result.exit_code != 0 or (
+    $email_result.stdout | str trim | is-empty
+  ) {
+    return {
+      status: "unavailable"
+      error: "Git author email is not configured"
+      repos: []
+    }
   }
 
   let git_email = $email_result.stdout | str trim
-  let repos = (glob ($workspace | path join "*/.git")
+  let repos = (
+    glob ($workspace | path join "*/.git")
     | each { path dirname }
-    | sort)
+    | sort
+  )
 
-  let activity = ($repos | each {|repo|
+  let activity = (
+    $repos
+    | each {|repo|
     let log_result = (do {
       ^git -C $repo log '--exclude=refs/stash' --all $"--since=($since_text)" $"--until=($until_text)" $"--author=($git_email)" '--pretty=format:%H%x09%s%x09%aI%x09%cI%x09%D'
     } | complete)
@@ -78,32 +112,60 @@ def collect-git [workspace: path, since: datetime, until: datetime, since_text: 
     } else {
       {repo: ($repo | path basename), path: $repo, commits: $commits}
     }
-  } | compact)
+  }
+    | compact
+  )
 
-  {status: "available", error: null, author_email: $git_email, repos: $activity}
+  {
+    status: "available"
+    error: null
+    author_email: $git_email
+    repos: $activity
+  }
 }
 
-def normalize-commit [commit: record, since: datetime, until: datetime]: nothing -> record {
+def normalize-commit [
+  commit: record
+  since: datetime
+  until: datetime
+]: nothing -> record {
   let normalized = {
     sha: ($commit.oid? | default ($commit.sha? | default ""))
-    subject: ($commit.messageHeadline? | default (first-line ($commit | get -o commit.message)))
-    author_date: ($commit.authoredDate? | default ($commit | get -o commit.author.date))
-    committer_date: ($commit.committedDate? | default ($commit | get -o commit.committer.date))
+    subject: (
+      $commit.messageHeadline? | default (
+        first-line ($commit | get -o commit.message)
+      )
+    )
+    author_date: (
+      $commit.authoredDate? | default ($commit | get -o commit.author.date)
+    )
+    committer_date: (
+      $commit.committedDate? | default ($commit | get -o commit.committer.date)
+    )
   }
   $normalized | insert evidence_kind (classify-commit $normalized $since $until)
 }
 
 def normalize-review [review: record]: nothing -> record {
-  let login = $review | get -o author.login | default ($review | get -o user.login)
+  let login = $review | get -o author.login | default (
+    $review | get -o user.login
+  )
   {
     user_login: $login
-    submitted_at: ($review.submittedAt? | default ($review.submitted_at? | default null))
+    submitted_at: (
+      $review.submittedAt? | default ($review.submitted_at? | default null)
+    )
     state: ($review.state? | default "")
     is_bot: (is-bot $login)
   }
 }
 
-def collect-authored-pr [candidate: record, graphite_batches: list<record>, since: datetime, until: datetime]: nothing -> record {
+def collect-authored-pr [
+  candidate: record
+  graphite_batches: list<record>
+  since: datetime
+  until: datetime
+]: nothing -> record {
   let repo = $candidate.repository.nameWithOwner
   let number = $candidate.number | into string
   let detail_result = run-gh-json [
@@ -112,17 +174,25 @@ def collect-authored-pr [candidate: record, graphite_batches: list<record>, sinc
   ]
 
   let detail = if $detail_result.ok { $detail_result.data } else { $candidate }
-  let commits = ($detail.commits? | default []
-    | each {|commit| normalize-commit $commit $since $until })
-  let reviews = ($detail.reviews? | default []
+  let commits = (
+    $detail.commits?
+    | default []
+    | each {|commit| normalize-commit $commit $since $until }
+  )
+  let reviews = (
+    $detail.reviews?
+    | default []
     | each {|review| normalize-review $review }
-    | where {|review| in-window $review.submitted_at $since $until })
+    | where {|review| in-window $review.submitted_at $since $until }
+  )
   let pr = {
     repo: $repo
     number: $candidate.number
     title: ($detail.title? | default $candidate.title)
     url: ($detail.url? | default $candidate.url)
-    author: ($detail | get -o author.login | default ($candidate | get -o author.login))
+    author: (
+      $detail | get -o author.login | default ($candidate | get -o author.login)
+    )
     state: ($detail.state? | default $candidate.state)
     is_draft: ($detail.isDraft? | default $candidate.isDraft)
     review_requests: ($detail.reviewRequests? | default [])
@@ -131,12 +201,22 @@ def collect-authored-pr [candidate: record, graphite_batches: list<record>, sinc
     merged_at: ($detail.mergedAt? | default null)
     commits: $commits
     reviews_received: $reviews
-    collection_errors: (if $detail_result.ok { [] } else { [$detail_result.error] })
+    collection_errors: (
+      if $detail_result.ok { [] } else { [$detail_result.error] }
+    )
   }
-  $pr | insert reportability (graphite-pr-reportability $pr $graphite_batches $since $until)
+  $pr | insert reportability (
+    graphite-pr-reportability $pr $graphite_batches $since $until
+  )
 }
 
-def collect-reviews [github_user: string, owners: string, date_range: string, since: datetime, until: datetime]: nothing -> record {
+def collect-reviews [
+  github_user: string
+  owners: string
+  date_range: string
+  since: datetime
+  until: datetime
+]: nothing -> record {
   let query = "query($q: String!) {
     search(query: $q, type: ISSUE, first: 100) {
       nodes {
@@ -149,7 +229,8 @@ def collect-reviews [github_user: string, owners: string, date_range: string, si
       }
     }
   }"
-  let collections = ($owners | split row "," | each {|owner|
+  let collections = (
+    $owners | split row "," | each {|owner|
     let search = $"is:pr reviewed-by:($github_user) org:($owner) updated:($date_range)"
     let result = run-gh-json ["api" "graphql" "-f" $"query=($query)" "-f" $"q=($search)"]
     if $result.ok {
@@ -157,8 +238,12 @@ def collect-reviews [github_user: string, owners: string, date_range: string, si
     } else {
       {status: "unavailable", error: $result.error, prs: []}
     }
-  })
-  let reviews = ($collections.prs | flatten | each {|candidate|
+  }
+  )
+  let reviews = (
+    $collections.prs
+    | flatten
+    | each {|candidate|
     let repo = $candidate.repository.nameWithOwner
     $candidate.reviews.nodes
     | each {|review| normalize-review $review }
@@ -172,18 +257,30 @@ def collect-reviews [github_user: string, owners: string, date_range: string, si
         pr_author: $candidate.author.login
       }
     }
-  } | flatten)
+  }
+    | flatten
+  )
   let failures = $collections | where status == "unavailable"
 
   if ($failures | is-empty) {
-    {status: "available", error: null, reviews: $reviews}
+    { status: "available", error: null, reviews: $reviews }
   } else {
-    {status: "partial", error: "One or more review searches failed", reviews: $reviews}
+    {
+      status: "partial"
+      error: "One or more review searches failed"
+      reviews: $reviews
+    }
   }
 }
 
-def collect-deployments [repos: list<string>, date_range: string, since: datetime, until: datetime]: nothing -> record {
-  let collections = ($repos | each {|repo|
+def collect-deployments [
+  repos: list<string>
+  date_range: string
+  since: datetime
+  until: datetime
+]: nothing -> record {
+  let collections = (
+    $repos | each {|repo|
     let runs_result = run-gh-json [
       "run" "list" "--repo" $repo "--created" $date_range
       "--json" "databaseId,workflowName,displayTitle,event,status,conclusion,createdAt,updatedAt,headBranch,headSha,url"
@@ -216,7 +313,8 @@ def collect-deployments [repos: list<string>, date_range: string, since: datetim
       })
       {status: "available", runs: $runs}
     }
-  })
+  }
+  )
   let failures = $collections | where status == "unavailable"
 
   {
@@ -236,8 +334,12 @@ def unique-candidates [candidates: list<record>]: nothing -> list<record> {
   | reject evidence_key
 }
 
-def collect-graphite-batches [specs: list<string>, github_user: string]: nothing -> record {
-  let collections = ($specs | each {|spec|
+def collect-graphite-batches [
+  specs: list<string>
+  github_user: string
+]: nothing -> record {
+  let collections = (
+    $specs | each {|spec|
     let parsed = parse-graphite-batch-spec $spec
     let group_result = run-gh-json [
       "pr" "view" ($parsed.group_number | into string) "--repo" $parsed.repo
@@ -272,16 +374,24 @@ def collect-graphite-batches [specs: list<string>, github_user: string]: nothing
     } else {
       {status: "unavailable", batch: null, candidates: []}
     }
-  })
+  }
+  )
   let failures = $collections | where status == "unavailable"
   {
     status: (if ($failures | is-empty) { "available" } else { "partial" })
     batches: ($collections.batch? | default [] | compact)
-    candidates: (unique-candidates ($collections.candidates? | default [] | flatten))
+    candidates: (
+      unique-candidates ($collections.candidates? | default [] | flatten)
+    )
   }
 }
 
-def authored-search [github_user: string, owners: string, qualifier: string, date_range: string]: nothing -> record {
+def authored-search [
+  github_user: string
+  owners: string
+  qualifier: string
+  date_range: string
+]: nothing -> record {
   run-gh-json [
     "search" "prs" $"--author=($github_user)" $"--owner=($owners)" $"--($qualifier)=($date_range)"
     "--json" "number,title,url,state,isDraft,createdAt,updatedAt,repository,author" "--limit" "100"
@@ -289,7 +399,8 @@ def authored-search [github_user: string, owners: string, qualifier: string, dat
 }
 
 def collect-family-repositories [owners: string]: nothing -> record {
-  let collections = ($owners | split row "," | each {|owner|
+  let collections = (
+    $owners | split row "," | each {|owner|
     let result = run-gh-json [
       "search" "repos" $"--owner=($owner)" "--json" "name,fullName" "--limit" "100"
     ]
@@ -298,7 +409,8 @@ def collect-family-repositories [owners: string]: nothing -> record {
     } else {
       {status: "unavailable", repositories: []}
     }
-  })
+  }
+  )
   let failures = $collections | where status == "unavailable"
 
   {
@@ -307,8 +419,13 @@ def collect-family-repositories [owners: string]: nothing -> record {
   }
 }
 
-def collect-candidates-for-commits [commits: list<record>, github_user: string, allow_unpublished: bool]: nothing -> record {
-  let lookups = ($commits | each {|commit|
+def collect-candidates-for-commits [
+  commits: list<record>
+  github_user: string
+  allow_unpublished: bool
+]: nothing -> record {
+  let lookups = (
+    $commits | each {|commit|
     let result = run-gh-json ["api" $"repos/($commit.repo)/commits/($commit.sha)/pulls"]
     if $result.ok {
       let candidates = ($result.data
@@ -332,7 +449,8 @@ def collect-candidates-for-commits [commits: list<record>, github_user: string, 
     } else {
       {status: "unavailable", candidates: []}
     }
-  })
+  }
+  )
   let failures = $lookups | where status == "unavailable"
 
   {
@@ -341,8 +459,15 @@ def collect-candidates-for-commits [commits: list<record>, github_user: string, 
   }
 }
 
-def collect-linked-candidates [git: record, github_user: string, family_repositories: list<record>, known_shas: list<string>]: nothing -> record {
-  let commits = ($git.repos | each {|repo|
+def collect-linked-candidates [
+  git: record
+  github_user: string
+  family_repositories: list<record>
+  known_shas: list<string>
+]: nothing -> record {
+  let commits = (
+    $git.repos
+    | each {|repo|
     let family_repo = $family_repositories | where name == $repo.repo | get -o 0 | default null
     if $family_repo == null {
       []
@@ -352,30 +477,40 @@ def collect-linked-candidates [git: record, github_user: string, family_reposito
       | where {|commit| $commit.sha not-in $known_shas }
       | each {|commit| {repo: $family_repo.fullName, sha: $commit.sha} }
     }
-  } | flatten
+  }
+    | flatten
     | each {|commit| $commit | insert evidence_key $"($commit.repo)#($commit.sha)" }
     | uniq-by evidence_key
-    | reject evidence_key)
+    | reject evidence_key
+  )
 
   collect-candidates-for-commits $commits $github_user true
 }
 
-def collect-deployment-candidates [runs: list<record>, github_user: string]: nothing -> record {
-  let commits = ($runs
+def collect-deployment-candidates [
+  runs: list<record>
+  github_user: string
+]: nothing -> record {
+  let commits = (
+    $runs
     | where {|run| ($run.head_sha? | default "" | is-not-empty) }
     | each {|run| {repo: $run.repo, sha: $run.head_sha, evidence_key: $"($run.repo)#($run.head_sha)"} }
     | uniq-by evidence_key
-    | reject evidence_key)
+    | reject evidence_key
+  )
   let commit_collection = collect-candidates-for-commits $commits $github_user false
-  let branches = ($runs
+  let branches = (
+    $runs
     | where {|run|
-      let branch = $run.head_branch? | default ""
-      ($branch | is-not-empty) and ($branch not-in ["main" "master"])
-    }
+        let branch = $run.head_branch? | default ""
+        ($branch | is-not-empty) and ($branch not-in ["main", "master"])
+      }
     | each {|run| {repo: $run.repo, branch: $run.head_branch, evidence_key: $"($run.repo)#($run.head_branch)"} }
     | uniq-by evidence_key
-    | reject evidence_key)
-  let branch_lookups = ($branches | each {|branch|
+    | reject evidence_key
+  )
+  let branch_lookups = (
+    $branches | each {|branch|
     let result = run-gh-json [
       "pr" "list" "--repo" $branch.repo "--head" $branch.branch "--state" "all"
       "--json" "number,title,url,state,isDraft,createdAt,updatedAt,author" "--limit" "100"
@@ -388,17 +523,37 @@ def collect-deployment-candidates [runs: list<record>, github_user: string]: not
     } else {
       {status: "unavailable", candidates: []}
     }
-  })
+  }
+  )
   let branch_failures = $branch_lookups | where status == "unavailable"
   let branch_candidates = $branch_lookups.candidates | flatten
 
   {
-    status: (if $commit_collection.status == "available" and ($branch_failures | is-empty) { "available" } else { "partial" })
-    candidates: (unique-candidates ($commit_collection.candidates ++ $branch_candidates))
+    status: (
+      if $commit_collection.status == "available" and (
+        $branch_failures | is-empty
+      ) {
+        "available"
+      } else {
+        "partial"
+      }
+    )
+    candidates: (
+      unique-candidates ($commit_collection.candidates ++ $branch_candidates)
+    )
   }
 }
 
-def collect-github [git: record, owners: string, deploy_repos: list<string>, graphite_specs: list<string>, since: datetime, until: datetime, since_date: string, until_date: string]: nothing -> record {
+def collect-github [
+  git: record
+  owners: string
+  deploy_repos: list<string>
+  graphite_specs: list<string>
+  since: datetime
+  until: datetime
+  since_date: string
+  until_date: string
+]: nothing -> record {
   let user_result = run-gh-json ["api" "user"]
   if not $user_result.ok {
     return {
@@ -430,43 +585,72 @@ def collect-github [git: record, owners: string, deploy_repos: list<string>, gra
     }
   }
 
-  let initial_candidates = unique-candidates ($created_result.data ++ $merged_result.data ++ $graphite_collection.candidates)
-  let initial_prs = ($initial_candidates
+  let initial_candidates = unique-candidates (
+    $created_result.data
+    ++ $merged_result.data
+    ++ $graphite_collection.candidates
+  )
+  let initial_prs = (
+    $initial_candidates
     | each {|candidate| collect-authored-pr $candidate $graphite_collection.batches $since $until }
-    | where {|pr| (pr-event-in-window $pr $since $until) or $pr.reportability == "merged_via_graphite_batch" })
-  let known_shas = ($initial_prs
+    | where {|pr|
+        (
+          pr-event-in-window $pr $since $until
+        ) or $pr.reportability == "merged_via_graphite_batch"
+      }
+  )
+  let known_shas = (
+    $initial_prs
     | each {|pr| $pr.commits | get -o sha }
     | flatten
     | compact
-    | uniq)
+    | uniq
+  )
   let linked_collection = collect-linked-candidates $git $github_user $family_repository_collection.repositories $known_shas
-  let initial_keys = $initial_candidates | each {|candidate| candidate-key $candidate }
-  let continued_candidates = ($linked_collection.candidates
-    | where {|candidate| (candidate-key $candidate) not-in $initial_keys })
-  let continued_prs = ($continued_candidates
-    | each {|candidate| collect-authored-pr $candidate $graphite_collection.batches $since $until })
+  let initial_keys = $initial_candidates
+    | each {|candidate| candidate-key $candidate }
+  let continued_candidates = (
+    $linked_collection.candidates
+    | where {|candidate| (candidate-key $candidate) not-in $initial_keys }
+  )
+  let continued_prs = (
+    $continued_candidates
+    | each {|candidate| collect-authored-pr $candidate $graphite_collection.batches $since $until }
+  )
   let base_authored_prs = $initial_prs ++ $continued_prs
   let review_collection = collect-reviews $github_user $owners $date_range $since $until
-  let activity_repos = ($base_authored_prs.repo ++ ($review_collection.reviews.repo? | default []))
-  let deployment_repos = ($deploy_repos ++ $activity_repos | compact | uniq | sort)
+  let activity_repos = (
+    $base_authored_prs.repo ++ ($review_collection.reviews.repo? | default [])
+  )
+  let deployment_repos = (
+    $deploy_repos ++ $activity_repos | compact | uniq | sort
+  )
   let deployment_collection = collect-deployments $deployment_repos $date_range $since $until
   let deployment_candidate_collection = collect-deployment-candidates $deployment_collection.runs $github_user
   let base_keys = $base_authored_prs | each {|pr| $"($pr.repo)#($pr.number)" }
-  let deployment_candidates = ($deployment_candidate_collection.candidates
-    | where {|candidate| (candidate-key $candidate) not-in $base_keys })
-  let deployment_prs = ($deployment_candidates
-    | each {|candidate| collect-authored-pr $candidate $graphite_collection.batches $since $until })
+  let deployment_candidates = (
+    $deployment_candidate_collection.candidates
+    | where {|candidate| (candidate-key $candidate) not-in $base_keys }
+  )
+  let deployment_prs = (
+    $deployment_candidates
+    | each {|candidate| collect-authored-pr $candidate $graphite_collection.batches $since $until }
+  )
   let authored_prs = $base_authored_prs ++ $deployment_prs
-  let deployments = ($deployment_collection.runs | each {|run|
+  let deployments = (
+    $deployment_collection.runs | each {|run|
     let refs = deployment-pr-refs $run $authored_prs
     let involvement = {authored_pr_refs: $refs, user_framed: false}
     $run
     | insert authored_pr_refs $refs
     | insert reportability (deployment-reportability $involvement)
-  })
-  let collection_failures = ($authored_prs
+  }
+  )
+  let collection_failures = (
+    $authored_prs
     | each {|pr| $pr.collection_errors }
-    | flatten)
+    | flatten
+  )
   let github_status = if (
     $review_collection.status == "available"
     and $family_repository_collection.status == "available"
@@ -475,19 +659,37 @@ def collect-github [git: record, owners: string, deploy_repos: list<string>, gra
     and $deployment_candidate_collection.status == "available"
     and $graphite_collection.status == "available"
     and ($collection_failures | is-empty)
-  ) { "available" } else { "partial" }
+  ) {
+    "available"
+  } else {
+    "partial"
+  }
 
-  let opened = $authored_prs | where {|pr| in-window $pr.created_at $since $until }
-  let merged = $authored_prs | where {|pr| in-window $pr.merged_at $since $until }
-  let submitted = $opened | where {|pr| (not $pr.is_draft) and ($pr.review_requests | is-not-empty) }
+  let opened = $authored_prs | where {|pr|
+    in-window $pr.created_at $since $until
+  }
+  let merged = $authored_prs | where {|pr|
+    in-window $pr.merged_at $since $until
+  }
+  let submitted = $opened | where {|pr|
+    (not $pr.is_draft) and ($pr.review_requests | is-not-empty)
+  }
   let drafts = $opened | where is_draft == true
-  let reviewed_prs = ($review_collection.reviews
+  let reviewed_prs = (
+    $review_collection.reviews
     | each {|review| {key: $"($review.repo)#($review.number)"} }
-    | uniq-by key)
+    | uniq-by key
+  )
 
   {
     status: $github_status
-    error: (if $github_status == "available" { null } else { "One or more GitHub evidence checks failed" })
+    error: (
+      if $github_status == "available" {
+        null
+      } else {
+        "One or more GitHub evidence checks failed"
+      }
+    )
     user: $github_user
     authored_prs: $authored_prs
     reviews: $review_collection.reviews
@@ -536,12 +738,16 @@ export def main [
   }
 
   let owner_names = $owners | split row "," | each { str trim }
-  if ($owner_names | any {|owner| not ($owner =~ '^[A-Za-z0-9][A-Za-z0-9-]*$') }) {
+  if (
+    $owner_names | any {|owner| not ($owner =~ '^[A-Za-z0-9][A-Za-z0-9-]*$') }
+  ) {
     error make {msg: "--owners contains an invalid owner"}
   }
   let selected_owners = $owner_names | str join ","
   let workspace_path = $workspace | path expand
-  if not ($workspace_path | path exists) or ($workspace_path | path type) != "dir" {
+  if not ($workspace_path | path exists) or (
+    $workspace_path | path type
+  ) != "dir" {
     error make {msg: "--workspace must be an existing directory"}
   }
   let since_date = $since_instant | format date "%Y-%m-%d"
@@ -553,8 +759,8 @@ export def main [
   let github = collect-github $git $selected_owners $deploy_repos $graphite_batches $since_instant $until_instant $since_date $until_date
 
   let result = {
-    window: {since: $since, until: $until}
-    scope: {workspace: $workspace_path, owners: $owner_names}
+    window: { since: $since, until: $until }
+    scope: { workspace: $workspace_path, owners: $owner_names }
     source_status: {
       git: $git.status
       github: $github.status
@@ -562,8 +768,13 @@ export def main [
     git: $git
     github: $github
     synthesis_guardrails: {
-      reportable: ["new" "merged" "merged_via_graphite_batch" "verified_continued"]
-      requires_user_context: ["unverified_update" "context_only"]
+      reportable: [
+        "new"
+        "merged"
+        "merged_via_graphite_batch"
+        "verified_continued"
+      ]
+      requires_user_context: ["unverified_update", "context_only"]
       forbidden_inferences: [
         "PR updatedAt alone is not work evidence"
         "committer date alone may be restack or amend"

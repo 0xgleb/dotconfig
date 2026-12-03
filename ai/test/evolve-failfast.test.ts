@@ -37,7 +37,7 @@ test("evolve fails at the first unsuccessful external step", () => {
   assert.match(config, /readlink -f \$pi_bin/)
   assert.match(
     config,
-    /nix --accept-flake-config eval --raw[\s\S]*?home-manager\.users\.\\"0xgleb\\"\.home\.file\.\\"\.pi\/agent\/bin\/pi\\"\.source/,
+    /nix\s+--accept-flake-config\s+eval\s+--raw[\s\S]*?home-manager\.users\.\\"0xgleb\\"\.home\.file\.\\"\.pi\/agent\/bin\/pi\\"\.source/,
   )
   assert.match(config, /!= \$expected_source/)
   assert.match(
@@ -48,7 +48,7 @@ test("evolve fails at the first unsuccessful external step", () => {
   assert.doesNotMatch(config, /renderSafely/)
   assert.match(
     evolve,
-    /run-evolve-step "Pi host verification" \{\|\| verify-pi-host \$pi_bin \$config_root \}/,
+    /run-evolve-step "Pi host verification" \{\|\|\s*verify-pi-host \$pi_bin \$config_root\s*\}/,
   )
   assert.doesNotMatch(
     evolve,

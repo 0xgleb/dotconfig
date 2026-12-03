@@ -9,11 +9,15 @@ def "test shallow worktree" [] {
 }
 
 def "test nested worktree with slash in name" [] {
-  assert equal (relative-prefix "/repo" "/repo/.worktrees/feat/auth/lib") "../../../.."
+  assert equal (
+    relative-prefix "/repo" "/repo/.worktrees/feat/auth/lib"
+  ) "../../../.."
 }
 
 def "test deeply nested worktree" [] {
-  assert equal (relative-prefix "/repo" "/repo/.worktrees/a/b/c/lib") "../../../../.."
+  assert equal (
+    relative-prefix "/repo" "/repo/.worktrees/a/b/c/lib"
+  ) "../../../../.."
 }
 
 def "test single level" [] {
@@ -24,13 +28,17 @@ def "test single level" [] {
 
 def main [] {
   print "Running fix-worktree-submodules tests..."
-  let tests = (scope commands
+  let tests = (
+    scope commands
     | where ($it.type == "custom") and ($it.name | str starts-with "test ")
-    | get name)
+    | get name
+  )
 
-  let test_commands = ($tests
+  let test_commands = (
+    $tests
     | each {|test_name| $"($test_name); print '  ok ($test_name)'" }
-    | str join "; ")
+    | str join "; "
+  )
 
   nu --commands $"source ($env.CURRENT_FILE); ($test_commands)"
   print $"(ansi green)All ($tests | length) tests passed(ansi reset)"

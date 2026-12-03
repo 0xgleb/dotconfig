@@ -1,4 +1,4 @@
-use md-lib.nu [run-plan run-diff run-apply run-combined]
+use md-lib.nu [run-plan, run-diff, run-apply, run-combined]
 
 def with-quiet-logs [block: closure] {
   if ($env | get -o NU_LOG_LEVEL) == null {
@@ -8,29 +8,31 @@ def with-quiet-logs [block: closure] {
 }
 
 export def plan [
-  --org: string      # single org root (overrides config)
-  --vault: string    # vault path (overrides config)
-  --config: string   # config file path (default: ~/.config/mdaemon.nuon)
-  --out: string      # output plan file (default: .mdup-plan.nuon)
-  --verbose (-v)     # show per-target scan progress
+  --org: string # single org root (overrides config)
+  --vault: string # vault path (overrides config)
+  --config: string # config file path (default: ~/.config/mdaemon.nuon)
+  --out: string # output plan file (default: .mdup-plan.nuon)
+  --verbose(-v) # show per-target scan progress
 ] {
-  if $verbose { $env.NU_LOG_LEVEL = "INFO" }
+  if $verbose {
+    $env.NU_LOG_LEVEL = "INFO"
+  }
   with-quiet-logs { run-plan --org $org --vault $vault --config $config --out $out }
 }
 
 export def diff [
-  --plan: string     # path to existing plan file
-  --org: string      # single org root (overrides config)
-  --vault: string    # vault path (overrides config)
-  --config: string   # config file path
-  --stat             # show only per-file summary, no diffs
+  --plan: string # path to existing plan file
+  --org: string # single org root (overrides config)
+  --vault: string # vault path (overrides config)
+  --config: string # config file path
+  --stat # show only per-file summary, no diffs
 ] {
   with-quiet-logs { run-diff --plan $plan --org $org --vault $vault --config $config --stat=$stat }
 }
 
 export def sync [
   --plan: string
-  --yes (-y)
+  --yes(-y)
 ] {
   with-quiet-logs { run-apply --plan $plan --yes=$yes }
 }
