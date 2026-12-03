@@ -27,6 +27,12 @@ test("places a clock in the existing line without moving a trailing icon", () =>
   )
   assert.equal(placeTranscriptClock("hello", "03:04:05", 14), "03:04:05 hello")
   assert.equal(placeTranscriptClock("hello", "03:04:05", 13), "hello")
+  const padded = "\x1b[48;5;17m Tool          \x1b[49m"
+  const measure = (text: string) => text.replace(/\x1b\[[\d;]*m/g, "").length
+  assert.match(
+    placeTranscriptClock(padded, "03:04:05", 16, measure),
+    /Tool 03:04:05/,
+  )
 })
 
 test("omits missing and invalid recorded times", () => {

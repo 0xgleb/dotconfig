@@ -26,6 +26,14 @@ export const placeTranscriptClock = (
     return `${gap[1]}${" ".repeat(gap[2].length - clockWidth - 1)}${clock} ${gap[3]}`
   }
   const leading = /^ */u.exec(line)?.[0] ?? ""
+  const padding = / +(?=(?:\u001b\[[\d;]*m)*$)/u.exec(line)
+  if (
+    padding &&
+    padding[0].length >= clockWidth + 1 &&
+    measure(line) <= width
+  ) {
+    return `${line.slice(0, padding.index)} ${clock}${" ".repeat(padding[0].length - clockWidth - 1)}${line.slice(padding.index + padding[0].length)}`
+  }
   const result = `${leading}${clock} ${line.trimEnd().slice(leading.length)}`
   return measure(result) <= width ? result : line
 }
