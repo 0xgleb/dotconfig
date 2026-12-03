@@ -18,7 +18,21 @@ test("managed footer renders one row of values without duplicate status text", (
   assert.equal(footer.iconMode, "nerd")
   assert.equal(footer.extensionStatusRow.enabled, false)
   assert.equal(footer.separator, "space")
-  for (const widget of footer.lines[0]) {
+  assert.deepEqual(
+    footer.lines[0].flatMap(
+      (widget: { type: string; options?: { text?: string } }, index: number) =>
+        widget.type === "separator" ? [[index, widget.options?.text]] : [],
+    ),
+    [
+      [0, " "],
+      [2, "  "],
+      [7, "  "],
+      [10, " "],
+    ],
+  )
+  for (const widget of footer.lines[0].filter(
+    (widget: { type: string }) => widget.type !== "separator",
+  )) {
     assert.equal(widget.options?.bg, undefined, widget.type)
     if (widget.type !== "flex-separator") {
       assert.equal(widget.options?.fg, "pi:muted", widget.type)
@@ -26,7 +40,9 @@ test("managed footer renders one row of values without duplicate status text", (
   }
   assert.deepEqual(
     footer.lines.map((line: { type: string }[]) =>
-      line.map(widget => widget.type),
+      line
+        .filter(widget => widget.type !== "separator")
+        .map(widget => widget.type),
     ),
     [
       [
@@ -40,10 +56,10 @@ test("managed footer renders one row of values without duplicate status text", (
       ],
     ],
   )
-  assert.equal(footer.lines[0][4].options.contextBarMode, "short-only")
-  assert.equal(footer.lines[0][3].options.externalStatusKey, "pi-questions")
-  assert.equal(footer.lines[0][3].options.hideWhenEmpty, true)
-  assert.equal(footer.lines[0][3].options.trimValue, "awaiting:".length)
+  assert.equal(footer.lines[0][6].options.contextBarMode, "short-only")
+  assert.equal(footer.lines[0][5].options.externalStatusKey, "pi-questions")
+  assert.equal(footer.lines[0][5].options.hideWhenEmpty, true)
+  assert.equal(footer.lines[0][5].options.trimValue, "awaiting:".length)
   for (const key of [
     "pi-questions",
     "activity-phase",

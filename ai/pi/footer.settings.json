@@ -6,11 +6,25 @@
   "lines": [
     [
       {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": " "
+        }
+      },
+      {
         "type": "cwd",
         "options": {
           "cwdDisplayStyle": "fish",
           "segments": 1,
           "fg": "pi:muted"
+        }
+      },
+      {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": "  "
         }
       },
       {
@@ -41,6 +55,13 @@
         }
       },
       {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": "  "
+        }
+      },
+      {
         "type": "model",
         "options": {
           "fg": "pi:muted",
@@ -53,6 +74,13 @@
           "hideWhenEmpty": true,
           "fg": "pi:muted",
           "raw": true
+        }
+      },
+      {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": " "
         }
       }
     ]
