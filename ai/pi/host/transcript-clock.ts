@@ -9,6 +9,13 @@ export const formatTranscriptClock = (
     .join(":")
 }
 
+export const transcriptCardCorner = (lines: readonly string[]): number =>
+  lines.findLastIndex(
+    line =>
+      /\x1b\[49m(?:\x1b\[0m)?$/u.test(line) &&
+      /\S/u.test(line.replace(/\x1b\[[\d;]*m/gu, "")),
+  )
+
 export const placeTranscriptClock = (
   line: string,
   clock: string,

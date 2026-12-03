@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { transcriptCardCorner } from "./transcript-clock.ts"
 
 import {
   formatTranscriptClock,
@@ -41,6 +42,19 @@ test("right-aligns the clock inside the existing painted card row", () => {
   assert.equal(
     placeTranscriptClock(row, "03:04:05", 20, measure, false, true),
     "\x1b[48;5;17m Took 1s   03:04:05 \x1b[49m",
+  )
+})
+
+test("uses the last populated painted row, not card padding or outside text", () => {
+  assert.equal(
+    transcriptCardCorner([
+      "",
+      "\x1b[48;2;16;37;58m Nushell        \x1b[49m",
+      "\x1b[48;2;16;37;58m Took 1s        \x1b[49m",
+      "\x1b[48;2;16;37;58m                \x1b[49m",
+      "outside",
+    ]),
+    2,
   )
 })
 
