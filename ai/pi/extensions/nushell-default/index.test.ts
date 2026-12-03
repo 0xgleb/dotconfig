@@ -64,6 +64,7 @@ test("the production preview prepares native Nushell colors off redraw", async (
       )
       assert.equal(styles.shift(), background)
       for (const style of styles) {
+        assert.ok(style !== undefined)
         assert.match(
           style,
           /^(?:1|22|23|24|25|27|28|29|3[0-7]|39|9[0-7])(?:;(?:1|22|23|24|25|27|28|29|3[0-7]|39|9[0-7]))*$/,
@@ -251,8 +252,11 @@ test("resizing a transcript does not highlight width-sensitive cards synchronous
     scripts.push(script)
     return script
   }
-  const callbacks = Array.from({ length: 12 }, () =>
-    Promise.withResolvers<void>(),
+  const resolveHighlight = new Map<number, () => void>()
+  const highlights = Array.from(
+    { length: 12 },
+    (_, index) =>
+      new Promise<void>(resolve => resolveHighlight.set(index, resolve)),
   )
   const cards = Array.from({ length: 12 }, (_, index) =>
     renderNushellCall(
@@ -266,7 +270,7 @@ test("resizing a transcript does not highlight width-sensitive cards synchronous
       {},
       true,
       false,
-      () => callbacks[index]?.resolve(),
+      () => resolveHighlight.get(index)?.(),
     ),
   )
   for (const card of cards) card.render(120)
@@ -276,7 +280,7 @@ test("resizing a transcript does not highlight width-sensitive cards synchronous
     assert.ok(card.render(64).length > 0)
   }
   assert.equal(scripts.length, beforeResize)
-  await Promise.all(callbacks.map(callback => callback.promise))
+  await Promise.all(highlights)
   assert.equal(scripts.length, beforeResize + cards.length)
   for (const card of cards)
     assert.ok(card.render(64).some(row => row.includes("tail")))
@@ -383,7 +387,7 @@ test(
       [120, 1],
       [70, 12],
       [120, 1],
-    ]) {
+    ] as const) {
       const rows = view.render(width)
       assert.equal(
         rows.filter(row => row.includes("item_")).length,

@@ -170,7 +170,7 @@ test("native host renderer replacement cannot recurse through stale render wrapp
         const currentTui = active.tui as unknown as Record<PropertyKey, unknown>
         if (currentTui !== methodTui) {
           const currentMethod = Reflect.get(currentTui, property, currentTui)
-          assert.equal(typeof currentMethod, "function")
+          assert.ok(typeof currentMethod === "function")
           methodTui = currentTui
           method = currentMethod
         }
@@ -244,7 +244,7 @@ test("focused input observability measures the real render boundary without reta
   const module =
     (await import("./focused-input-render-cache.ts")) as unknown as {
       getFocusedInputLatencySnapshot?: () => {
-        readonly samples: readonly Array<{
+        readonly samples: ReadonlyArray<{
           readonly inputBytes: number
           readonly totalMs: number
           readonly previousFrameLines: number
