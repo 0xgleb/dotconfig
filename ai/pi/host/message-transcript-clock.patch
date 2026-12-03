@@ -4,28 +4,46 @@
  	WorkingStatusIndicator,
  } from "./components/status-indicator.ts";
  import { ThemedText } from "./components/themed-text.ts";
-+import { formatTranscriptClock } from "./transcript-clock.ts";
++import { formatTranscriptClock, placeTranscriptClock } from "./transcript-clock.ts";
  import { ThinkingSelectorComponent } from "./components/thinking-selector.ts";
  import { ToolExecutionComponent } from "./components/tool-execution.ts";
  import { TreeSelectorComponent } from "./components/tree-selector.ts";
-@@ -3706,6 +3707,8 @@
+@@ -3706,6 +3707,7 @@
  						this.getMarkdownTransformers(),
  					);
  					this.streamingMessage = event.message;
-+					const clock = formatTranscriptClock(event.message.timestamp);
-+					if (clock) this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", clock), 1, 0));
++					this.attachMessageClock(this.streamingComponent, event.message.timestamp);
  					this.chatContainer.addChild(this.streamingComponent);
  					this.streamingComponent.updateContent(this.streamingMessage, true);
  					this.ui.requestRender();
-@@ -4075,6 +4078,11 @@
+@@ -4075,6 +4077,30 @@
  		message: AgentMessage,
  		options?: { populateHistory?: boolean; messageId?: string; timestamp?: string },
  	): void {
-+		const visible = message.role !== "system" && message.role !== "toolResult" &&
-+			(message.role !== "custom" || message.display) &&
-+			(message.role !== "user" || Boolean(this.getUserMessageText(message)));
-+		const clock = visible ? formatTranscriptClock(message.timestamp) : undefined;
-+		if (clock) this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", clock), 1, 0));
++		const before = this.chatContainer.children.length;
++		this.addMessageContent(message, options);
++		const component = this.chatContainer.children.slice(before).find(child => !(child instanceof Spacer));
++		if (component) this.attachMessageClock(component, message.timestamp);
++	}
++
++	private attachMessageClock(component: { render(width: number): readonly string[] }, timestamp: number): void {
++		const clock = formatTranscriptClock(timestamp);
++		if (!clock) return;
++		const render = component.render.bind(component);
++		component.render = width => {
++			const lines = render(width);
++			const first = lines.findIndex(line => /\S/u.test(line.replace(/\x1b\[[\d;]*m/g, "")));
++			if (first < 0) return lines;
++			return lines.map((line, index) => index === first
++				? placeTranscriptClock(line, theme.fg("dim", clock), width, visibleWidth)
++				: line);
++		};
++	}
++
++	private addMessageContent(
++		message: AgentMessage,
++		options?: { populateHistory?: boolean; messageId?: string; timestamp?: string },
++	): void {
  		switch (message.role) {
  			case "bashExecution": {
  				const component = new BashExecutionComponent(

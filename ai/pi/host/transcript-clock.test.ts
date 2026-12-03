@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { formatTranscriptClock } from "./transcript-clock.ts"
+import {
+  formatTranscriptClock,
+  placeTranscriptClock,
+} from "./transcript-clock.ts"
 
 test("formats recorded local time with seconds", () => {
   assert.equal(
@@ -9,6 +12,21 @@ test("formats recorded local time with seconds", () => {
     "03:04:05",
   )
   assert.match(formatTranscriptClock(0) ?? "", /^\d{2}:\d{2}:\d{2}$/u)
+})
+
+test("places a clock in the existing line without moving a trailing icon", () => {
+  assert.equal(
+    placeTranscriptClock(
+      "Nushell            ✓",
+      "03:04:05",
+      20,
+      undefined,
+      true,
+    ),
+    "Nushell   03:04:05 ✓",
+  )
+  assert.equal(placeTranscriptClock("hello", "03:04:05", 14), "03:04:05 hello")
+  assert.equal(placeTranscriptClock("hello", "03:04:05", 13), "hello")
 })
 
 test("omits missing and invalid recorded times", () => {

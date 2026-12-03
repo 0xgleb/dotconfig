@@ -1,10 +1,11 @@
 --- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
 +++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
-@@ -19,6 +19,7 @@
+@@ -19,6 +19,8 @@
  import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
  import { theme } from "../theme/theme.ts";
  import { keyHint, keyText } from "./keybinding-hints.ts";
-+import { formatTranscriptClock } from "../transcript-clock.ts";
++import { formatTranscriptClock, placeTranscriptClock } from "../transcript-clock.ts";
++import { visibleWidth } from "@earendil-works/pi-tui";
  
  const FALLBACK_PREVIEW_LINES = 10;
  
@@ -40,7 +41,7 @@
  		this.result = result;
  		this.isPartial = isPartial;
  		this.updateDisplay();
-@@ -262,10 +268,20 @@
+@@ -262,10 +269,23 @@
  					lines.push(...imageComponent.render(width));
  				}
  			}
@@ -56,10 +57,13 @@
 +	private withStartClock(lines: readonly string[], width: number): readonly string[];
 +	private withStartClock(lines: readonly string[], width: number): readonly string[] {
 +		const clock = formatTranscriptClock(this.startedAt);
-+		// Reuse the existing spacer without shifting mouse coordinates.
-+		return clock && lines[0] === "" && width >= clock.length
-+			? [theme.fg("dim", clock), ...lines.slice(1)]
-+			: lines;
++		if (!clock) return lines;
++		const header = lines.findIndex(line => visibleWidth(line.trimEnd()) > 0 && /\S/u.test(line.replace(/\x1b\[[\d;]*m/g, "")));
++		if (header < 0) return lines;
++		return lines.map((line, index) => index === header
++			? placeTranscriptClock(line, theme.fg("dim", clock), width, visibleWidth, this.toolName === "bash")
++			: line);
++
  	}
  
  	override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {
