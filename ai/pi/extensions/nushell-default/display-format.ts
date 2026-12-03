@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { Effect } from "effect"
+import { resolveNushellPath } from "./core.ts"
 const runNuten = (raw: string, width?: number): string | undefined => {
   if (Buffer.byteLength(raw) > 32_768) return undefined
   const config = join(homedir(), ".pi/agent/nuten.json")
@@ -60,6 +61,27 @@ const runPreviewProcess = (
     child.stdin?.on("error", () => undefined)
     child.stdin?.end(input)
   })
+
+export const highlightNushellPreviewAsync = async (
+  text: string,
+): Promise<string | undefined> => {
+  if (Buffer.byteLength(text) > 32_768) return undefined
+  const executable = Effect.runSync(
+    Effect.option(resolveNushellPath(homedir())),
+  )
+  if (executable._tag === "None") return undefined
+  return runPreviewProcess(
+    executable.value,
+    [
+      "--no-config-file",
+      "--stdin",
+      "-c",
+      "$in | nu-highlight | print --no-newline",
+    ],
+    text,
+    262_144,
+  )
+}
 
 export const formatNushellPreviewAsync = async (
   raw: string,

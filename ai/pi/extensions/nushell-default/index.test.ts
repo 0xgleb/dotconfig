@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
+import { stripVTControlCharacters } from "node:util"
 import { Effect } from "effect"
 
 import {
@@ -17,18 +18,52 @@ const resolveNushellPath = (
   ...args: Parameters<typeof resolveNushellPathEffect>
 ) => Effect.runSync(resolveNushellPathEffect(...args))
 
-test("previews stay uncolored when Pi has no Nushell grammar", async () => {
+test("the production preview prepares native Nushell colors off redraw", async () => {
   const { renderNushellCall } = await import("./index.ts")
-  const command = "print 'fixture'"
-  const rows = renderNushellCall(
+  const command = "let fixture = 'quoted value'\nprint $fixture"
+  let ready = () => {}
+  const prepared = new Promise<void>(resolve => {
+    ready = resolve
+  })
+  const card = renderNushellCall(
     { command },
     {
       fg: (_color, text) => text,
       bold: String,
     },
-  ).render(80)
-  assert.ok(rows.some(row => row.trim() === command))
-  assert.ok(rows.every(row => !row.includes("\u001b")))
+    undefined,
+    undefined,
+    true,
+    {},
+    true,
+    false,
+    ready,
+  )
+  assert.ok(card.render(80).every(row => !row.includes("\u001b")))
+  await Promise.race([
+    prepared,
+    new Promise<void>(resolve => setTimeout(resolve, 1000)),
+  ])
+  const rows = card.render(80)
+  const tokenStyles = ["let", "'quoted value'", "$fixture"].map(token => {
+    const row = rows.find(row => row.includes(token)) ?? ""
+    const prefix = row.slice(0, row.indexOf(token))
+    return /\u001b\[[0-9;]+m$/.exec(prefix)?.[0]
+  })
+  assert.ok(tokenStyles.every(Boolean), String(tokenStyles))
+  assert.equal(new Set(tokenStyles).size, 3)
+  assert.ok(rows.every(row => !row.includes("\u001b[0m")))
+  assert.deepEqual(
+    rows
+      .slice(1)
+      .map(row => stripVTControlCharacters(row).trim())
+      .filter(Boolean),
+    command.split("\n"),
+  )
+  assert.equal(
+    card.render(80).some(row => row.includes("$fixture")),
+    true,
+  )
 })
 
 test("the rendered Nushell header is separated from the unbolded script", async () => {

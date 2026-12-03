@@ -30,6 +30,7 @@ import {
 import {
   formatCommandForDisplay,
   formatNushellPreviewAsync,
+  highlightNushellPreviewAsync,
 } from "./display-format.ts"
 import { stripVTControlCharacters } from "node:util"
 import { commandOutcome } from "./outcome.ts"
@@ -106,11 +107,12 @@ const preparedPreviews = new WeakMap<
 >()
 
 let resizeQueue = Promise.resolve()
+const nativePreview: PreviewHighlighter = () => undefined
 
 export const renderNushellCall = (
   args: BashToolInput,
   theme: Pick<Theme, "fg" | "bold">,
-  highlight: PreviewHighlighter = () => undefined,
+  highlight: PreviewHighlighter = nativePreview,
   readOutcome: () => string | undefined = () => undefined,
   expanded = false,
   previewOwner?: object,
@@ -146,10 +148,25 @@ export const renderNushellCall = (
       render: width => {
         requestedWidth = width
         if (
+          highlight === nativePreview &&
+          onResizeReady &&
+          cached?.command !== command
+        ) {
+          cached = {
+            command,
+            highlight,
+            width: -1,
+            display: command,
+            baseLayouts: new Map(),
+            fallback: new Map(),
+          }
+        }
+        if (
           cached?.command !== command ||
           cached.highlight !== highlight ||
           (cached.width !== width &&
-            (command.includes("\n") ||
+            (cached.width < 0 ||
+              command.includes("\n") ||
               cached.display.includes("\n") ||
               visibleWidth(command) > width ||
               visibleWidth(cached.display) > width ||
@@ -172,7 +189,10 @@ export const renderNushellCall = (
                 const display = await formatNushellPreviewAsync(command, target)
                 if (target !== requestedWidth) return
                 const layout = breakAtNushellBoundaries(display, target)
-                const styled = highlight(layout)
+                const styled =
+                  highlight === nativePreview
+                    ? await highlightNushellPreviewAsync(layout)
+                    : highlight(layout)
                 if (target !== requestedWidth) return
                 cached = {
                   command,

@@ -334,7 +334,10 @@
           pi-extension-contracts =
             pkgs.runCommand "pi-extension-contracts-test"
               {
-                nativeBuildInputs = with pkgs; [ nodejs ];
+                nativeBuildInputs = with pkgs; [
+                  nodejs
+                  nushell
+                ];
               }
               ''
                 cp -r ${./ai} ai
@@ -358,6 +361,12 @@
                 (
                   cd ai/pi/extensions
                   node_modules/.bin/tsc --project tsconfig.contracts.json
+                )
+                (
+                  export HOME=$(mktemp -d)
+                  mkdir -p "$HOME/.nix-profile/bin"
+                  ln -s ${pkgs.nushell}/bin/nu "$HOME/.nix-profile/bin/nu"
+                  node --test --test-name-pattern 'production preview' ai/pi/extensions/nushell-default/index.test.ts
                 )
                 node --test \
                   ai/test/manual-reload.test.ts \
