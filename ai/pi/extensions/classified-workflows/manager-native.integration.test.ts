@@ -165,6 +165,10 @@ const fixture = (t: test.TestContext) => {
     >
     const sessionManager = {
       getSessionId: () => (manager ? "manager-pair" : "worker-pair"),
+      getLeafId: () => {
+        const id = entries.at(-1)?.id
+        return typeof id === "string" ? id : null
+      },
       // Session hydration consumes these entry projections, not full SDK records.
       getBranch: () =>
         entries as unknown as ReturnType<
@@ -172,7 +176,7 @@ const fixture = (t: test.TestContext) => {
         >,
     } satisfies Pick<
       ExtensionContext["sessionManager"],
-      "getSessionId" | "getBranch"
+      "getSessionId" | "getBranch" | "getLeafId"
     >
 
     // Only the checked host surfaces and model identity are used by this fixture.
@@ -181,7 +185,7 @@ const fixture = (t: test.TestContext) => {
     const partialUi: Partial<ExtensionUIContext> = ui
     const modelIdentity: Partial<NonNullable<ExtensionContext["model"]>> = {
       provider: "openai-codex",
-      id: "gpt-6.1-sol",
+      id: "gpt-6.2-sol",
     }
     const context = {
       mode: "tui",

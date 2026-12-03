@@ -4,6 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nuten.url = "github:mst-mkt/nuten/c042fd011511085b6ae93436f71b2d3abfd790fb";
 
     nix-darwin.url = "github:LnL7/nix-darwin";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
@@ -99,6 +100,7 @@
             ${pkgs.nushell}/bin/nu workflow.test.nu
             touch $out
           '';
+
       piExtensionTypecheck =
         system:
         let
@@ -109,6 +111,28 @@
           inherit pkgs;
           piHost = unstable.pi-coding-agent;
         };
+
+      codexSystemCryptoCheck =
+        system:
+        let
+          pkgs = import inputs.nixpkgs-unstable { inherit system; };
+          codex = pkgs.callPackage ./codex.nix { };
+        in
+        assert import ./scripts/codex-system-crypto.test.nix {
+          inherit codex;
+          inherit (pkgs)
+            lib
+            aws-lc
+            openssl
+            oniguruma
+            sqlite
+            zlib
+            zstd
+            ;
+        };
+        pkgs.runCommand "codex-system-crypto-test" { } ''
+          touch "$out"
+        '';
     in
     {
 
@@ -190,6 +214,7 @@
         {
           git-hooks = gitHooks.aarch64-darwin;
           pi-extension-typecheck = piExtensionTypecheck "aarch64-darwin";
+          codex-system-crypto = codexSystemCryptoCheck "aarch64-darwin";
 
           atuin-darwin =
             assert import ./scripts/atuin-darwin-checks.test.nix {
@@ -324,7 +349,10 @@
           pi-extension-contracts =
             pkgs.runCommand "pi-extension-contracts-test"
               {
-                nativeBuildInputs = with pkgs; [ nodejs ];
+                nativeBuildInputs = with pkgs; [
+                  nodejs
+                  nushell
+                ];
               }
               ''
                 cp -r ${./ai} ai
@@ -348,6 +376,12 @@
                 (
                   cd ai/pi/extensions
                   node_modules/.bin/tsc --project tsconfig.contracts.json
+                )
+                (
+                  export HOME=$(mktemp -d)
+                  mkdir -p "$HOME/.nix-profile/bin"
+                  ln -s ${pkgs.nushell}/bin/nu "$HOME/.nix-profile/bin/nu"
+                  node --test --test-name-pattern 'production preview' ai/pi/extensions/nushell-default/index.test.ts
                 )
                 node --test \
                   ai/test/manual-reload.test.ts \
@@ -406,6 +440,7 @@
         };
 
       checks.x86_64-linux = {
+        codex-system-crypto = codexSystemCryptoCheck "x86_64-linux";
         git-hooks = gitHooks.x86_64-linux;
         fj-workflow = fjWorkflowCheck "x86_64-linux";
         pi-extension-typecheck = piExtensionTypecheck "x86_64-linux";
