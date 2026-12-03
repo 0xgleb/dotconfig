@@ -97,6 +97,7 @@ let
       install -m 644 ${./ai/pi/host/extension-diagnostics.ts} packages/coding-agent/src/modes/interactive/extension-diagnostics.ts
     '';
   });
+  piWithTranscriptClocks = import ./ai/pi/host/with-transcript-clocks.nix (piWithPrivateTraces);
   nuConfigDir =
     if isDarwin && !config.xdg.enable then
       "Library/Application Support/nushell"
@@ -226,7 +227,7 @@ in
       let
         piSolReview = pkgs.writeShellApplication {
           name = "pi-sol-review";
-          runtimeInputs = [ piWithPrivateTraces ];
+          runtimeInputs = [ piWithTranscriptClocks ];
           text = ''
             if [ "$#" -gt 0 ]; then
               prompt="$*"
@@ -264,7 +265,7 @@ in
         piControlPlane
         piControlPlaneWatch
         piSolReview
-        piWithPrivateTraces
+        piWithTranscriptClocks
         pkgs.nixd
         pkgs.prek
         pkgs.prettier
@@ -303,7 +304,7 @@ in
         config.lib.file.mkOutOfStoreSymlink "${aiDir}/pi/manager.settings.json";
       ".pi/agent/bin/but".source = "${but}/bin/but";
       ".pi/agent/bin/but".force = true;
-      ".pi/agent/bin/pi".source = "${piWithPrivateTraces}/bin/pi";
+      ".pi/agent/bin/pi".source = "${piWithTranscriptClocks}/bin/pi";
       ".pi/agent/bin/pi".force = true;
       ".pi/agent/bin/pi-control-plane".source = "${piControlPlane}/bin/pi-control-plane";
       ".pi/agent/bin/pi-control-plane".force = true;
