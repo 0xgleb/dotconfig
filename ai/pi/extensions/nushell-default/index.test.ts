@@ -20,7 +20,9 @@ const resolveNushellPath = (
 
 test("the production preview prepares native Nushell colors off redraw", async () => {
   const { renderNushellCall } = await import("./index.ts")
-  const command = "let fixture = 'quoted value'\nprint $fixture"
+  const command =
+    "let fixture = 'quoted value'\n$fixture | str length | math sum"
+  const width = 30
   let ready = () => {}
   const prepared = new Promise<void>(resolve => {
     ready = resolve
@@ -39,12 +41,12 @@ test("the production preview prepares native Nushell colors off redraw", async (
     false,
     ready,
   )
-  assert.ok(card.render(80).every(row => !row.includes("\u001b")))
+  assert.ok(card.render(width).every(row => !row.includes("\u001b")))
   await Promise.race([
     prepared,
     new Promise<void>(resolve => setTimeout(resolve, 1000)),
   ])
-  const rows = card.render(80)
+  const rows = card.render(width)
   const tokenStyles = ["let", "'quoted value'", "$fixture"].map(token => {
     const row = rows.find(row => row.includes(token)) ?? ""
     const prefix = row.slice(0, row.indexOf(token))
@@ -52,17 +54,30 @@ test("the production preview prepares native Nushell colors off redraw", async (
   })
   assert.ok(tokenStyles.every(Boolean), String(tokenStyles))
   assert.equal(new Set(tokenStyles).size, 3)
-  assert.ok(rows.every(row => !row.includes("\u001b[0m")))
+  // Pi paints the card background outside the call renderer. Verify that
+  // native token styles cannot clear either background within a rendered row.
+  for (const background of ["48;2;16;37;58", "48;2;40;21;45"]) {
+    for (const row of rows) {
+      const painted = `\u001b[${background}m${row}`
+      const styles = [...painted.matchAll(/\u001b\[([0-9;]*)m/g)].map(
+        match => match[1],
+      )
+      assert.equal(styles.shift(), background)
+      for (const style of styles) {
+        assert.match(
+          style,
+          /^(?:1|22|23|24|25|27|28|29|3[0-7]|39|9[0-7])(?:;(?:1|22|23|24|25|27|28|29|3[0-7]|39|9[0-7]))*$/,
+          "preview styling must not reset or repaint the card background",
+        )
+      }
+    }
+  }
   assert.deepEqual(
     rows
       .slice(1)
       .map(row => stripVTControlCharacters(row).trim())
       .filter(Boolean),
-    command.split("\n"),
-  )
-  assert.equal(
-    card.render(80).some(row => row.includes("$fixture")),
-    true,
+    ["let fixture = 'quoted value'", "$fixture", "| str length", "| math sum"],
   )
 })
 
