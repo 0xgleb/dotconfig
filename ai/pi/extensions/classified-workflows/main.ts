@@ -1,5 +1,4 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
-import remoteControl from "../remote-control/index.ts"
 import questions, {
   type QuestionDeliveryStatus,
   type QuestionRefreshResult,
@@ -12,28 +11,10 @@ import { Effect, Either } from "effect"
 import { makeRemoteBridgeStore } from "../remote-control/sqlite-store.ts"
 import { remoteBridgeDatabasePath } from "../remote-control/paths.ts"
 import classifiedWorkflows from "./index.ts"
-import { runContentProcess } from "../shared/content-process.ts"
 
-/** A private capability connects verified owner ingress to the execution guard. */
+/** Register classified workflows and guarded questions. */
 export default (pi: ExtensionAPI): void => {
   classifiedWorkflows(pi, guard => {
-    remoteControl(
-      pi,
-      guard.timing === "legacy-input"
-        ? receivedAt => {
-            guard.ownerInput(receivedAt)
-          }
-        : undefined,
-      {
-        ...(guard.inputDelivery
-          ? { authorizeOwnerInput: guard.inputDelivery.authorizeInput }
-          : {}),
-        reporting: {
-          execution: Object.freeze({ admit: guard.admit, track: guard.track }),
-          process: runContentProcess,
-        },
-      },
-    )
     const questionStore = makeRemoteBridgeStore(
       remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
     )
