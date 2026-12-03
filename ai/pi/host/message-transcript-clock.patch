@@ -1,0 +1,31 @@
+--- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
++++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
+@@ -187,6 +187,7 @@
+ 	WorkingStatusIndicator,
+ } from "./components/status-indicator.ts";
+ import { ThemedText } from "./components/themed-text.ts";
++import { formatTranscriptClock } from "./transcript-clock.ts";
+ import { ThinkingSelectorComponent } from "./components/thinking-selector.ts";
+ import { ToolExecutionComponent } from "./components/tool-execution.ts";
+ import { TreeSelectorComponent } from "./components/tree-selector.ts";
+@@ -3706,6 +3707,8 @@
+ 						this.getMarkdownTransformers(),
+ 					);
+ 					this.streamingMessage = event.message;
++					const clock = formatTranscriptClock(event.message.timestamp);
++					if (clock) this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", clock), 1, 0));
+ 					this.chatContainer.addChild(this.streamingComponent);
+ 					this.streamingComponent.updateContent(this.streamingMessage, true);
+ 					this.ui.requestRender();
+@@ -4075,6 +4078,11 @@
+ 		message: AgentMessage,
+ 		options?: { populateHistory?: boolean; messageId?: string; timestamp?: string },
+ 	): void {
++		const visible = message.role !== "system" && message.role !== "toolResult" &&
++			(message.role !== "custom" || message.display) &&
++			(message.role !== "user" || Boolean(this.getUserMessageText(message)));
++		const clock = visible ? formatTranscriptClock(message.timestamp) : undefined;
++		if (clock) this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", clock), 1, 0));
+ 		switch (message.role) {
+ 			case "bashExecution": {
+ 				const component = new BashExecutionComponent(

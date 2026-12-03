@@ -1,0 +1,46 @@
+--- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
++++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
+@@ -3816,7 +3816,7 @@
+ 					this.chatContainer.addChild(component);
+ 					this.pendingTools.set(event.toolCallId, component);
+ 				}
+-				component.markExecutionStarted();
++				component.markExecutionStarted(event.toolStartedAt);
+ 				this.ui.requestRender();
+ 				break;
+ 			}
+@@ -4219,7 +4219,7 @@
+ 
+ 	private renderSessionItems(
+ 		items: readonly RenderSessionItem[],
+-		messageMeta?: Map<AgentMessage, { id: string; timestamp: string }>,
++		messageMeta?: Map<AgentMessage, { id: string; timestamp: string; toolStartedAt?: number }>,
+ 		options: { updateFooter?: boolean; populateHistory?: boolean } = {},
+ 	): void {
+ 		this.pendingTools.clear();
+@@ -4301,7 +4301,7 @@
+ 				// Match tool results to pending tool components
+ 				const component = renderedPendingTools.get(message.toolCallId);
+ 				if (component) {
+-					component.updateResult(message);
++					component.updateResult({ ...message, startedAt: messageMeta?.get(message)?.toolStartedAt });
+ 					renderedPendingTools.delete(message.toolCallId);
+ 				}
+ 			} else {
+@@ -4333,14 +4333,14 @@
+ 	): void {
+ 		// Selection coordinates point into the transcript being replaced (#9311).
+ 		if (this.renderer instanceof TuiAltScreen) this.renderer.resetTextSelection();
+-		const messageMeta = new Map<AgentMessage, { id: string; timestamp: string }>();
++		const messageMeta = new Map<AgentMessage, { id: string; timestamp: string; toolStartedAt?: number }>();
+ 		const items = entries.flatMap((entry): RenderSessionItem[] => {
+ 			if (entry.type === "custom" || (entry.type === "usage" && entry.kind === "cache_warm")) {
+ 				return [entry];
+ 			}
+ 			const messages = sessionEntryToContextMessages(entry);
+ 			for (const msg of messages) {
+-				messageMeta.set(msg, { id: entry.id, timestamp: entry.timestamp });
++				messageMeta.set(msg, { id: entry.id, timestamp: entry.timestamp, ...(entry.type === "message" && entry.toolStartedAt !== undefined ? { toolStartedAt: entry.toolStartedAt } : {}) });
+ 			}
+ 			if ((entry.type === "compaction" || entry.type === "branch_summary") && entry.usage && messages.length > 0) {
+ 				return [...messages, { type: "compaction_cost", kind: entry.type, usage: entry.usage }];

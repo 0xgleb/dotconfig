@@ -1,0 +1,29 @@
+--- a/packages/coding-agent/src/core/session-manager.ts
++++ b/packages/coding-agent/src/core/session-manager.ts
+@@ -62,6 +62,8 @@
+ }
+ 
+ export interface SessionMessageEntry extends SessionEntryBase {
++	/** Unix milliseconds recorded when the native tool call started. */
++	toolStartedAt?: number;
+ 	type: "message";
+ 	message: AgentMessage;
+ }
+@@ -1223,13 +1225,16 @@
+ 	 * so it is easier to find them.
+ 	 * These need to be appended via appendCompaction() and appendBranchSummary() methods.
+ 	 */
+-	appendMessage(message: Message | CustomMessage | BashExecutionMessage): string {
++	appendMessage(message: Message | CustomMessage | BashExecutionMessage, toolStartedAt?: number): string {
+ 		const entry: SessionMessageEntry = {
+ 			type: "message",
+ 			id: generateId(this.byId),
+ 			parentId: this.leafId,
+ 			timestamp: new Date().toISOString(),
+ 			message,
++			...(message.role === "toolResult" && typeof toolStartedAt === "number" && Number.isFinite(toolStartedAt)
++				? { toolStartedAt }
++				: {}),
+ 		};
+ 		this._appendEntry(entry);
+ 		return entry.id;

@@ -1,0 +1,65 @@
+--- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
++++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
+@@ -19,6 +19,7 @@
+ import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
+ import { theme } from "../theme/theme.ts";
+ import { keyHint, keyText } from "./keybinding-hints.ts";
++import { formatTranscriptClock } from "../transcript-clock.ts";
+ 
+ const FALLBACK_PREVIEW_LINES = 10;
+ 
+@@ -53,6 +54,7 @@
+ 	private ui: TUI;
+ 	private cwd: string;
+ 	private executionStarted = false;
++	private startedAt?: number;
+ 	private argsComplete = false;
+ 	/** `updateArgs()` ran since the last display update; the next render applies it. */
+ 	private argsPending = false;
+@@ -181,8 +183,9 @@
+ 		this.ui.requestRender();
+ 	}
+ 
+-	markExecutionStarted(): void {
++	markExecutionStarted(startedAt?: number): void {
+ 		this.executionStarted = true;
++		this.startedAt ??= startedAt;
+ 		this.updateDisplay();
+ 		this.ui.requestRender();
+ 	}
+@@ -200,9 +203,12 @@
+ 			isError: boolean;
+ 			/** Execution time of a final result. */
+ 			durationMs?: number;
++			/** Recorded tool-call start in Unix milliseconds. */
++			startedAt?: number;
+ 		},
+ 		isPartial = false,
+ 	): void {
++		this.startedAt ??= result.startedAt;
+ 		this.result = result;
+ 		this.isPartial = isPartial;
+ 		this.updateDisplay();
+@@ -262,10 +268,20 @@
+ 					lines.push(...imageComponent.render(width));
+ 				}
+ 			}
+-			return lines;
++			return this.withStartClock(lines, width);
+ 		}
+ 
+-		return super.render(width);
++		return this.withStartClock(super.render(width), width);
++	}
++
++	private withStartClock(lines: string[], width: number): string[];
++	private withStartClock(lines: readonly string[], width: number): readonly string[];
++	private withStartClock(lines: readonly string[], width: number): readonly string[] {
++		const clock = formatTranscriptClock(this.startedAt);
++		// Reuse the existing spacer without shifting mouse coordinates.
++		return clock && lines[0] === "" && width >= clock.length
++			? [theme.fg("dim", clock), ...lines.slice(1)]
++			: lines;
+ 	}
+ 
+ 	override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {

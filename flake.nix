@@ -156,6 +156,7 @@
           };
         in
         {
+          pi-transcript-preview = import ./ai/pi/host/with-transcript-clocks.nix inputs.nixpkgs-unstable.legacyPackages.aarch64-darwin.pi-coding-agent;
           jf = import ./nushell/jf.nix {
             inherit pkgs;
             metagendaFj = pkgs.callPackage ./nushell/fj/portable { };
