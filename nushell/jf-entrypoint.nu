@@ -38,7 +38,7 @@ def --wrapped "main issue list" [...args: string] {
   fj issue list ...$args
 }
 
-def "main issue view" [id: string, --web (-w), --comments (-c)] {
+def "main issue view" [id: string, --web(-w), --comments(-c)] {
   fj issue view $id --web=$web --comments=$comments
 }
 
@@ -50,7 +50,7 @@ def --wrapped "main pr list" [...args: string] {
   fj pr list ...$args
 }
 
-def "main pr view" [id?: string, --web (-w), --comments (-c)] {
+def "main pr view" [id?: string, --web(-w), --comments(-c)] {
   if $id == null {
     fj pr view --web=$web --comments=$comments
   } else {
@@ -67,7 +67,7 @@ def "main md plan" [
   --vault: string
   --config: string
   --out: string
-  --verbose (-v)
+  --verbose(-v)
 ] {
   fj md plan --org $org --vault $vault --config $config --out $out --verbose=$verbose
 }
@@ -84,7 +84,7 @@ def "main md diff" [
 
 def "main md sync" [
   --plan: string
-  --yes (-y)
+  --yes(-y)
 ] {
   fj md sync --plan $plan --yes=$yes
 }

@@ -17,19 +17,27 @@ export def transform [content: string] {
     }
 
     if $fence == 1 {
-      if ($line | str starts-with "user-invocable:") or ($line | str starts-with "argument-hint:") {
+      if ($line | str starts-with "user-invocable:") or (
+        $line | str starts-with "argument-hint:"
+      ) {
         continue
       }
       let compatible = ($line | str replace --all "->" "to")
       let normalized = if ($compatible | str starts-with "description:") {
-        let description = ($compatible | str replace --regex '^description:\s*' '')
+        let description = (
+          $compatible | str replace --regex '^description:\s*' ''
+        )
         let already_yaml = (
           ($description | str starts-with '"')
           or ($description | str starts-with "'")
           or ($description | str starts-with ">")
           or ($description | str starts-with "|")
         )
-        if $already_yaml { $compatible } else { $"description: ($description | to json --raw)" }
+        if $already_yaml {
+          $compatible
+        } else {
+          $"description: ($description | to json --raw)"
+        }
       } else {
         $compatible
       }
@@ -44,7 +52,9 @@ export def transform [content: string] {
 }
 
 def main [dir: string] {
-  glob $"($dir)/**/SKILL.md" | each {|file|
-    transform (open --raw $file) | save --force --raw $file
-  } | ignore
+  glob $"($dir)/**/SKILL.md"
+  | each {|file|
+      transform (open --raw $file) | save --force --raw $file
+    }
+  | ignore
 }

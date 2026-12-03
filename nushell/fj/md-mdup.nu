@@ -15,7 +15,7 @@ def "main plan" [
 
 def "main apply" [
   --plan: string
-  --yes (-y)
+  --yes(-y)
 ] {
   run-apply --plan $plan --yes=$yes
 }
