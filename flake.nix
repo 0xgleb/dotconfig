@@ -4,6 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nuten.url = "github:mst-mkt/nuten/c042fd011511085b6ae93436f71b2d3abfd790fb";
 
     nix-darwin.url = "github:LnL7/nix-darwin";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
@@ -333,7 +334,10 @@
           pi-extension-contracts =
             pkgs.runCommand "pi-extension-contracts-test"
               {
-                nativeBuildInputs = with pkgs; [ nodejs ];
+                nativeBuildInputs = with pkgs; [
+                  nodejs
+                  nushell
+                ];
               }
               ''
                 cp -r ${./ai} ai
@@ -357,6 +361,12 @@
                 (
                   cd ai/pi/extensions
                   node_modules/.bin/tsc --project tsconfig.contracts.json
+                )
+                (
+                  export HOME=$(mktemp -d)
+                  mkdir -p "$HOME/.nix-profile/bin"
+                  ln -s ${pkgs.nushell}/bin/nu "$HOME/.nix-profile/bin/nu"
+                  node --test --test-name-pattern 'production preview' ai/pi/extensions/nushell-default/index.test.ts
                 )
                 node --test \
                   ai/test/manual-reload.test.ts \
