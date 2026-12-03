@@ -56,7 +56,9 @@ test("Effect logging writes queryable JSON and drops unsafe channel messages", (
 
     const lines = readFileSync(logPath, "utf8").trim().split("\n")
     assert.equal(lines.length, 1)
-    const logged = JSON.parse(lines[0]) as {
+    const [line] = lines
+    assert.ok(line)
+    const logged = JSON.parse(line) as {
       readonly message: unknown
       readonly annotations: Record<string, unknown>
     }
