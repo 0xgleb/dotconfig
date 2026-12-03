@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "enabled": true,
+  "iconMode": "nerd",
+  "separator": "space",
+  "lines": [
+    [
+      {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": " "
+        }
+      },
+      {
+        "type": "cwd",
+        "options": {
+          "cwdDisplayStyle": "full-home",
+          "fg": "pi:muted"
+        }
+      },
+      {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": "  "
+        }
+      },
+      {
+        "type": "git-branch",
+        "options": {
+          "hideWhenEmpty": true,
+          "fg": "pi:muted"
+        }
+      },
+      {
+        "type": "flex-separator"
+      },
+      {
+        "type": "external-status",
+        "options": {
+          "externalStatusKey": "pi-questions",
+          "trimValue": 9,
+          "hideWhenEmpty": true,
+          "fg": "pi:muted"
+        }
+      },
+      {
+        "type": "context-bar",
+        "options": {
+          "contextBarMode": "short-window",
+          "fg": "pi:muted",
+          "raw": true
+        }
+      },
+      {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": "  "
+        }
+      },
+      {
+        "type": "model",
+        "options": {
+          "fg": "pi:muted",
+          "raw": true
+        }
+      },
+      {
+        "type": "thinking-level",
+        "options": {
+          "hideWhenEmpty": true,
+          "fg": "pi:muted",
+          "raw": true
+        }
+      },
+      {
+        "type": "separator",
+        "options": {
+          "separator": "custom",
+          "text": " "
+        }
+      }
+    ]
+  ],
+  "extensionStatusRow": {
+    "enabled": false,
+    "hiddenKeys": [
+      "activity-phase",
+      "auto-reload",
+      "browser-control",
+      "continuation-pause",
+      "disk-pressure",
+      "issue-tasks",
+      "owner-allowance",
+      "pi-questions"
+    ]
+  }
+}
