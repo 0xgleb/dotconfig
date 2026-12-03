@@ -35,6 +35,15 @@ test("places a clock in the existing line without moving a trailing icon", () =>
   )
 })
 
+test("right-aligns the clock inside the existing painted card row", () => {
+  const measure = (text: string) => text.replace(/\x1b\[[\d;]*m/g, "").length
+  const row = "\x1b[48;5;17m Took 1s            \x1b[49m"
+  assert.equal(
+    placeTranscriptClock(row, "03:04:05", 20, measure, false, true),
+    "\x1b[48;5;17m Took 1s   03:04:05 \x1b[49m",
+  )
+})
+
 test("omits missing and invalid recorded times", () => {
   assert.equal(formatTranscriptClock(undefined), undefined)
   assert.equal(formatTranscriptClock(Number.NaN), undefined)

@@ -15,6 +15,7 @@ export const placeTranscriptClock = (
   width: number,
   measure: (text: string) => number = text => text.length,
   besideOutcome = false,
+  rightAlign = false,
 ): string => {
   const gap = besideOutcome
     ? /(^.*?)( {2,})((?:\u001b\[[\d;]*m)*[✓󰀪✗✕×](?:\u001b\[[\d;]*m)* *)$/u.exec(
@@ -27,6 +28,12 @@ export const placeTranscriptClock = (
   }
   const leading = /^ */u.exec(line)?.[0] ?? ""
   const padding = / +(?=(?:\u001b\[[\d;]*m)*$)/u.exec(line)
+  if (rightAlign) {
+    const body = padding ? line.slice(0, padding.index) : line
+    const suffix = padding ? line.slice(padding.index + padding[0].length) : ""
+    const space = width - measure(body) - clockWidth - 1
+    return space >= 1 ? `${body}${" ".repeat(space)}${clock} ${suffix}` : line
+  }
   if (
     padding &&
     padding[0].length >= clockWidth + 1 &&

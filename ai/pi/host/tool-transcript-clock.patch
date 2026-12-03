@@ -58,10 +58,10 @@
 +	private withStartClock(lines: readonly string[], width: number): readonly string[] {
 +		const clock = formatTranscriptClock(this.startedAt);
 +		if (!clock) return lines;
-+		const header = lines.findIndex(line => visibleWidth(line.trimEnd()) > 0 && /\S/u.test(line.replace(/\x1b\[[\d;]*m/g, "")));
-+		if (header < 0) return lines;
-+		return lines.map((line, index) => index === header
-+			? placeTranscriptClock(line, theme.fg("dim", clock), width, visibleWidth, this.toolName === "bash")
++		const corner = lines.findLastIndex(line => /\x1b\[49m(?:\x1b\[0m)?$/u.test(line));
++		if (corner < 0) return lines;
++		return lines.map((line, index) => index === corner
++			? placeTranscriptClock(line, theme.fg("dim", clock), width, visibleWidth, false, true)
 +			: line);
 +
  	}
