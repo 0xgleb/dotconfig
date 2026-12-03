@@ -2,8 +2,7 @@
   "version": 1,
   "enabled": true,
   "iconMode": "nerd",
-  "separator": "powerline",
-  "separatorFg": "ansi256:245",
+  "separator": "space",
   "lines": [
     [
       {
@@ -11,47 +10,49 @@
         "options": {
           "cwdDisplayStyle": "fish",
           "segments": 1,
-          "fg": "ansi256:248",
-          "bg": "ansi256:237"
+          "fg": "pi:muted"
         }
       },
       {
         "type": "git-branch",
         "options": {
           "hideWhenEmpty": true,
-          "fg": "ansi256:248",
-          "bg": "ansi256:237"
+          "fg": "pi:muted"
         }
       },
-      { "type": "flex-separator" },
+      {
+        "type": "flex-separator"
+      },
       {
         "type": "external-status",
         "options": {
           "externalStatusKey": "pi-questions",
           "trimValue": 9,
           "hideWhenEmpty": true,
-          "fg": "ansi256:248",
-          "bg": "ansi256:238"
+          "fg": "pi:muted"
         }
       },
       {
         "type": "context-bar",
         "options": {
           "contextBarMode": "short-only",
-          "fg": "ansi256:248",
-          "bg": "ansi256:238"
+          "fg": "pi:muted",
+          "raw": true
         }
       },
       {
         "type": "model",
-        "options": { "fg": "ansi256:248", "bg": "ansi256:237" }
+        "options": {
+          "fg": "pi:muted",
+          "raw": true
+        }
       },
       {
         "type": "thinking-level",
         "options": {
           "hideWhenEmpty": true,
-          "fg": "ansi256:248",
-          "bg": "ansi256:237"
+          "fg": "pi:muted",
+          "raw": true
         }
       }
     ]

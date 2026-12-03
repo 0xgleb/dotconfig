@@ -17,13 +17,13 @@ const footer = JSON.parse(
 test("managed footer renders one row of values without duplicate status text", () => {
   assert.equal(footer.iconMode, "nerd")
   assert.equal(footer.extensionStatusRow.enabled, false)
-  assert.equal(footer.separator, "powerline")
-  assert.ok(
-    footer.lines[0].every(
-      (widget: { type: string; options?: { bg?: string } }) =>
-        widget.type === "flex-separator" || Boolean(widget.options?.bg),
-    ),
-  )
+  assert.equal(footer.separator, "space")
+  for (const widget of footer.lines[0]) {
+    assert.equal(widget.options?.bg, undefined, widget.type)
+    if (widget.type !== "flex-separator") {
+      assert.equal(widget.options?.fg, "pi:muted", widget.type)
+    }
+  }
   assert.deepEqual(
     footer.lines.map((line: { type: string }[]) =>
       line.map(widget => widget.type),
