@@ -36,6 +36,12 @@ test("the local widget renders only projected sources and follows disclosure", (
   expanded = true
   assert.match(render(80).join("\n"), /LOCAL_CANARY/)
   assert.doesNotMatch(render(80).join("\n"), /ADDENDUM_CANARY/)
+  renderLocalPromptInspection(ctx, [
+    { path, content: "ordinary\ttext\nDEL:\u007f C1:\u009b" },
+  ])
+  const controlPreview = render(80).join("\n")
+  assert.ok(controlPreview.includes("DEL:\\u007f C1:\\u009b"))
+  assert.doesNotMatch(controlPreview, /[\u007f-\u009f]/u)
   renderLocalPromptInspection(ctx, [])
   assert.equal(render, undefined)
 })

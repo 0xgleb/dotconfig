@@ -33,7 +33,8 @@ export const renderLocalPromptInspection = (
         .join("\n\n")
       const printable = text.replace(
         /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu,
-        character => JSON.stringify(character).slice(1, -1),
+        character =>
+          `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
       )
       return new Text(printable, 0, 0).render(width)
     },
