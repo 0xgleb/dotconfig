@@ -18,12 +18,15 @@ import {
 } from "./core.ts"
 
 const STATUS_KEY = "activity-phase"
+const TOOL_PROGRESS_TICK_MS = 1_000
 
 export default function activityStatus(pi: ExtensionAPI): void {
   registerRuntimeVersion(pi, "activity-status", "2026.08.20.1")
   const runningTools = new Map<string, ToolProgress>()
   let latestCtx: ExtensionContext | undefined
   let classifierDepth = 0
+  let progressTicker: ReturnType<typeof setInterval> | undefined
+
   const show = (phase: ActivityPhase, ctx = latestCtx): void => {
     if (!ctx) return
     latestCtx = ctx
@@ -33,6 +36,24 @@ export default function activityStatus(pi: ExtensionAPI): void {
 
   const showRunningTools = (ctx = latestCtx): void => {
     show(runningToolProgressPhase([...runningTools.values()], Date.now()), ctx)
+  }
+
+  const stopProgressTicker = (): void => {
+    if (progressTicker !== undefined) clearInterval(progressTicker)
+    progressTicker = undefined
+  }
+
+  const startProgressTicker = (ctx: ExtensionContext): void => {
+    if (progressTicker !== undefined) return
+    progressTicker = setInterval(() => {
+      if (classifierDepth > 0 || runningTools.size === 0) return
+      const phase = runningToolProgressPhase(
+        [...runningTools.values()],
+        Date.now(),
+      )
+      ctx.ui.setWorkingMessage(phase.label)
+    }, TOOL_PROGRESS_TICK_MS)
+    progressTicker.unref()
   }
 
   pi.events.on(ACTIVITY_PHASE_EVENT, (event: ClassifierActivityEvent) => {
@@ -49,6 +70,7 @@ export default function activityStatus(pi: ExtensionAPI): void {
 
   pi.on("session_start", (_event, ctx) => {
     latestCtx = ctx
+    stopProgressTicker()
     runningTools.clear()
     classifierDepth = 0
     ctx.ui.setWorkingIndicator({ frames: ["●"] })
@@ -57,6 +79,7 @@ export default function activityStatus(pi: ExtensionAPI): void {
 
   pi.on("agent_start", (_event, ctx) => {
     latestCtx = ctx
+    stopProgressTicker()
     runningTools.clear()
     show({ kind: "model", label: "MODEL · awaiting generation" }, ctx)
   })
@@ -82,6 +105,7 @@ export default function activityStatus(pi: ExtensionAPI): void {
       event.toolCallId,
       startToolProgress(event.toolName, Date.now()),
     )
+    startProgressTicker(ctx)
     if (classifierDepth === 0) showRunningTools(ctx)
   })
 
@@ -93,11 +117,13 @@ export default function activityStatus(pi: ExtensionAPI): void {
       event.toolCallId,
       observeToolProgress(progress, event.partialResult),
     )
+    startProgressTicker(ctx)
     if (classifierDepth === 0) showRunningTools(ctx)
   })
 
   pi.on("tool_execution_end", (event, ctx) => {
     runningTools.delete(event.toolCallId)
+    if (runningTools.size === 0) stopProgressTicker()
     if (classifierDepth === 0) showRunningTools(ctx)
   })
 
@@ -113,12 +139,14 @@ export default function activityStatus(pi: ExtensionAPI): void {
   })
 
   pi.on("agent_end", (_event, ctx) => {
+    stopProgressTicker()
     runningTools.clear()
     classifierDepth = 0
     ctx.ui.setWorkingMessage()
   })
 
   pi.on("session_shutdown", (_event, ctx) => {
+    stopProgressTicker()
     runningTools.clear()
     ctx.ui.setStatus(STATUS_KEY, undefined)
     ctx.ui.setWorkingIndicator()

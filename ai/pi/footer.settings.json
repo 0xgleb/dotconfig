@@ -48,7 +48,7 @@
       {
         "type": "context-bar",
         "options": {
-          "contextBarMode": "short-only",
+          "contextBarMode": "short-window",
           "fg": "pi:muted",
           "raw": true
         }

@@ -70,46 +70,129 @@
  import type { Theme } from "@earendil-works/pi-coding-agent";
  import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
  
-@@ -59,6 +61,7 @@
-   settings: StatuslineSettings,
-   width: number,
-   ctx: RenderLineContext,
-+  shortenPath = true,
+@@ -62,27 +64,100 @@
  ): string {
    const rendered = line
      .filter((widget) => widget.enabled)
-@@ -76,13 +79,23 @@
-     }));
- 
-   const flexIndex = rendered.findIndex((entry) => entry.widget.type === "flex-separator");
+-    .map((widget) => ({
+-      widget,
+-      segment:
+-        widget.render(
+-          contextForDependencies(
+-            ctx.baseCtx,
+-            registry.spec(widget.type).dependencies,
+-            ctx.data,
+-            ctx.options,
+-          ),
+-        ) ?? "",
+-    }));
+-
+-  const flexIndex = rendered.findIndex((entry) => entry.widget.type === "flex-separator");
 -  if (flexIndex === -1) {
 -    return truncateToWidth(joinSegments(rendered, settings), width, "…");
-+  const left = joinSegments(flexIndex === -1 ? rendered : rendered.slice(0, flexIndex), settings);
-+  const right = flexIndex === -1 ? "" : joinSegments(rendered.slice(flexIndex + 1), settings);
-+  const requiredWidth = visibleWidth(left) + (right ? 1 + visibleWidth(right) : 0);
++    .map((widget) => renderSegment(widget, ctx));
++  const flexIndex = rendered.findIndex(({ widget }) => widget.type === "flex-separator");
++  const leftEntries = flexIndex < 0 ? rendered : rendered.slice(0, flexIndex);
++  const rightEntries = flexIndex < 0 ? [] : rendered.slice(flexIndex + 1);
++  const left = joinSegments(leftEntries, settings);
++  const right = joinSegments(rightEntries, settings);
++  if (groupsWidth(left, right) <= width) {
++    return right ? padRight(left, right, width) : left;
++  }
++
++  const fittedLeftEntries = shortenWorkingDirectory(leftEntries, ctx);
++  const fittedRightEntries = shortenWorkingDirectory(rightEntries, ctx);
++  const fittedLeft = joinSegments(fittedLeftEntries, settings);
++  const fittedRight = joinSegments(fittedRightEntries, settings);
++  if (groupsWidth(fittedLeft, fittedRight) <= width) {
++    return fittedRight ? padRight(fittedLeft, fittedRight, width) : fittedLeft;
++  }
++
++  // The managed layout leads the right group with the conditional questions cue.
++  const firstRight = fittedRightEntries.find(({ segment }) => segment.length > 0);
++  const cueWidth =
++    firstRight?.widget.type === "external-status" &&
++    firstRight.widget.entry.options.externalStatusKey === "pi-questions"
++      ? visibleWidth(firstRight.segment)
++      : 0;
++  const keepInset = width > 1 && width !== cueWidth;
++  const contentWidth = keepInset ? width - 1 : width;
++  const row =
++    cueWidth > 0
++      ? fitQuestionRow(fittedLeftEntries, fittedRight, cueWidth, contentWidth, settings)
++      : fittedRight
++        ? padRight(fittedLeft, fittedRight, contentWidth)
++        : truncateToWidth(fittedLeft, contentWidth, "…");
++  return keepInset ? `${row} ` : row;
++}
++
++function groupsWidth(left: string, right: string): number {
++  return visibleWidth(left) + (right ? 1 + visibleWidth(right) : 0);
++}
++
++function renderSegment(widget: Widget, ctx: RenderLineContext): RenderedSegment {
++  const context = contextForDependencies(
++    ctx.baseCtx,
++    registry.spec(widget.type).dependencies,
++    ctx.data,
++    ctx.options,
++  );
++  return { widget, segment: widget.render(context) ?? "" };
++}
++
++function shortenWorkingDirectory(
++  entries: readonly RenderedSegment[],
++  ctx: RenderLineContext,
++): readonly RenderedSegment[] {
 +  const cwd = ctx.data.cwd;
-+  const shortCwd = `…/${basename(cwd)}`;
-+  if (
-+    shortenPath && requiredWidth > width && cwd !== `${process.env.HOME}/.config` &&
-+    dirname(cwd) !== cwd && visibleWidth(cwd) > visibleWidth(shortCwd) &&
-+    rendered.some(({ widget }) => widget.type === "cwd")
-+  ) {
-+    const data = { ...ctx.data, cwd: shortCwd };
-+    return renderLine(line, settings, width, { ...ctx, data }, false);
++  if (cwd === `${process.env.HOME}/.config` || dirname(cwd) === cwd) return entries;
++
++  const data = { ...ctx.data, cwd: `…/${basename(cwd)}` };
++  return entries.map((entry) => {
++    if (entry.widget.type !== "cwd") return entry;
++    const candidate = renderSegment(entry.widget, { ...ctx, data });
++    return visibleWidth(candidate.segment) < visibleWidth(entry.segment) ? candidate : entry;
++  });
++}
++
++function fitQuestionRow(
++  entries: readonly RenderedSegment[],
++  right: string,
++  cueWidth: number,
++  width: number,
++  settings: StatuslineSettings,
++): string {
++  const left = joinSegments(entries, settings);
++  const rightWidth = visibleWidth(right);
++  const leftBudget = Math.max(0, width - rightWidth - 1);
++  const overflow = Math.max(0, visibleWidth(left) - leftBudget);
++  const fitted = entries.map((entry) => {
++    if (entry.widget.type !== "git-branch" || !entry.segment) return entry;
++    const budget = visibleWidth(entry.segment) - overflow;
++    const segment = budget > 0 ? truncateToWidth(entry.segment, budget, "…") : "";
++    return { ...entry, segment };
++  });
++  const shortenedLeft = joinSegments(fitted, settings).trimEnd();
++  if (visibleWidth(shortenedLeft) + 1 + rightWidth <= width) {
++    return padRight(shortenedLeft, right, width);
    }
  
 -  const left = joinSegments(rendered.slice(0, flexIndex), settings);
 -  const right = joinSegments(rendered.slice(flexIndex + 1), settings);
 -  return right ? padRight(left, right, width) : truncateToWidth(left, width, "…");
-+  const contentWidth = requiredWidth > width && width > 1 ? width - 1 : width;
-+  const row = right ? padRight(left, right, contentWidth) : truncateToWidth(left, contentWidth, "…");
-+  return contentWidth < width ? `${row} ` : row;
++  const cueLeftBudget = width - cueWidth - 1;
++  if (cueLeftBudget <= 0) return truncateToWidth(right, width, width === cueWidth ? "" : "…");
++
++  const visibleLeft = truncateToWidth(shortenedLeft, cueLeftBudget, "…");
++  const remaining = width - visibleWidth(visibleLeft) - 1;
++  const visibleRight = truncateToWidth(right, remaining, remaining === cueWidth ? "" : "…");
++  return `${visibleLeft} ${visibleRight}`;
  }
  
  function effectiveWidth(settings: StatuslineSettings, width: number): number {
 --- a/src/widgets/tokens/context-bar.ts
 +++ b/src/widgets/tokens/context-bar.ts
-@@ -29,8 +29,8 @@
+@@ -29,8 +29,17 @@
      label: "Short bar only",
      list: "Short bar only",
      width: 10,
@@ -117,6 +200,40 @@
 -    empty: "░",
 +    filled: "━",
 +    empty: "─",
++    bracketed: false,
++    showUsage: false,
++  },
++  "short-window": {
++    label: "Short bar and context window",
++    list: "Short bar and window",
++    width: 10,
++    filled: "━",
++    empty: "─",
      bracketed: false,
      showUsage: false,
    },
+@@ -95,14 +104,21 @@
+   contextBarMode: ContextBarMode,
+   tokenFormatStyle: TokenFormatStyle,
+ ) {
++  if (maxTokens === undefined || maxTokens <= 0) return "?";
++  const windowSize = formatTokenCount(maxTokens, tokenFormatStyle);
+   const percent = contextPercent(tokens, maxTokens);
+-  if (tokens === undefined || maxTokens === undefined || percent === undefined) return "?";
++  if (tokens === undefined || percent === undefined) {
++    return contextBarMode === "short-window" ? `? ${windowSize}` : "?";
++  }
+
+-  const usage = `${formatTokenCount(tokens, tokenFormatStyle)}/${formatTokenCount(maxTokens, tokenFormatStyle)} (${Math.round(percent)}%)`;
+   const mode = CONTEXT_BAR_MODES[contextBarMode];
+   const filledWidth = Math.round((percent / 100) * mode.width);
+   const meter = `${mode.filled.repeat(filledWidth)}${mode.empty.repeat(Math.max(0, mode.width - filledWidth))}`;
+   const bar = mode.bracketed ? `[${meter}]` : meter;
+
+-  return mode.showUsage ? `${bar} ${usage}` : bar;
++  if (contextBarMode === "short-window") return `${bar} ${windowSize}`;
++  if (!mode.showUsage) return bar;
++
++  const usage = `${formatTokenCount(tokens, tokenFormatStyle)}/${windowSize} (${Math.round(percent)}%)`;
++  return `${bar} ${usage}`;
+ }

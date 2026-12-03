@@ -56,7 +56,7 @@ test("managed footer renders one row of values without duplicate status text", (
       ],
     ],
   )
-  assert.equal(footer.lines[0][6].options.contextBarMode, "short-only")
+  assert.equal(footer.lines[0][6].options.contextBarMode, "short-window")
   assert.equal(footer.lines[0][5].options.externalStatusKey, "pi-questions")
   assert.equal(footer.lines[0][5].options.hideWhenEmpty, true)
   assert.equal(footer.lines[0][5].options.trimValue, "awaiting:".length)
