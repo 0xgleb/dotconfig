@@ -498,13 +498,17 @@ async function runPi(
   })
 }
 
-function messageText(message: unknown): string | undefined {
+function transcriptMessage(
+  message: unknown,
+): { role: "user" | "assistant"; text: string } | undefined {
   if (
     !isRecord(message) ||
     (message.role !== "user" && message.role !== "assistant")
   )
     return undefined
-  if (typeof message.content === "string") return message.content
+  const role = message.role
+  if (typeof message.content === "string")
+    return { role, text: message.content }
   if (!Array.isArray(message.content)) return undefined
   const text = message.content
     .filter((part): part is Record<string, unknown> => {
@@ -514,7 +518,7 @@ function messageText(message: unknown): string | undefined {
     })
     .map(part => String(part.text))
     .join("\n")
-  return text || undefined
+  return text ? { role, text } : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -601,15 +605,10 @@ function goalTranscript(ctx: ExtensionContext): string[] {
     .getBranch()
     .flatMap(entry => {
       if (entry.type !== "message") return []
-      const text = messageText(entry.message)
-      if (
-        !text ||
-        !isRecord(entry.message) ||
-        (entry.message.role !== "user" && entry.message.role !== "assistant")
-      ) {
-        return []
-      }
-      return [`${entry.message.role}: ${text.slice(0, 4_000)}`]
+      const message = transcriptMessage(entry.message)
+      return message?.text
+        ? [`${message.role}: ${message.text.slice(0, 4_000)}`]
+        : []
     })
     .slice(-40)
 }
