@@ -15,8 +15,7 @@
       {
         "type": "cwd",
         "options": {
-          "cwdDisplayStyle": "fish",
-          "segments": 1,
+          "cwdDisplayStyle": "full-home",
           "fg": "pi:muted"
         }
       },

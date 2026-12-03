@@ -54,11 +54,60 @@
    };
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -75,6 +75,7 @@
+@@ -75,9 +75,10 @@
              footerData.getExtensionStatuses(),
              config.extensionStatusRow.hiddenKeys,
              STATUS_KEY,
 +            config.extensionStatusRow.enabled,
            ).map((entry) => entry.value);
            const renderedLines = lines.map((line) => truncateToWidth(line, width, "…"));
-           if (statuses.length === 0) return renderedLines;
+-          if (statuses.length === 0) return renderedLines;
++          if (statuses.length === 0) return [...renderedLines, ""];
+           return [
+             ...renderedLines,
+             truncateToWidth(theme.fg("dim", statuses.join(" ")), width, "…"),
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -1,3 +1,5 @@
++import { basename, dirname } from "node:path";
++
+ import type { Theme } from "@earendil-works/pi-coding-agent";
+ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+ 
+@@ -59,6 +61,7 @@
+   settings: StatuslineSettings,
+   width: number,
+   ctx: RenderLineContext,
++  shortenPath = true,
+ ): string {
+   const rendered = line
+     .filter((widget) => widget.enabled)
+@@ -76,13 +79,23 @@
+     }));
+ 
+   const flexIndex = rendered.findIndex((entry) => entry.widget.type === "flex-separator");
+-  if (flexIndex === -1) {
+-    return truncateToWidth(joinSegments(rendered, settings), width, "…");
++  const left = joinSegments(flexIndex === -1 ? rendered : rendered.slice(0, flexIndex), settings);
++  const right = flexIndex === -1 ? "" : joinSegments(rendered.slice(flexIndex + 1), settings);
++  const requiredWidth = visibleWidth(left) + (right ? 1 + visibleWidth(right) : 0);
++  const cwd = ctx.data.cwd;
++  const shortCwd = `…/${basename(cwd)}`;
++  if (
++    shortenPath && requiredWidth > width && cwd !== `${process.env.HOME}/.config` &&
++    dirname(cwd) !== cwd && visibleWidth(cwd) > visibleWidth(shortCwd) &&
++    rendered.some(({ widget }) => widget.type === "cwd")
++  ) {
++    const data = { ...ctx.data, cwd: shortCwd };
++    return renderLine(line, settings, width, { ...ctx, data }, false);
+   }
+ 
+-  const left = joinSegments(rendered.slice(0, flexIndex), settings);
+-  const right = joinSegments(rendered.slice(flexIndex + 1), settings);
+-  return right ? padRight(left, right, width) : truncateToWidth(left, width, "…");
++  const contentWidth = requiredWidth > width && width > 1 ? width - 1 : width;
++  const row = right ? padRight(left, right, contentWidth) : truncateToWidth(left, contentWidth, "…");
++  return contentWidth < width ? `${row} ` : row;
+ }
+ 
+ function effectiveWidth(settings: StatuslineSettings, width: number): number {
