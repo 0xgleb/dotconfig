@@ -1,14 +1,20 @@
 use std/assert
 
-let evaluated = (do {
+let evaluated = (
+  do {
   ^nix --accept-flake-config eval --no-write-lock-file --raw '.#packages.aarch64-darwin.jf.drvPath'
-} | complete)
+}
+  | complete
+)
 
 assert equal $evaluated.exit_code 0
 
-let references = (do {
+let references = (
+  do {
   ^nix-store --query --references ($evaluated.stdout | str trim)
-} | complete)
+}
+  | complete
+)
 
 assert equal $references.exit_code 0
 

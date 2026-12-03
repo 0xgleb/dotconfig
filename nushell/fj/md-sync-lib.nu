@@ -19,25 +19,35 @@ export def load-config [path: string] {
 # "name" is the notes subdirectory (e.g. "liquidity/worktrees/untouchable")
 # "path" is the absolute filesystem path to the repo/worktree
 export def build-targets [org_root: string, exclude: string = ""] {
-  let repos = (glob $"($org_root)/*" --no-file --no-symlink
+  let repos = (
+    glob $"($org_root)/*" --no-file --no-symlink
     | where {|dir|
-      let name = ($dir | path basename)
-      # Path-aware: exclude only when dir IS the vault, sits under it, or is an
-      # ancestor of it. A bare string-prefix test would wrongly exclude a sibling
-      # like `/code/notes-archive` when the vault is `/code/notes`.
-      let is_excluded = if $exclude != "" {
-        ($dir == $exclude) or ($dir | str starts-with $"($exclude)/") or ($exclude | str starts-with $"($dir)/")
-      } else {
-        false
+        let name = ($dir | path basename)
+        # Path-aware: exclude only when dir IS the vault, sits under it, or is an
+        # ancestor of it. A bare string-prefix test would wrongly exclude a sibling
+        # like `/code/notes-archive` when the vault is `/code/notes`.
+        let is_excluded = if $exclude != "" {
+          ($dir == $exclude) or ($dir | str starts-with $"($exclude)/") or (
+            $exclude | str starts-with $"($dir)/"
+          )
+        } else {
+          false
+        }
+        ($"($dir)/.git" | path exists) and (not $is_excluded) and (
+          not ($name | str starts-with ".")
+        )
       }
-      ($"($dir)/.git" | path exists) and (not $is_excluded) and (not ($name | str starts-with "."))
-    })
+  )
 
-  let main_targets = ($repos | each {|dir|
+  let main_targets = (
+    $repos | each {|dir|
     { name: ($dir | path basename), path: $dir }
-  })
+  }
+  )
 
-  let worktree_targets = ($repos | each {|dir|
+  let worktree_targets = (
+    $repos
+    | each {|dir|
     let repo_name = ($dir | path basename)
     let worktree_dir = $"($dir)/.worktrees"
 
@@ -60,50 +70,57 @@ export def build-targets [org_root: string, exclude: string = ""] {
         }
         | compact
     }
-  } | flatten | compact)
+  }
+    | flatten
+    | compact
+  )
 
   $main_targets | append $worktree_targets
 }
 
 export def build-all-targets [config: record] {
-  $config.orgs | each {|org|
+  $config.orgs
+  | each {|org|
     let org_name = ($org | path basename)
     let targets = (build-targets $org $config.vault)
     $targets | each {|t|
       { name: $"($org_name)/($t.name)", path: $t.path }
     }
-  } | flatten
+  }
+  | flatten
 }
 
 # Find all markdown files in a repo: committed files + gitignored .local/ files.
 # Returns relative paths like "docs/arch.md" or ".local/prompts/01.md"
 export def md-files [repo_path: string] {
-  let git_files = (do { ^git -C $repo_path ls-tree -r --name-only HEAD }
+  let git_files = (
+    do { ^git -C $repo_path ls-tree -r --name-only HEAD }
     | complete
     | get stdout
     | lines
-    | where ($it | str ends-with '.md'))
+    | where ($it | str ends-with '.md')
+  )
 
   let local_dir = $"($repo_path)/.local"
 
   let local_files = if ($local_dir | path exists) {
     glob $"($local_dir)/**/*.md"
-      | each {|file_path| $file_path | str replace $"($repo_path)/" '' }
+    | each {|file_path| $file_path | str replace $"($repo_path)/" '' }
   } else {
     []
   }
 
   $git_files
-    | append $local_files
-    | where {|file| ($"($repo_path)/($file)" | path type) != "symlink" }
+  | append $local_files
+  | where {|file| ($"($repo_path)/($file)" | path type) != "symlink" }
 }
 
 # Strip leading dots from each path segment: ".local/prompts/x.md" -> "local/prompts/x.md"
 export def undot [path: string] {
   $path
-    | split row '/'
-    | each {|segment| $segment | str trim --left --char '.' }
-    | str join '/'
+  | split row '/'
+  | each {|segment| $segment | str trim --left --char '.' }
+  | str join '/'
 }
 
 # Map a repo-relative md path to its notes filename: drop a LEADING `.local/`,
@@ -121,15 +138,17 @@ export def note-file [file: string] {
 # instead of silently overwriting one source with the other.
 export def note-collisions [files: list<string>] {
   $files
-    | each {|f| { file: $f, note: (note-file $f) } }
-    | group-by note
-    | items {|note, rows| { note: $note, files: ($rows | get file) } }
-    | where {|g| ($g.files | length) > 1 }
+  | each {|f| { file: $f, note: (note-file $f) } }
+  | group-by note
+  | items {|note, rows| { note: $note, files: ($rows | get file) } }
+  | where {|g| ($g.files | length) > 1 }
 }
 
 # Count additions/deletions between two files using unix diff.
 export def diff-stats [source: string, destination: string] {
-  let diff_output = (do { ^diff $source $destination } | complete | get stdout | lines)
+  let diff_output = (
+    do { ^diff $source $destination } | complete | get stdout | lines
+  )
 
   let additions = ($diff_output | where ($it | str starts-with '>') | length)
   let deletions = ($diff_output | where ($it | str starts-with '<') | length)
@@ -163,14 +182,21 @@ export def atomic-cp [source: string, destination: string] {
 # overwritten its current bytes are copied, timestamped, into a hidden
 # `<notes_root>/.md-sync-conflicts/` tree that sits outside both the git repo and
 # the normal vault listing. No-op when notes_root is unset.
-def backup-overwritten [victim: string, repo_name: string, note_file: string, notes_root: string] {
-  if ($notes_root | is-empty) { return }
+def backup-overwritten [
+  victim: string
+  repo_name: string
+  note_file: string
+  notes_root: string
+] {
+  if ($notes_root | is-empty) {
+    return
+  }
 
-  let backup_dir = ([$notes_root ".md-sync-conflicts" $repo_name] | path join)
+  let backup_dir = ([$notes_root, ".md-sync-conflicts", $repo_name] | path join)
   mkdir $backup_dir
   let stamp = (date now | format date '%Y%m%dT%H%M%S')
   let flat = ($note_file | str replace --all '/' '_')
-  let backup = ([$backup_dir $"($flat).($stamp).bak"] | path join)
+  let backup = ([$backup_dir, $"($flat).($stamp).bak"] | path join)
   cp $victim $backup
   log warning $"backed up the overwritten ($repo_name)/($note_file) to ($backup)"
 }
@@ -190,10 +216,10 @@ export def guard-empty-overwrite [newer: string, older: string] {
 # the losing side is backed up before being overwritten (see backup-overwritten)
 # so a clobber is recoverable.
 export def sync-file [
-  source: string,
-  destination: string,
-  repo_name: string,
-  note_file: string,
+  source: string
+  destination: string
+  repo_name: string
+  note_file: string
   notes_root: string = ""
 ] {
   let timestamp = (date now | format date '%H:%M:%S')
@@ -204,7 +230,6 @@ export def sync-file [
 
     print $"[($timestamp)] [($repo_name) --new--> notes] ($label)"
     atomic-cp $source $destination
-
   } else if (open --raw $source) != (open --raw $destination) {
     let source_modified = (ls -l $source | first | get modified)
     let destination_modified = (ls -l $destination | first | get modified)
@@ -228,7 +253,11 @@ export def sync-file [
 }
 
 # Sync all markdown files from a repo into its notes subdirectory.
-export def sync-repo [repo_path: string, repo_name: string, notes_root: string] {
+export def sync-repo [
+  repo_path: string
+  repo_name: string
+  notes_root: string
+] {
   if not ($repo_path | path exists) {
     log warning $"($repo_name): path ($repo_path) does not exist, skipping"
     return
@@ -245,13 +274,19 @@ export def sync-repo [repo_path: string, repo_name: string, notes_root: string] 
   let collisions = (note-collisions $files)
   let colliding_notes = ($collisions | get note)
   for c in $collisions {
-    log warning ($"($repo_name): note-path collision -- "
+    log warning (
+      $"($repo_name): note-path collision -- "
       + $"(($c.files) | str join ', ') all map to '($c.note)'; "
-      + "skipping all of them. Rename or relocate one to resolve.")
+      + "skipping all of them. Rename or relocate one to resolve."
+    )
   }
-  let safe_files = ($files | where {|file| (note-file $file) not-in $colliding_notes })
+  let safe_files = (
+    $files | where {|file| (note-file $file) not-in $colliding_notes }
+  )
 
-  let errors = ($safe_files | each {|file|
+  let errors = (
+    $safe_files
+    | each {|file|
     let note_file = (note-file $file)
     let source = $"($repo_path)/($file)"
     let destination = $"($repo_notes)/($note_file)"
@@ -263,7 +298,9 @@ export def sync-repo [repo_path: string, repo_name: string, notes_root: string] 
       log error $"($repo_name)/($note_file): ($e.msg)"
       $e.msg
     }
-  } | compact)
+  }
+    | compact
+  )
 
   if ($errors | length) > 0 {
     log warning $"($repo_name): ($errors | length) files failed to sync"
@@ -273,8 +310,13 @@ export def sync-repo [repo_path: string, repo_name: string, notes_root: string] 
 }
 
 # Iterate over all targets and sync each one.
-export def sync-all [targets: table<name: string, path: string>, notes_root: string] {
-  let errors = ($targets | each {|target|
+export def sync-all [
+  targets: table<name: string, path: string>
+  notes_root: string
+] {
+  let errors = (
+    $targets
+    | each {|target|
     try {
       sync-repo $target.path $target.name $notes_root
       null
@@ -282,7 +324,9 @@ export def sync-all [targets: table<name: string, path: string>, notes_root: str
       log error $"repo ($target.name) failed: ($e.msg)"
       $target.name
     }
-  } | compact)
+  }
+    | compact
+  )
 
   if ($errors | length) > 0 {
     log warning $"($errors | length) repos failed to sync: ($errors | str join ', ')"
@@ -293,28 +337,40 @@ export def sync-all [targets: table<name: string, path: string>, notes_root: str
 
 # Given an absolute path, find which sync target it belongs to.
 export def repo-for-path [
-  path: string,
-  targets: table<name: string, path: string>,
+  path: string
+  targets: table<name: string, path: string>
   notes_root: string
 ] {
   if ($path | str starts-with $"($notes_root)/") {
     let relative = ($path | str replace $"($notes_root)/" '')
 
-    let matched = ($targets
+    let matched = (
+      $targets
       | where {|target|
-        ($relative | str starts-with $"($target.name)/") or ($relative == $target.name)
-      }
+          ($relative | str starts-with $"($target.name)/") or (
+            $relative == $target.name
+          )
+        }
       | sort-by {|target| $target.name | str length } --reverse
-      | first)
+      | first
+    )
 
-    if $matched != null { return $matched.name }
+    if $matched != null {
+      return $matched.name
+    }
     return null
   }
 
-  let matched = ($targets
+  let matched = (
+    $targets
     | where {|target| $path | str starts-with $"($target.path)/" }
     | sort-by {|target| $target.path | str length } --reverse
-    | first)
+    | first
+  )
 
-  if $matched != null { $matched.name } else { null }
+  if $matched != null {
+    $matched.name
+  } else {
+    null
+  }
 }

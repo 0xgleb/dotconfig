@@ -140,5 +140,6 @@ def overview [] {
     "GIT"
     "  diff, add, status, stash, push, pull, show, blame, branch,"
     "  commit, reset, restore, switch, tag, fetch, rebase, merge, log, ..."
-  ] | str join "\n"
+  ]
+  | str join "\n"
 }

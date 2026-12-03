@@ -53,8 +53,14 @@
         "aarch64-darwin"
         "x86_64-linux"
       ];
-      hooks = {
+      hooks = system: {
         nixfmt.enable = true;
+        nuten = {
+          enable = true;
+          name = "nuten";
+          entry = "${inputs.nuten.packages.${system}.default}/bin/nuten format --config ${./nuten.json} --";
+          files = "\\.nu(on)?$";
+        };
         denofmt = {
           enable = true;
           files = "\\.md$";
@@ -74,7 +80,7 @@
         inputs.git-hooks.lib.${system}.run {
           src = self;
           package = pkgs.prek;
-          inherit hooks;
+          hooks = hooks system;
         }
       );
       fjWorkflowCheck =
@@ -460,7 +466,7 @@
                   pkgs.nodejs
                   pkgs.git
                 ];
-                git-hooks = { inherit hooks; };
+                git-hooks.hooks = hooks system;
                 tasks."dotconfig:prek-shim" = {
                   exec = "prek install -f --hook-type pre-commit";
                   after = [ "devenv:git-hooks:install" ];
