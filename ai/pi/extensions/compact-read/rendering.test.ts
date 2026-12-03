@@ -9,7 +9,7 @@ import {
   type CodeRenderingTheme,
 } from "./rendering.ts"
 
-const calls: Array<{ code: string; language?: string }> = []
+const calls: Array<{ code: string; language: string | undefined }> = []
 const highlighter: CodeHighlighter = (code, language) => {
   calls.push({ code, language })
   return code.split("\n").map(line => `<syntax>${line}</syntax>`)
