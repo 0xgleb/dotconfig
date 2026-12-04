@@ -55,6 +55,29 @@ const theme = {
   fg: (_color: string, value: string) => value,
   bold: (value: string) => value,
 }
+type RenderContext = Parameters<NonNullable<typeof tool.renderResult>>[3]
+
+const renderContext = (
+  toolCallId: string,
+  expanded = false,
+): RenderContext => ({
+  args: { action: "read" },
+  toolCallId,
+  invalidate: () => {},
+  lastComponent: undefined,
+  state: {},
+  cwd: process.cwd(),
+  executionStarted: true,
+  argsComplete: true,
+  isPartial: false,
+  expanded,
+  showImages: false,
+  isError: false,
+  durationMs: undefined,
+  outputPad: 0,
+  keyHint: () => "expand",
+})
+
 const render = (
   outcome: TaskExecutionOutcome,
   expanded = false,
@@ -66,11 +89,7 @@ const render = (
     { content: [{ type: "text", text: JSON.stringify(outcome) }], details },
     { expanded, isPartial: false },
     theme as Parameters<NonNullable<typeof tool.renderResult>>[2],
-    {
-      args: {},
-      toolCallId: "render-call",
-      keyHint: () => "expand",
-    } as Parameters<NonNullable<typeof tool.renderResult>>[3],
+    renderContext("render-call", expanded),
   )
   const lines = component.render(width)
   assert.ok(lines.every(line => visibleWidth(line) <= width))
@@ -223,9 +242,7 @@ test("saved status changes retain names and invocation identity without changing
         saved,
         { expanded, isPartial: false },
         theme as Parameters<NonNullable<typeof liveTool.renderResult>>[2],
-        { args: {}, toolCallId: "finish-renderer" } as Parameters<
-          NonNullable<typeof liveTool.renderResult>
-        >[3],
+        renderContext("finish-renderer", expanded),
       )
         .render(100)
         .join("\n")
@@ -243,7 +260,7 @@ test("saved status changes retain names and invocation identity without changing
 test("malformed status arguments remain readable before validation", () => {
   const renderer = tool.renderCall
   assert.ok(renderer)
-  const component = renderer(
+  const component: unknown = Reflect.apply(renderer, undefined, [
     {
       action: "apply",
       operations: [
@@ -253,10 +270,11 @@ test("malformed status arguments remain readable before validation", () => {
           status: { toString: null },
         },
       ],
-    } as Parameters<typeof renderer>[0],
-    theme as Parameters<typeof renderer>[1],
-    {} as Parameters<typeof renderer>[2],
-  )
+    },
+    theme,
+    renderContext("malformed-status"),
+  ])
+  assert.ok(component instanceof Text)
   assert.match(component.render(100).join("\n"), /incomplete/i)
 })
 
