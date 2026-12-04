@@ -6,9 +6,21 @@ on:
   pull_request:
     branches-ignore: ["graphite-base/**"]
 
+permissions:
+  contents: read
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.check }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: check
+            runner: ubuntu-latest
+          - check: pi-extension-typecheck-macos
+            runner: macos-15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -17,4 +29,7 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix --no-pure-eval flake check
+      - if: runner.os == 'Linux'
+        run: nix --no-pure-eval flake check
+      - if: runner.os == 'macOS'
+        run: nix build --no-link -L .#checks.aarch64-darwin.pi-extension-typecheck
