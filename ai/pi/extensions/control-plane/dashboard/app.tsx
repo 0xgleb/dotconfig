@@ -1097,11 +1097,8 @@ const App = () => {
                             </span>
                           </div>
                           <p>
-                            {job.spec.kind} ·{" "}
-                            {job.spec.kind === "review-duty.scan"
-                              ? job.spec.payload.profile
-                              : job.spec.payload.task}{" "}
-                            · {job.id.slice(0, 8)}
+                            {job.spec.kind} · {job.spec.payload.task} ·{" "}
+                            {job.id.slice(0, 8)}
                           </p>
                         </div>
                         <div class="job-attempt">
