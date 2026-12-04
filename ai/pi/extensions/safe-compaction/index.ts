@@ -1,3 +1,4 @@
+import type { AgentToolResult } from "@earendil-works/pi-agent-core"
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -5,10 +6,7 @@ import type {
 import { Box, Text } from "@earendil-works/pi-tui"
 import { Type } from "typebox"
 import { registerRuntimeVersion } from "../shared/runtime-version.ts"
-import {
-  AUTO_RELOAD_ACTIVITY_REQUEST_EVENT,
-  type AutoReloadActivityReporter,
-} from "../shared/reload-events.ts"
+import { AUTO_RELOAD_ACTIVITY_REQUEST_EVENT } from "../shared/reload-events.ts"
 import { SAFE_COMPACTION_INTERRUPT_EVENT } from "../shared/safe-compaction-events.ts"
 import {
   SAFE_COMPACTION_ENTRY,
@@ -87,16 +85,14 @@ export default function safeCompaction(pi: ExtensionAPI): void {
     Exclude<SafeCompactionState, { phase: "idle" | "preparing" }> | undefined
   let latestCtx: ExtensionContext | undefined
 
-  pi.events.on(
-    AUTO_RELOAD_ACTIVITY_REQUEST_EVENT,
-    (report: AutoReloadActivityReporter) => {
-      report(
-        state.phase !== "idle" ||
-          compactRequested ||
-          pendingAutomaticResume !== undefined,
-      )
-    },
-  )
+  pi.events.on(AUTO_RELOAD_ACTIVITY_REQUEST_EVENT, report => {
+    if (typeof report !== "function") return
+    report(
+      state.phase !== "idle" ||
+        compactRequested ||
+        pendingAutomaticResume !== undefined,
+    )
+  })
 
   const persist = (next: SafeCompactionState): void => {
     state = next
@@ -266,7 +262,14 @@ export default function safeCompaction(pi: ExtensionAPI): void {
     parameters: Type.Object({
       resumeNotes: Type.String({ minLength: 1, maxLength: MAX_RESUME_NOTES }),
     }),
-    async execute(_toolCallId, params) {
+    async execute(
+      _toolCallId,
+      params,
+    ): Promise<
+      AgentToolResult<{
+        outcome: "already-compacted" | "not-pending" | "invalid" | "ready"
+      }>
+    > {
       if (state.phase === "idle" && state.thresholdBlockedUntilInput) {
         return {
           content: [
