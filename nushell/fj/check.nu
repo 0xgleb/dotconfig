@@ -42,7 +42,9 @@ def detect-repo []: nothing -> string {
 def dispatch-check [] {
   match (detect-repo) {
     "dotconfig" => { dotconfig-check }
-    _ => { error make { msg: $"Couldn't determine what checks to run in (pwd)" } }
+    _ => {
+      error make { msg: $"Couldn't determine what checks to run in (pwd)" }
+    }
   }
 }
 
@@ -50,14 +52,17 @@ export def run-captured []: nothing -> record<passed: bool, output: string> {
   let command = $"source ($CHECK_SOURCE | to nuon)\ndispatch-check"
   let result = (
     ^$nu.current-exe --no-config-file --no-history --commands $command
-      | tee { print --raw }
-      | tee --stderr { print --raw --stderr }
-      | complete
+    | tee { print --raw }
+    | tee --stderr { print --raw --stderr }
+    | complete
   )
   if $result.exit_code == 130 {
     error make --unspanned {msg: "interrupted"}
   }
-  {passed: ($result.exit_code == 0), output: ($result.stdout + $result.stderr)}
+  {
+    passed: ($result.exit_code == 0)
+    output: ($result.stdout + $result.stderr)
+  }
 }
 
 export def skill-issue []: nothing -> string {

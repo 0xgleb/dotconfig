@@ -86,11 +86,32 @@ let
       ${but-unwrapped}/bin/but "$@"
   '';
 
+  unstable = import ./ai/pi/host/with-local-prompt-inspection.nix unstableBase;
   system = pkgs.stdenv.hostPlatform.system;
-  unstable = import inputs.nixpkgs-unstable {
+  unstableBase = import inputs.nixpkgs-unstable {
     inherit system;
+    config.packageOverrides = previous: {
+      pi-coding-agent = previous.pi-coding-agent.overrideAttrs (attrs: {
+        patches = (attrs.patches or [ ]) ++ [ ./ai/pi/host/preserve-card-disclosure.patch ];
+      });
+    };
     config.allowUnfree = true;
+    overlays = [
+      (_final: previous: {
+        pi-coding-agent = previous.pi-coding-agent.overrideAttrs (attrs: {
+          patches = (attrs.patches or [ ]) ++ [
+            ./ai/pi/host/tool-block-outcome.patch
+          ];
+        });
+      })
+    ];
   };
+  piWithPrivateTraces = unstable.pi-coding-agent.overrideAttrs (previous: {
+    patches = (previous.patches or [ ]) ++ [ ./ai/pi/host/private-extension-traces.patch ];
+    postPatch = (previous.postPatch or "") + ''
+      install -m 644 ${./ai/pi/host/extension-diagnostics.ts} packages/coding-agent/src/modes/interactive/extension-diagnostics.ts
+    '';
+  });
   nuConfigDir =
     if isDarwin && !config.xdg.enable then
       "Library/Application Support/nushell"
@@ -220,7 +241,7 @@ in
       let
         piSolReview = pkgs.writeShellApplication {
           name = "pi-sol-review";
-          runtimeInputs = [ unstable.pi-coding-agent ];
+          runtimeInputs = [ piWithPrivateTraces ];
           text = ''
             if [ "$#" -gt 0 ]; then
               prompt="$*"
@@ -245,9 +266,9 @@ in
           '';
         };
       in
-      (with unstable; [
-        codex
-      ])
+      [
+        (unstable.callPackage ./codex.nix { })
+      ]
       ++ [
         pkgs.ragenix
         pkgs.age
@@ -258,7 +279,7 @@ in
         piControlPlane
         piControlPlaneWatch
         piSolReview
-        unstable.pi-coding-agent
+        piWithPrivateTraces
         pkgs.nixd
         pkgs.prek
         pkgs.prettier
@@ -279,6 +300,8 @@ in
 
     file = {
       "${nuConfigDir}/fj".source = "${jf.fjLib}/fj";
+      ".pi/agent/bin/nuten".source = "${inputs.nuten.packages.${system}.default}/bin/nuten";
+      ".pi/agent/nuten.json".source = ./nuten.json;
       ".agents/skills".source = skills;
       ".claude/skills".source = skills;
       ".cursor/skills".source = skills;
@@ -295,9 +318,11 @@ in
       ".pi/agent/AGENTS.md".force = true;
       ".config/ai/pi/workspaces/manager/.pi/settings.json".source =
         config.lib.file.mkOutOfStoreSymlink "${aiDir}/pi/manager.settings.json";
+      ".pi/agent/extensions/pi-footer.json".source = ./ai/pi/footer.settings.json;
+      ".pi/agent/packages/pi-footer".source = import ./ai/pi/host/pi-footer.nix { inherit pkgs; };
       ".pi/agent/bin/but".source = "${but}/bin/but";
       ".pi/agent/bin/but".force = true;
-      ".pi/agent/bin/pi".source = "${unstable.pi-coding-agent}/bin/pi";
+      ".pi/agent/bin/pi".source = "${piWithPrivateTraces}/bin/pi";
       ".pi/agent/bin/pi".force = true;
       ".pi/agent/bin/pi-control-plane".source = "${piControlPlane}/bin/pi-control-plane";
       ".pi/agent/bin/pi-control-plane".force = true;

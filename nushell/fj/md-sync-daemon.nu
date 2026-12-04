@@ -21,10 +21,12 @@ def main [--config: string, --watch] {
   if $watch {
     print "watching for changes..."
 
-    let watch_paths = ($sync_targets
+    let watch_paths = (
+      $sync_targets
       | get path
       | prepend $notes_root
-      | uniq)
+      | uniq
+    )
 
     print $"watching paths: ($watch_paths | str join ', ')"
 
@@ -35,8 +37,13 @@ def main [--config: string, --watch] {
     # The fswatch pipeline stays inline so the loop streams events as they
     # arrive instead of waiting for the (never-ending) command to finish.
     for changed_line in (
-      fswatch -l 3 -x
-        --exclude '\.git' --exclude '\.obsidian' --include '\.md' --exclude '.*'
+      fswatch
+        -l 3
+        -x
+        --exclude '\.git'
+        --exclude '\.obsidian'
+        --include '\.md'
+        --exclude '.*'
         ...$watch_paths
       | lines
     ) {

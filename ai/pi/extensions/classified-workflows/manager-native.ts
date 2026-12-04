@@ -224,7 +224,7 @@ export const registerNativeManager = (
 
     const tick = () => {
       if (!currentScope()) return
-      const leaf = ctx.sessionManager.getBranch().at(-1)?.id
+      const leaf = ctx.sessionManager.getLeafId() ?? undefined
       if (leaf === lastLeaf && lastLeaf !== undefined) return
       const snapshot = worker.snapshot(ctx)
       const published = state.publish({

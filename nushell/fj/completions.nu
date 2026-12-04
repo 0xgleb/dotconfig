@@ -3,7 +3,10 @@
 def fj-subcommands [] {
   [
     { value: "do", description: "Check -> commit on pass, claude on fail" }
-    { value: "clanker", description: "Launch Pi (resume; --claude = Claude Code)" }
+    {
+      value: "clanker"
+      description: "Launch Pi (resume; --claude = Claude Code)"
+    }
     { value: "check", description: "Run repo-specific checks" }
     { value: "issue", description: "gh issue" }
     { value: "pr", description: "gh pr" }
@@ -11,7 +14,10 @@ def fj-subcommands [] {
     { value: "cheatsheet", description: "Shell quick reference" }
     { value: "ui", description: "gitui" }
     { value: "mut", description: "Amend (but/git)" }
-    { value: "ss", description: "Push all (but) / force-with-lease (git); feature branches only" }
+    {
+      value: "ss"
+      description: "Push all (but) / force-with-lease (git); feature branches only"
+    }
     { value: "create", description: "Create branch (but/git)" }
     { value: "sync", description: "Pull (but/git)" }
     { value: "co", description: "Apply branch (but) / checkout (git)" }
@@ -20,7 +26,10 @@ def fj-subcommands [] {
     { value: "log", description: "git log" }
     { value: "restack", description: "Pull (but only; unsupported on git)" }
     { value: "absorb", description: "Absorb (but only; unsupported on git)" }
-    { value: "untrack", description: "Unapply branch (but only; unsupported on git)" }
+    {
+      value: "untrack"
+      description: "Unapply branch (but only; unsupported on git)"
+    }
     { value: "squash", description: "Squash (but only; unsupported on git)" }
     { value: "diff", description: "git diff" }
     { value: "add", description: "git add" }

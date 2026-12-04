@@ -7,11 +7,31 @@ def "test swap panes do not contain template insertion points" [] {
     | path join "layouts" "wayout.kdl"
     | open --raw
   )
-  let nested_children = ($layout
+  let nested_children = (
+    $layout
     | lines
-    | where { $in | str trim | str starts-with "pane { children;" })
+    | where { $in | str trim | str starts-with "pane { children;" }
+  )
 
   assert equal ($nested_children | length) 0
+}
+
+def "test new panes explicitly launch Nushell" [] {
+  let config = (
+    $env.CURRENT_FILE
+    | path dirname
+    | path join "config.kdl"
+    | open --raw
+  )
+  let shells = (
+    $config
+    | lines
+    | parse --regex '^\s*default_shell\s+"(?<shell>[^"]+)"'
+    | get shell
+  )
+
+  assert equal $shells ["/Users/0xgleb/.nix-profile/bin/nu"]
+  assert ($shells.0 | path exists)
 }
 
 def "test zellij configuration parses" [] {
@@ -22,13 +42,17 @@ def "test zellij configuration parses" [] {
 }
 
 def main [] {
-  let tests = (scope commands
+  let tests = (
+    scope commands
     | where ($it.type == "custom") and ($it.name | str starts-with "test ")
-    | get name)
+    | get name
+  )
 
-  let test_commands = ($tests
+  let test_commands = (
+    $tests
     | each {|test_name| $"($test_name)" }
-    | str join "; ")
+    | str join "; "
+  )
 
   nu --commands $"source ($env.CURRENT_FILE); ($test_commands)"
 }

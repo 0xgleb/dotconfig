@@ -4,6 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nuten.url = "github:mst-mkt/nuten/c042fd011511085b6ae93436f71b2d3abfd790fb";
 
     nix-darwin.url = "github:LnL7/nix-darwin";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
@@ -52,8 +53,14 @@
         "aarch64-darwin"
         "x86_64-linux"
       ];
-      hooks = {
+      hooks = system: {
         nixfmt.enable = true;
+        nuten = {
+          enable = true;
+          name = "nuten";
+          entry = "${inputs.nuten.packages.${system}.default}/bin/nuten format --config ${./nuten.json} --";
+          files = "\\.nu(on)?$";
+        };
         denofmt = {
           enable = true;
           files = "\\.md$";
@@ -73,7 +80,7 @@
         inputs.git-hooks.lib.${system}.run {
           src = self;
           package = pkgs.prek;
-          inherit hooks;
+          hooks = hooks system;
         }
       );
       fjWorkflowCheck =
@@ -99,6 +106,28 @@
             ${pkgs.nushell}/bin/nu workflow.test.nu
             touch $out
           '';
+
+      codexSystemCryptoCheck =
+        system:
+        let
+          pkgs = import inputs.nixpkgs-unstable { inherit system; };
+          codex = pkgs.callPackage ./codex.nix { };
+        in
+        assert import ./scripts/codex-system-crypto.test.nix {
+          inherit codex;
+          inherit (pkgs)
+            lib
+            aws-lc
+            openssl
+            oniguruma
+            sqlite
+            zlib
+            zstd
+            ;
+        };
+        pkgs.runCommand "codex-system-crypto-test" { } ''
+          touch "$out"
+        '';
     in
     {
 
@@ -148,21 +177,39 @@
           };
           atuinFlags =
             self.darwinConfigurations.darwwwin.config.home-manager.users."0xgleb".programs.atuin.flags;
-          # The extension tests import the `effect` package from the same
-          # production node_modules Home Manager links into the live tree.
+          piExtensionPackage = nixpkgs.lib.importJSON ./ai/pi/extensions/package.json;
+          piExtensionLock = nixpkgs.lib.importJSON ./ai/pi/extensions/package-lock.json;
+          piTestPackage = piExtensionPackage // {
+            devDependencies = {
+              inherit (piExtensionPackage.devDependencies)
+                "@earendil-works/pi-tui"
+                "@types/node"
+                typescript
+                ;
+            };
+          };
+          # Stub SDK registration only; retain the pinned TUI and compiler.
           piTestNodeModules = pkgs.importNpmLock.buildNodeModules {
             npmRoot = ./ai/pi/extensions;
+            package = piTestPackage;
+            packageLock = piExtensionLock // {
+              packages = piExtensionLock.packages // {
+                "" = piExtensionLock.packages."" // {
+                  inherit (piTestPackage) devDependencies;
+                };
+              };
+            };
             inherit (pkgs) nodejs;
-            derivationArgs.npmInstallFlags = "--legacy-peer-deps --omit=dev";
+            derivationArgs.npmInstallFlags = "--legacy-peer-deps";
           };
         in
         {
           git-hooks = gitHooks.aarch64-darwin;
+          codex-system-crypto = codexSystemCryptoCheck "aarch64-darwin";
 
           atuin-darwin =
             assert import ./scripts/atuin-darwin-checks.test.nix {
               pkgs = self.legacyPackages.aarch64-darwin;
-              upstreamAtuin = pkgs.atuin;
               nushellCheck = self.checks.aarch64-darwin.nushell-config;
             };
             pkgs.runCommand "atuin-darwin-checks" { } ''
@@ -293,13 +340,70 @@
           pi-extension-contracts =
             pkgs.runCommand "pi-extension-contracts-test"
               {
-                nativeBuildInputs = with pkgs; [ nodejs ];
+                nativeBuildInputs = with pkgs; [
+                  nodejs
+                  nushell
+                ];
               }
               ''
                 cp -r ${./ai} ai
+                cp ${./home.nix} home.nix
                 chmod -R u+w ai
                 ln -s ${piTestNodeModules}/node_modules ai/pi/extensions/node_modules
-                node --test ai/pi/extensions/classified-workflows/loop.test.ts
+                cp ${
+                  pkgs.writeText "pi-control-plane-contracts-tsconfig.json" (
+                    builtins.toJSON {
+                      extends = "./tsconfig.json";
+                      files = [
+                        "./control-plane/job-runtime.ts"
+                        "./control-plane/sqlite-job-store.ts"
+                        "./control-plane/server.ts"
+                        "./control-plane/usage-policy.ts"
+                      ];
+                      include = [ ];
+                    }
+                  )
+                } ai/pi/extensions/tsconfig.contracts.json
+                (
+                  cd ai/pi/extensions
+                  node_modules/.bin/tsc --project tsconfig.contracts.json
+                )
+                (
+                  export HOME=$(mktemp -d)
+                  mkdir -p "$HOME/.nix-profile/bin"
+                  ln -s ${pkgs.nushell}/bin/nu "$HOME/.nix-profile/bin/nu"
+                  node --test --test-name-pattern 'production preview' ai/pi/extensions/nushell-default/index.test.ts
+                )
+                node --test \
+                  ai/test/manual-reload.test.ts \
+                  ai/test/runtime-version.test.ts \
+                  ai/pi/extensions/classified-workflows/core.test.ts \
+                  ai/pi/extensions/classified-workflows/intent-context.test.ts \
+                  ai/pi/extensions/classified-workflows/manual-reload-boundary.test.ts \
+                  ai/pi/extensions/control-plane/job-runtime.test.ts \
+                  ai/pi/extensions/control-plane/server.test.ts \
+                  ai/pi/extensions/control-plane/sqlite-job-store.test.ts \
+                  ai/pi/extensions/control-plane/usage-policy.test.ts \
+                  ai/pi/extensions/control-plane/throttle-activity.test.ts \
+                  ai/pi/extensions/control-plane/dashboard/dashboard.test.ts \
+                  ai/pi/extensions/usage-governor/core.test.ts \
+                  ai/pi/extensions/usage-governor/throttle-hud.test.ts \
+                  ai/pi/extensions/remote-control/registry-role-selection.test.ts \
+                  ai/pi/extensions/classified-workflows/loop.test.ts \
+                  ai/pi/extensions/agent-registry/registration.test.ts \
+                  ai/pi/extensions/agent-registry/outcome-events.test.ts \
+                  ai/pi/extensions/agent-registry/paths.test.ts \
+                  ai/pi/extensions/agent-registry/delivery.test.ts \
+                  ai/pi/extensions/agent-registry/registry.test.ts \
+                  ai/pi/extensions/agent-registry/presentation.test.ts \
+                  ai/pi/extensions/agent-registry/listing.test.ts \
+                  ai/pi/extensions/remote-control/agent-identity.test.ts \
+                  ai/pi/extensions/auto-reload/index.test.ts \
+                  ai/pi/extensions/auto-reload/local-failures.test.ts \
+                  ai/pi/extensions/classified-workflows/workflow-events.test.ts \
+                  ai/pi/extensions/disk-pressure/index.test.ts \
+                  ai/pi/extensions/disk-pressure/local-failures.test.ts \
+                  ai/pi/extensions/disk-pressure/core.test.ts
                 touch $out
               '';
 
@@ -326,6 +430,7 @@
               '';
         };
 
+      checks.x86_64-linux.codex-system-crypto = codexSystemCryptoCheck "x86_64-linux";
       checks.x86_64-linux.git-hooks = gitHooks.x86_64-linux;
       checks.x86_64-linux.fj-workflow = fjWorkflowCheck "x86_64-linux";
 
@@ -343,7 +448,7 @@
                   pkgs.nodejs
                   pkgs.git
                 ];
-                git-hooks = { inherit hooks; };
+                git-hooks.hooks = hooks system;
                 tasks."dotconfig:prek-shim" = {
                   exec = "prek install -f --hook-type pre-commit";
                   after = [ "devenv:git-hooks:install" ];

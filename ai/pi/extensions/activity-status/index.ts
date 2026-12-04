@@ -1,59 +1,31 @@
-import { homedir } from "node:os"
 import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
-import { alignChromeLine } from "../shared/chrome.ts"
+
 import {
   ACTIVITY_PHASE_EVENT,
   type ClassifierActivityEvent,
 } from "../shared/activity-events.ts"
-import {
-  QUESTION_PENDING_COUNT_EVENT,
-  type UserQuestionPendingCount,
-} from "../shared/question-events.ts"
 import { registerRuntimeVersion } from "../shared/runtime-version.ts"
 import {
   assistantPhase,
   observeToolProgress,
   runningToolProgressPhase,
   startToolProgress,
-  usageThrottleLabel,
   type ActivityPhase,
   type ToolProgress,
 } from "./core.ts"
 
 const STATUS_KEY = "activity-phase"
-const TOOL_PROGRESS_WIDGET_KEY = "activity-tool-progress"
 const TOOL_PROGRESS_TICK_MS = 1_000
-const READY_LABEL = "READY · awaiting activity"
 
 export default function activityStatus(pi: ExtensionAPI): void {
   registerRuntimeVersion(pi, "activity-status", "2026.08.20.1")
   const runningTools = new Map<string, ToolProgress>()
   let latestCtx: ExtensionContext | undefined
   let classifierDepth = 0
-  let pendingQuestionCount = 0
-  let throttleLabel: string | undefined
-  let progressTimer: ReturnType<typeof setInterval> | undefined
-
-  const actionLabel = (): string =>
-    pendingQuestionCount > 0
-      ? `ACTION REQUIRED · ${pendingQuestionCount} question${pendingQuestionCount === 1 ? "" : "s"} · /questions`
-      : READY_LABEL
-
-  const questionLabel = (): string =>
-    [throttleLabel, actionLabel()].filter(Boolean).join(" · ")
-
-  const withQuestionLabel = (label: string): string => {
-    const persistent = [
-      throttleLabel,
-      pendingQuestionCount > 0 ? actionLabel() : undefined,
-    ].filter(Boolean)
-    return persistent.length > 0
-      ? `${label} · ${persistent.join(" · ")}`
-      : label
-  }
+  let progressTicker: ReturnType<typeof setInterval> | undefined
 
   const show = (phase: ActivityPhase, ctx = latestCtx): void => {
     if (!ctx) return
@@ -62,58 +34,27 @@ export default function activityStatus(pi: ExtensionAPI): void {
     ctx.ui.setStatus(STATUS_KEY, phase.label)
   }
 
-  const stopProgressTicker = (): void => {
-    if (progressTimer) clearInterval(progressTimer)
-    progressTimer = undefined
-  }
-
-  const setProgressWidget = (label: string, ctx = latestCtx): void => {
-    if (!ctx) return
-    ctx.ui.setWidget(
-      TOOL_PROGRESS_WIDGET_KEY,
-      () => ({
-        render: (width: number) => [alignChromeLine(label, width)],
-        invalidate: () => {},
-      }),
-      { placement: "belowEditor" },
-    )
-  }
-
-  const clearToolProgress = (ctx = latestCtx): void => {
-    stopProgressTicker()
-    setProgressWidget(questionLabel(), ctx)
-  }
-
   const showRunningTools = (ctx = latestCtx): void => {
-    if (!ctx) return
-    const tools = [...runningTools.values()]
-    const phase = runningToolProgressPhase(tools, Date.now())
-    show(phase, ctx)
-    if (tools.length > 0) {
-      setProgressWidget(withQuestionLabel(phase.label), ctx)
-    } else {
-      setProgressWidget(questionLabel(), ctx)
-    }
+    show(runningToolProgressPhase([...runningTools.values()], Date.now()), ctx)
+  }
+
+  const stopProgressTicker = (): void => {
+    if (progressTicker !== undefined) clearInterval(progressTicker)
+    progressTicker = undefined
   }
 
   const startProgressTicker = (ctx: ExtensionContext): void => {
-    if (progressTimer) return
-    progressTimer = setInterval(() => {
-      if (classifierDepth === 0 && runningTools.size > 0) showRunningTools(ctx)
+    if (progressTicker !== undefined) return
+    progressTicker = setInterval(() => {
+      if (classifierDepth > 0 || runningTools.size === 0) return
+      const phase = runningToolProgressPhase(
+        [...runningTools.values()],
+        Date.now(),
+      )
+      ctx.ui.setWorkingMessage(phase.label)
     }, TOOL_PROGRESS_TICK_MS)
-    progressTimer.unref()
+    progressTicker.unref()
   }
-
-  pi.events.on(
-    QUESTION_PENDING_COUNT_EVENT,
-    ({ pending }: UserQuestionPendingCount) => {
-      pendingQuestionCount = Math.max(0, pending)
-      if (!latestCtx) return
-
-      if (runningTools.size > 0) showRunningTools(latestCtx)
-      else setProgressWidget(questionLabel(), latestCtx)
-    },
-  )
 
   pi.events.on(ACTIVITY_PHASE_EVENT, (event: ClassifierActivityEvent) => {
     classifierDepth = Math.max(0, classifierDepth + (event.active ? 1 : -1))
@@ -129,20 +70,17 @@ export default function activityStatus(pi: ExtensionAPI): void {
 
   pi.on("session_start", (_event, ctx) => {
     latestCtx = ctx
+    stopProgressTicker()
     runningTools.clear()
     classifierDepth = 0
-    throttleLabel = usageThrottleLabel(ctx.cwd, homedir(), ctx.model?.provider)
-    clearToolProgress(ctx)
-    ctx.ui.setStatus(STATUS_KEY, throttleLabel)
     ctx.ui.setWorkingIndicator({ frames: ["●"] })
     ctx.ui.setWorkingMessage()
   })
 
   pi.on("agent_start", (_event, ctx) => {
     latestCtx = ctx
+    stopProgressTicker()
     runningTools.clear()
-    throttleLabel = usageThrottleLabel(ctx.cwd, homedir(), ctx.model?.provider)
-    clearToolProgress(ctx)
     show({ kind: "model", label: "MODEL · awaiting generation" }, ctx)
   })
 
@@ -179,6 +117,7 @@ export default function activityStatus(pi: ExtensionAPI): void {
       event.toolCallId,
       observeToolProgress(progress, event.partialResult),
     )
+    startProgressTicker(ctx)
     if (classifierDepth === 0) showRunningTools(ctx)
   })
 
@@ -200,20 +139,18 @@ export default function activityStatus(pi: ExtensionAPI): void {
   })
 
   pi.on("agent_end", (_event, ctx) => {
+    stopProgressTicker()
     runningTools.clear()
     classifierDepth = 0
-    clearToolProgress(ctx)
-    ctx.ui.setStatus(STATUS_KEY, throttleLabel)
     ctx.ui.setWorkingMessage()
   })
 
   pi.on("session_shutdown", (_event, ctx) => {
+    stopProgressTicker()
     runningTools.clear()
-    clearToolProgress(ctx)
     ctx.ui.setStatus(STATUS_KEY, undefined)
     ctx.ui.setWorkingIndicator()
     ctx.ui.setWorkingMessage()
-    throttleLabel = undefined
     latestCtx = undefined
   })
 }

@@ -1,0 +1,64 @@
+--- a/packages/coding-agent/src/core/resource-loader.ts
++++ b/packages/coding-agent/src/core/resource-loader.ts
+@@ -194,14 +194,20 @@
+ 	reload(options?: ResourceLoaderReloadOptions): Promise<void>;
+ }
+ 
+-function resolvePromptInput(input: string | undefined, description: string): string | undefined {
++function resolvePromptInput(
++	input: string | undefined,
++	description: string,
++	onFile?: (path: string, content: string) => void,
++): string | undefined {
+ 	if (!input) {
+ 		return undefined;
+ 	}
+ 
+ 	if (existsSync(input)) {
+ 		try {
+-			return stripBom(readFileSync(input, "utf-8"));
++			const content = stripBom(readFileSync(input, "utf-8"));
++			onFile?.(resolvePath(input), content);
++			return content;
+ 		} catch (error) {
+ 			console.error(chalk.yellow(`Warning: Could not read ${description} file ${input}: ${error}`));
+ 			return input;
+@@ -397,6 +403,7 @@
+ 	private systemPromptSourcePath?: string;
+ 	private appendSystemPrompt: string[];
+ 	private appendSystemPromptSourcePaths: string[];
++	private localAppendSystemPromptSources: Array<{ path: string; content: string }> = [];
+ 	private lastSkillPaths: string[];
+ 	private extensionSkillSourceInfos: Map<string, SourceInfo>;
+ 	private extensionPromptSourceInfos: Map<string, SourceInfo>;
+@@ -494,6 +501,10 @@
+ 		return this.appendSystemPrompt;
+ 	}
+ 
++	getLocalAppendSystemPromptSources(): Array<{ path: string; content: string }> {
++		return this.localAppendSystemPromptSources.map((source) => ({ ...source }));
++	}
++
+ 	getAppendSystemPromptSources(): Array<{ path: string }> {
+ 		return this.appendSystemPromptSourcePaths.map((path) => ({ path }));
+ 	}
+@@ -705,12 +716,18 @@
+ 			const discoveredAppendSystemPromptFile = this.discoverAppendSystemPromptFile();
+ 			appendSources = discoveredAppendSystemPromptFile ? [discoveredAppendSystemPromptFile] : [];
+ 		}
++		const localSources: Array<{ path: string; content: string }> = [];
+ 		const baseAppend = appendSources
+-			.map((s) => resolvePromptInput(s, "append system prompt"))
++			.map((input) =>
++				resolvePromptInput(input, "append system prompt", (path, content) => {
++					localSources.push({ path, content });
++				}),
++			)
+ 			.filter((s): s is string => s !== undefined);
+ 		this.appendSystemPrompt = this.appendSystemPromptOverride
+ 			? this.appendSystemPromptOverride(baseAppend)
+ 			: baseAppend;
++		this.localAppendSystemPromptSources = this.appendSystemPromptOverride ? [] : localSources;
+ 		this.appendSystemPromptSourcePaths = appendSources
+ 			.filter((source) => existsSync(source))
+ 			.map((source) => resolvePath(source));
