@@ -76,6 +76,7 @@ const renderContext = (
   durationMs: undefined,
   outputPad: 0,
   keyHint: () => "expand",
+  keyText: () => "expand",
 })
 
 const render = (
