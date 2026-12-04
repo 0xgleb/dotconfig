@@ -1187,11 +1187,16 @@ test("committed add receipts from the deployed base replay without rewriting sto
       ),
     )
     chmodSync(path, 0o600)
-    const issue = { repository: "owner/receipt-fixture", number: 1 }
+    const target = issue({ repository: "owner/receipt-fixture", number: 1 })
     const input = {
-      issues: [issue],
+      issues: [target],
       operations: [
-        { op: "add", issue, key: "work", text: "Persisted requirement" },
+        {
+          op: "add",
+          issue: target,
+          key: "work",
+          text: "Persisted requirement",
+        },
       ],
     }
     const context: TaskApplyContext = {
@@ -1217,7 +1222,7 @@ test("committed add receipts from the deployed base replay without rewriting sto
         "dependsOn",
       ])
       assert.equal(receiptJson(path, result.batchId), receiptBefore)
-      const page = await run(store.readTasks(issue, { limit: 10 }))
+      const page = await run(store.readTasks(target, { limit: 10 }))
       assert.ok(Option.isSome(page))
       assert.equal(page.value.revision, 1)
       assert.equal(page.value.tasks.length, 1)
