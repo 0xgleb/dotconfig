@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { allowanceRunway } from "../usage-policy.ts"
+
 import {
   allowanceChartCheckpoints,
   allowanceChartDomain,
@@ -78,6 +80,16 @@ test("resetless refills retain precision without invented resets or continuity",
     startAt: 1_000,
     endAt: 2_000,
   })
+  const runway = allowanceRunway([sample, refill], refill.capturedAt + 1)
+  assert.ok(runway)
+  const activeDomain = allowanceChartDomain(points, runway.planningHorizonAt)
+  assert.deepEqual(activeDomain, {
+    startAt: 1_000,
+    endAt: runway.planningHorizonAt,
+  })
+  assert.ok(allowanceChartX(runway.anchor.capturedAt, activeDomain) < 100)
+  assert.equal(allowanceChartX(runway.planningHorizonAt, activeDomain), 100)
+  assert.equal(Object.hasOwn(runway.latest, "resetAt"), false)
   assert.deepEqual(allowanceChartSegments(points), [[points[0]], [points[1]]])
   assert.deepEqual(inferredAllowanceBailouts(points), [])
   const following = { ...sample, capturedAt: 3_000, remainingPercent: 140.25 }

@@ -130,15 +130,17 @@ export const allowanceChartCheckpoints = <
 
 export const allowanceChartDomain = (
   checkpoints: readonly AllowanceCheckpointInput[],
+  planningHorizonAt?: number,
 ): AllowanceChartDomain | undefined => {
   const ordered = allowanceChartCheckpoints(checkpoints)
   const first = ordered[0]
   const latest = ordered.at(-1)
   if (!first || !latest) return undefined
-  const endAt =
+  const historyEndAt =
     latest.event === "refill"
       ? latest.capturedAt
       : Math.max(latest.capturedAt, latest.resetAt)
+  const endAt = Math.max(historyEndAt, planningHorizonAt ?? historyEndAt)
   return endAt > first.capturedAt
     ? { startAt: first.capturedAt, endAt }
     : undefined

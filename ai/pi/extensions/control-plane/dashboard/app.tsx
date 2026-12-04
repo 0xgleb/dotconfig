@@ -576,7 +576,10 @@ const App = () => {
     ),
   )
   const chartDomain = createMemo(() =>
-    allowanceChartDomain(combinedChartCheckpoints()),
+    allowanceChartDomain(
+      combinedChartCheckpoints(),
+      runway()?.planningHorizonAt,
+    ),
   )
   const chartX = (capturedAt: number): number =>
     allowanceChartX(capturedAt, chartDomain())
@@ -627,7 +630,7 @@ const App = () => {
     const activeRunway = runway()
     if (!activeRunway) return ""
     const startY = allowanceY(activeRunway.anchor.remainingPercent)
-    return `${chartX(activeRunway.anchor.capturedAt)},${startY} 100,28`
+    return `${chartX(activeRunway.anchor.capturedAt)},${startY} ${chartX(activeRunway.planningHorizonAt)},28`
   })
   const allowanceNowX = createMemo(() => {
     const now = snapshot()?.refreshedAt
