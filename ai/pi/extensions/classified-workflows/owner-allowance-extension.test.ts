@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 import { Either } from "effect"
 import { OWNER_ALLOWANCE_ENTRY, OWNER_ALLOWANCE_MS } from "./owner-allowance.ts"
@@ -433,4 +434,22 @@ test("real registered hooks enforce tools, provider starts, automation and watch
     ),
   )
   emit("session_shutdown")
+})
+
+test("production entrypoint installs the hard deadline guard and cancels detached workers", () => {
+  const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
+  assert.ok(
+    /registerOwnerAllowance\(\s*pi\s*,/u.test(source),
+    "production must install the guard",
+  )
+  assert.ok(
+    /ownerAllowance\.admit\(\)/.test(source),
+    "continuations must check the deadline",
+  )
+  assert.ok(
+    /registerRuntimeVersion\(pi, "owner-allowance", "2026\.10\.25\.1"\)/.test(
+      source,
+    ),
+    "the two-hour allowance runtime marker must be registered",
+  )
 })
