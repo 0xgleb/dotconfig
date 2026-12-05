@@ -1,0 +1,16 @@
+packages:
+let
+  base = packages.pi-coding-agent.overrideAttrs (previous: {
+    patches = (previous.patches or [ ]) ++ [
+      ./preserve-card-disclosure.patch
+      ./tool-block-outcome.patch
+    ];
+  });
+  inspected = (import ./with-local-prompt-inspection.nix { pi-coding-agent = base; }).pi-coding-agent;
+in
+inspected.overrideAttrs (previous: {
+  patches = (previous.patches or [ ]) ++ [ ./private-extension-traces.patch ];
+  postPatch = (previous.postPatch or "") + ''
+    install -m 644 ${./extension-diagnostics.ts} packages/coding-agent/src/modes/interactive/extension-diagnostics.ts
+  '';
+})

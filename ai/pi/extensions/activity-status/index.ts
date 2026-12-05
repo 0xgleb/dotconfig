@@ -5,7 +5,7 @@ import type {
 
 import {
   ACTIVITY_PHASE_EVENT,
-  type ClassifierActivityEvent,
+  isClassifierActivityEvent,
 } from "../shared/activity-events.ts"
 import { registerRuntimeVersion } from "../shared/runtime-version.ts"
 import {
@@ -56,7 +56,8 @@ export default function activityStatus(pi: ExtensionAPI): void {
     progressTicker.unref()
   }
 
-  pi.events.on(ACTIVITY_PHASE_EVENT, (event: ClassifierActivityEvent) => {
+  pi.events.on(ACTIVITY_PHASE_EVENT, event => {
+    if (!isClassifierActivityEvent(event)) return
     classifierDepth = Math.max(0, classifierDepth + (event.active ? 1 : -1))
     if (event.active) {
       show({

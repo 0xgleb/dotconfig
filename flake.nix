@@ -107,6 +107,20 @@
             touch $out
           '';
 
+      piExtensionTypecheck =
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          unstable = import inputs.nixpkgs-unstable {
+            inherit system;
+            config.allowUnfree = true;
+          };
+        in
+        import ./scripts/pi-extension-typecheck.nix {
+          inherit pkgs;
+          piHost = import ./ai/pi/host/managed-pi.nix unstable;
+        };
+
       codexSystemCryptoCheck =
         system:
         let
@@ -163,11 +177,14 @@
           };
         in
         {
+          pi-extension-typecheck = piExtensionTypecheck "aarch64-darwin";
           jf = import ./nushell/jf.nix {
             inherit pkgs;
             metagendaFj = pkgs.callPackage ./nushell/fj/portable { };
           };
         };
+
+      packages.x86_64-linux.pi-extension-typecheck = piExtensionTypecheck "x86_64-linux";
 
       checks.aarch64-darwin =
         let
@@ -205,6 +222,7 @@
         in
         {
           git-hooks = gitHooks.aarch64-darwin;
+          pi-extension-typecheck = piExtensionTypecheck "aarch64-darwin";
           codex-system-crypto = codexSystemCryptoCheck "aarch64-darwin";
 
           atuin-darwin =
@@ -430,9 +448,12 @@
               '';
         };
 
-      checks.x86_64-linux.codex-system-crypto = codexSystemCryptoCheck "x86_64-linux";
-      checks.x86_64-linux.git-hooks = gitHooks.x86_64-linux;
-      checks.x86_64-linux.fj-workflow = fjWorkflowCheck "x86_64-linux";
+      checks.x86_64-linux = {
+        codex-system-crypto = codexSystemCryptoCheck "x86_64-linux";
+        git-hooks = gitHooks.x86_64-linux;
+        fj-workflow = fjWorkflowCheck "x86_64-linux";
+        pi-extension-typecheck = piExtensionTypecheck "x86_64-linux";
+      };
 
       devShells = nixpkgs.lib.genAttrs hookSystems (
         system:

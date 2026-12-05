@@ -1,4 +1,3 @@
-import type { AssistantMessage } from "@earendil-works/pi-ai"
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -24,10 +23,11 @@ function compactPath(cwd: string): string {
 function assistantUsages(ctx: ExtensionContext): TokenUsage[] {
   return ctx.sessionManager
     .getEntries()
-    .filter(
-      entry => entry.type === "message" && entry.message.role === "assistant",
+    .flatMap(entry =>
+      entry.type === "message" && entry.message.role === "assistant"
+        ? [entry.message.usage]
+        : [],
     )
-    .map(entry => (entry.message as AssistantMessage).usage)
 }
 
 interface UsageSnapshot {

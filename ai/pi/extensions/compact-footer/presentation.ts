@@ -5,13 +5,13 @@ export interface FooterPresentation {
   /** Working-directory label as displayed in the footer. */
   readonly cwd: string
   /** Current Git branch, if the session has one. */
-  readonly branch?: string
+  readonly branch?: string | undefined
   /** Identifier of the selected model. */
   readonly modelId: string
   /** Reasoning level to show beside the model, when available. */
-  readonly thinkingLevel?: string
+  readonly thinkingLevel?: string | undefined
   /** Context utilization as a percentage from the session, when known. */
-  readonly contextPercent?: number
+  readonly contextPercent?: number | undefined
   /** Total context capacity in tokens. */
   readonly contextWindow: number
 }

@@ -9,7 +9,6 @@ import { Effect, Either } from "effect"
 import { availableMemoryBytes } from "../shared/memory-capacity.ts"
 import {
   RESOURCE_PREFLIGHT_REQUEST_EVENT,
-  type ResourcePreflightRequest,
   type ResourcePreflightSnapshot,
 } from "../shared/resource-preflight.ts"
 import { registerRuntimeVersion } from "../shared/runtime-version.ts"
@@ -91,15 +90,25 @@ export default (pi: ExtensionAPI) => {
     }
   }
 
-  pi.events.on(
-    RESOURCE_PREFLIGHT_REQUEST_EVENT,
-    (request: ResourcePreflightRequest) => {
-      void resourcePressureSnapshot(request.cwd, request.command).then(
-        request.report,
-        () => request.report(undefined),
-      )
-    },
-  )
+  pi.events.on(RESOURCE_PREFLIGHT_REQUEST_EVENT, request => {
+    if (
+      typeof request !== "object" ||
+      request === null ||
+      !("cwd" in request) ||
+      typeof request.cwd !== "string" ||
+      !("command" in request) ||
+      typeof request.command !== "string" ||
+      !("report" in request) ||
+      typeof request.report !== "function"
+    )
+      return
+
+    const { cwd, command, report } = request
+    void resourcePressureSnapshot(cwd, command).then(
+      snapshot => report(snapshot),
+      () => report(undefined),
+    )
+  })
 
   pi.on("session_start", async (_event, ctx) => {
     try {

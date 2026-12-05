@@ -8,7 +8,8 @@ export interface TokenUsage {
 export interface CumulativeUsage {
   readonly inputTokens: number
   readonly outputTokens: number
-  readonly cacheHitRate?: number
+  /** Percentage of prompt tokens read from cache, unknown without prompt tokens. */
+  readonly cacheHitRate?: number | undefined
 }
 
 export function resolveContextPercent(
