@@ -86,32 +86,12 @@ let
       ${but-unwrapped}/bin/but "$@"
   '';
 
-  unstable = import ./ai/pi/host/with-local-prompt-inspection.nix unstableBase;
   system = pkgs.stdenv.hostPlatform.system;
-  unstableBase = import inputs.nixpkgs-unstable {
+  unstable = import inputs.nixpkgs-unstable {
     inherit system;
-    config.packageOverrides = previous: {
-      pi-coding-agent = previous.pi-coding-agent.overrideAttrs (attrs: {
-        patches = (attrs.patches or [ ]) ++ [ ./ai/pi/host/preserve-card-disclosure.patch ];
-      });
-    };
     config.allowUnfree = true;
-    overlays = [
-      (_final: previous: {
-        pi-coding-agent = previous.pi-coding-agent.overrideAttrs (attrs: {
-          patches = (attrs.patches or [ ]) ++ [
-            ./ai/pi/host/tool-block-outcome.patch
-          ];
-        });
-      })
-    ];
   };
-  piWithPrivateTraces = unstable.pi-coding-agent.overrideAttrs (previous: {
-    patches = (previous.patches or [ ]) ++ [ ./ai/pi/host/private-extension-traces.patch ];
-    postPatch = (previous.postPatch or "") + ''
-      install -m 644 ${./ai/pi/host/extension-diagnostics.ts} packages/coding-agent/src/modes/interactive/extension-diagnostics.ts
-    '';
-  });
+  piWithPrivateTraces = import ./ai/pi/host/managed-pi.nix unstable;
   nuConfigDir =
     if isDarwin && !config.xdg.enable then
       "Library/Application Support/nushell"

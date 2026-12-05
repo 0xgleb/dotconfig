@@ -111,11 +111,14 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          unstable = import inputs.nixpkgs-unstable { inherit system; };
+          unstable = import inputs.nixpkgs-unstable {
+            inherit system;
+            config.allowUnfree = true;
+          };
         in
         import ./scripts/pi-extension-typecheck.nix {
           inherit pkgs;
-          piHost = unstable.pi-coding-agent;
+          piHost = import ./ai/pi/host/managed-pi.nix unstable;
         };
 
       codexSystemCryptoCheck =
