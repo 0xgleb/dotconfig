@@ -35,7 +35,7 @@
  import { getMarkdownTheme, theme } from "../theme/theme.ts";
  import { createMarkdownTransform } from "./markdown-transform.ts";
 +import { formatTranscriptClock } from "../transcript-clock.ts";
-+import { transcriptClockInset, transcriptColumns } from "../transcript-frame.ts";
++import { transcriptClockInset, transcriptColumns, transcriptTextInset } from "../transcript-frame.ts";
  
  const OSC133_ZONE_START = "\x1b]133;A\x07";
  const OSC133_ZONE_END = "\x1b]133;B\x07";
@@ -47,6 +47,24 @@
  	private isStreaming = false;
  	private messageId?: string;
  	private timestamp?: string;
+@@ -59,7 +62,7 @@
+ 		this.hideThinkingBlock = hideThinkingBlock;
+ 		this.markdownTheme = markdownTheme;
+ 		this.hiddenThinkingLabel = hiddenThinkingLabel;
+-		this.outputPad = outputPad;
++		this.outputPad = transcriptTextInset(outputPad);
+ 		this.markdownTransformers = markdownTransformers;
+ 		this.messageId = messageId;
+ 		this.timestamp = timestamp;
+@@ -96,7 +99,7 @@
+ 	}
+ 
+ 	setOutputPad(padding: number): void {
+-		this.outputPad = padding;
++		this.outputPad = transcriptTextInset(padding);
+ 		// Markdown takes its padding at construction.
+ 		this.markdownSlots = [];
+ 		if (this.lastMessage) {
 @@ -140,6 +143,9 @@
  		// line before the first visible block and after each visible thinking run that is followed
  		// by more visible content, while hidden thinking runs without a label contribute nothing.
@@ -99,7 +117,7 @@
  import { keyHint, keyText } from "./keybinding-hints.ts";
  import { createMarkdownTransform } from "./markdown-transform.ts";
 +import { formatTranscriptClock } from "../transcript-clock.ts";
-+import { transcriptClockInset, transcriptColumns } from "../transcript-frame.ts";
++import { transcriptClockInset, transcriptColumns, transcriptTextInset } from "../transcript-frame.ts";
  
  /**
   * Component that renders a custom message entry from extensions.
@@ -124,7 +142,7 @@
 +			const stamp = formatTranscriptClock(this.message.timestamp);
 +			this.addChild({
 +				render: width => [transcriptColumns(
-+					theme.fg("accent", "  Comms round"),
++					theme.fg("accent", " ".repeat(transcriptTextInset(this.outputPad)) + "Comms round"),
 +					stamp ? theme.fg("dim", stamp) : "",
 +					width - transcriptClockInset, "─", row => theme.fg("dim", row),
 +				)],
@@ -132,14 +150,17 @@
 +			});
 +		}
 +		this.box = this.isCommsRound
-+			? new Box(1, 0)
++			? new Box(transcriptTextInset(this.outputPad), 0)
 +			: new Box(1, 1, (t) => theme.bg("customMessageBg", t));
  
  		this.rebuild();
  	}
-@@ -100,10 +118,11 @@
+@@ -98,12 +116,13 @@
+ 		// Default rendering uses our box
+ 		this.addChild(this.box);
  		this.box.clear();
- 		this.box.setPaddingX(this.outputPad);
+-		this.box.setPaddingX(this.outputPad);
++		this.box.setPaddingX(this.isCommsRound ? transcriptTextInset(this.outputPad) : this.outputPad);
  
 -		// Default rendering: label + content
 -		const label = theme.fg("customMessageLabel", `\x1b[1m[${this.message.customType}]\x1b[22m`);
@@ -161,7 +182,7 @@
  import { keyHint, keyText } from "./keybinding-hints.ts";
 +import { formatTranscriptClock } from "../transcript-clock.ts";
 +import { visibleWidth } from "@earendil-works/pi-tui";
-+import { transcriptColumns } from "../transcript-frame.ts";
++import { transcriptColumns, transcriptTextInset } from "../transcript-frame.ts";
 +import { formatToolDuration } from "../../../core/tools/render-utils.ts";
  
  const FALLBACK_PREVIEW_LINES = 10;
@@ -313,7 +334,7 @@
  	}
  
 +	private cardPadding(width: number): number {
-+		return Math.min(Math.max(2, this.outputPad), width < 24 ? 1 : 4);
++		return width < 24 ? 1 : transcriptTextInset(this.outputPad) - 2;
 +	}
 +
 +	private cardHeader(width: number, framed: boolean): string {
@@ -387,14 +408,92 @@
  			this.contentText.setText(this.formatToolExecution());
  			hasContent = true;
  		}
+--- a/packages/coding-agent/src/modes/interactive/components/user-message.ts
++++ b/packages/coding-agent/src/modes/interactive/components/user-message.ts
+@@ -2,6 +2,8 @@
+ import type { MarkdownTransformer } from "../../../core/extensions/types.ts";
+ import { getMarkdownTheme, theme } from "../theme/theme.ts";
+ import { createMarkdownTransform } from "./markdown-transform.ts";
++import { formatTranscriptClock } from "../transcript-clock.ts";
++import { stampTranscriptRows, transcriptTextInset } from "../transcript-frame.ts";
+ 
+ const OSC133_ZONE_START = "\x1b]133;A\x07";
+ const OSC133_ZONE_END = "\x1b]133;B\x07";
+@@ -17,7 +19,8 @@
+ 	private markdownTransformers: readonly MarkdownTransformer[];
+ 	private messageId?: string;
+ 	private timestamp?: string;
+-	private zoneLines?: { source: readonly string[]; lines: string[] };
++	private zoneLines?: { source: readonly string[]; lines: string[]; width: number };
++	private wallTime?: number;
+ 
+ 	constructor(
+ 		text: string,
+@@ -42,19 +45,21 @@
+ 		this.rebuild();
+ 	}
+ 
++	setTranscriptTime(value: number): void {
++		this.wallTime = value;
++		this.zoneLines = undefined;
++	}
++
+ 	private rebuild(): void {
+ 		this.clear();
+-		// The Markdown pads and colors its own background: a Box around it would keep a second full-width copy of every
+-		// line, with identical output.
+ 		this.addChild(
+ 			new Markdown(
+ 				this.text,
+-				this.outputPad,
+-				1,
++				transcriptTextInset(this.outputPad) - 2,
++				0,
+ 				this.markdownTheme,
+ 				{
+ 					color: (content: string) => theme.fg("userMessageText", content),
+-					bgColor: (content: string) => theme.bg("userMessageBg", content),
+ 				},
+ 				{
+ 					preserveOrderedListMarkers: true,
+@@ -72,17 +77,24 @@
+ 	}
+ 
+ 	override render(width: number): readonly string[] {
+-		const lines = super.render(width);
++		const marker = width > 12 ? " " + theme.fg("dim", "▏") : "";
++		const lines = super.render(marker ? width - 2 : width);
+ 		if (lines.length === 0) {
+ 			return lines;
+ 		}
+ 
+ 		// Container output is shared across frames; copy it once per change instead of mutating it.
+-		if (this.zoneLines?.source !== lines) {
+-			const zoned = [...lines];
++		if (this.zoneLines?.source !== lines || this.zoneLines.width !== width) {
++			const content = marker ? lines.map(line => marker + line) : lines;
++			const time = formatTranscriptClock(this.wallTime);
++			const zoned = time ? stampTranscriptRows(content, theme.fg("dim", time), width) : [...content];
+ 			zoned[0] = OSC133_ZONE_START + zoned[0];
+-			zoned[zoned.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + zoned[zoned.length - 1];
+-			this.zoneLines = { source: lines, lines: zoned };
++			if (zoned.length === 1) {
++				zoned[0] += OSC133_ZONE_END + OSC133_ZONE_FINAL;
++			} else {
++				zoned[zoned.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + zoned[zoned.length - 1];
++			}
++			this.zoneLines = { source: lines, width, lines: ["", ...zoned, ""] };
+ 		}
+ 		return this.zoneLines.lines;
+ 	}
 --- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
 +++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
 @@ -188,6 +188,8 @@
  	WorkingStatusIndicator,
  } from "./components/status-indicator.ts";
  import { ThemedText } from "./components/themed-text.ts";
-+import { formatTranscriptClock, placeTranscriptClock } from "./transcript-clock.ts";
-+import { transcriptClockInset } from "./transcript-frame.ts";
++import { formatTranscriptClock } from "./transcript-clock.ts";
++import { stampTranscriptRows } from "./transcript-frame.ts";
  import { ThinkingSelectorComponent } from "./components/thinking-selector.ts";
  import { ToolExecutionComponent } from "./components/tool-execution.ts";
  import { TreeSelectorComponent } from "./components/tree-selector.ts";
@@ -406,41 +505,25 @@
  					this.chatContainer.addChild(this.streamingComponent);
  					this.streamingComponent.updateContent(this.streamingMessage, true);
  					this.ui.requestRender();
-@@ -4101,6 +4104,33 @@
+@@ -4101,6 +4104,17 @@
  		}
  
  		this.chatContainer.addChild(component);
 +	}
 +
-+	private attachMessageClock(component: { render(width: number): readonly string[] }, timestamp: number, paintedFrame = false): void {
++	private attachMessageClock(component: { render(width: number): readonly string[] }, timestamp: number): void {
 +		const clock = formatTranscriptClock(timestamp);
 +		if (!clock) return;
 +		const render = component.render.bind(component);
 +		component.render = width => {
 +			const lines = render(width);
 +			if (component instanceof AssistantMessageComponent && component.hasThinkingClock) return lines;
-+			if (!lines.some(line => visibleWidth(line.replace(/\s/gu, "")) > 0)) return lines;
-+			const inset = width - visibleWidth(clock) - transcriptClockInset;
-+			if (inset < 0) return lines;
-+			const dimClock = theme.fg("dim", clock);
-+			const top = lines[0];
-+			if (paintedFrame && top !== undefined && visibleWidth(top.replace(/\s/gu, "")) === 0) {
-+				return [placeTranscriptClock(top, dimClock, width, visibleWidth, false, true, transcriptClockInset), ...lines.slice(1)];
-+			}
-+			const frame = " ".repeat(inset) + dimClock + " ".repeat(transcriptClockInset);
-+			if (paintedFrame) return [theme.bg("userMessageBg", frame), ...lines];
-+			const first = lines.findIndex(line => visibleWidth(line.replace(/\s/gu, "")) > 0);
-+			const row = lines[first];
-+			if (row !== undefined) {
-+				const candidate = placeTranscriptClock(row, dimClock, width, visibleWidth, false, true, transcriptClockInset);
-+				if (candidate !== row) return [...lines.slice(0, first), candidate, ...lines.slice(first + 1)];
-+			}
-+			return first > 0 ? [...lines.slice(0, first), frame, ...lines.slice(first)] : ["", frame, ...lines];
++			return stampTranscriptRows(lines, theme.fg("dim", clock), width);
 +		};
  	}
  
  	private addMessageToChat(
-@@ -4126,6 +4156,7 @@
+@@ -4126,6 +4140,7 @@
  					message.fullOutputError,
  				);
  				component.setExpanded(this.toolOutputExpanded);
@@ -448,7 +531,7 @@
  				this.chatContainer.addChild(component);
  				break;
  			}
-@@ -4142,6 +4173,7 @@
+@@ -4142,6 +4157,7 @@
  						options?.timestamp,
  					);
  					component.setExpanded(this.toolOutputExpanded);
@@ -456,7 +539,7 @@
  					this.chatContainer.addChild(component);
  				}
  				break;
-@@ -4157,6 +4189,7 @@
+@@ -4157,6 +4173,7 @@
  					options?.timestamp,
  				);
  				component.setExpanded(this.toolOutputExpanded);
@@ -464,7 +547,7 @@
  				this.chatContainer.addChild(component);
  				break;
  			}
-@@ -4171,6 +4204,7 @@
+@@ -4171,6 +4188,7 @@
  					options?.timestamp,
  				);
  				component.setExpanded(this.toolOutputExpanded);
@@ -472,7 +555,7 @@
  				this.chatContainer.addChild(component);
  				break;
  			}
-@@ -4194,6 +4228,7 @@
+@@ -4194,6 +4212,7 @@
  							options?.timestamp,
  						);
  						component.setExpanded(this.toolOutputExpanded);
@@ -480,23 +563,23 @@
  						this.chatContainer.addChild(component);
  						// Render user message separately if present
  						if (skillBlock.userMessage) {
-@@ -4206,6 +4241,7 @@
+@@ -4206,6 +4225,7 @@
  								options?.messageId,
  								options?.timestamp,
  							);
-+							this.attachMessageClock(userComponent, message.timestamp, true);
++							userComponent.setTranscriptTime(message.timestamp);
  							this.chatContainer.addChild(userComponent);
  						}
  					} else {
-@@ -4217,6 +4253,7 @@
+@@ -4217,6 +4237,7 @@
  							options?.messageId,
  							options?.timestamp,
  						);
-+						this.attachMessageClock(userComponent, message.timestamp, true);
++						userComponent.setTranscriptTime(message.timestamp);
  						this.chatContainer.addChild(userComponent);
  					}
  					if (options?.populateHistory) {
-@@ -4236,6 +4273,7 @@
+@@ -4236,6 +4257,7 @@
  					options?.messageId,
  					options?.timestamp,
  				);
