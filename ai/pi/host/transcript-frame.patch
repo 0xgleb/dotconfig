@@ -336,10 +336,10 @@
 +		if (body.length === 0 && this.imageComponents.length === 0) return [];
 +
 +		const lines: string[] = ["", this.cardHeader(framed ? width - 2 : width, framed)];
-+		const edge = theme.fg("dim", "│");
++		const edge = theme.fg("borderMuted", "│");
 +		const left = " " + edge + " ".repeat(padding);
 +		const blank = left + " ".repeat(bodyWidth + padding) + edge;
-+		const airy = framed && body.filter(row => row.trim().length !== 0).length > 2;
++		const airy = framed && this.expanded && body.filter(row => row.trim().length !== 0).length > 2;
 +		this.bodyTop = airy ? 3 : 2;
 +		if (airy) lines.push(blank);
 +		for (const row of body) {
@@ -347,7 +347,7 @@
 +			lines.push(framed ? left + row + trailing + edge : row);
 +		}
 +		if (airy) lines.push(blank);
-+		if (framed) lines.push(" " + theme.fg("dim", "╰" + "─".repeat(width - 4) + "╯"));
++		if (framed) lines.push(" " + theme.fg("borderMuted", "╰" + "─".repeat(width - 4) + "╯"));
 +		// Terminal graphics are opaque, so leave their rows outside the text frame.
 +		for (let i = 0; i < this.imageComponents.length; i++) {
 +			for (const row of this.imageSpacers[i]?.render(width) ?? []) lines.push(row);
@@ -391,7 +391,7 @@
 +			: this.result?.isError
 +				? theme.fg(blocked ? "warning" : "error", blocked ? "▲" : "✕")
 +				: theme.fg("muted", "✓");
-+		const timed = duration === undefined ? undefined : theme.fg("muted", "Took " + formatToolDuration(duration));
++		const timed = duration === undefined ? undefined : theme.fg("muted", formatToolDuration(duration));
 +		const timestamp = clock && theme.fg("dim", clock);
 +		const timeout = !withheld && this.toolName === "bash" && typeof this.args?.timeout === "number"
 +			? theme.fg("dim", "timeout " + this.args.timeout + "s")
@@ -400,7 +400,7 @@
 +		const standard = [detail, timeout, outcome, timed, timestamp].filter(Boolean).join("  ");
 +		const regular = [detail, outcome, timed, timestamp].filter(Boolean).join("  ");
 +		const compact = [detail, outcome, timestamp].filter(Boolean).join(" ");
-+		const rail = (line: string) => theme.fg("dim", line);
++		const rail = (line: string) => theme.fg("borderMuted", line);
 +		const inset = this.openSummary && width >= 14 ? Math.min(this.cardPadding(width) + 2, width - 4) : 0;
 +		const available = framed ? width - 6 : width - inset - (inset ? 4 : 0);
 +		const subjectMargin = subject ? Math.min(withheld ? 44 : 28, visibleWidth(left)) : 5;

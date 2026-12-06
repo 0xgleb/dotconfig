@@ -67,8 +67,8 @@ for (const width of [42, 80, 107]) {
     const joined = [...first, ...second]
     assert.equal(first[0], "")
     assert.equal(second[0], "")
-    assert.match(first[1], /^ ╭─ .*Read.*Took 0\.6s.*03:04:05 ─╮$/u)
-    assert.match(second[1], /^ ╭─ .*Nushell.*Took 0\.6s.*03:04:05 ─╮$/u)
+    assert.match(first[1], /^ ╭─ .*Read.*0\.6s.*03:04:05 ─╮$/u)
+    assert.match(second[1], /^ ╭─ .*Nushell.*0\.6s.*03:04:05 ─╮$/u)
     assert.equal(visibleWidth(first[1]), width - 1)
     assert.equal(visibleWidth(second[1]), width - 1)
     assert.match(first.at(-1), /^ ╰─+╯$/u)
@@ -241,4 +241,23 @@ test("settled withheld shell results show their original status and disclose dia
       /Keep the full diagnostic\./u,
     )
   }
+})
+
+test("the shared frame reserves breathing room for expanded content, not collapsed previews", () => {
+  const component = make("fixture", {
+    ...frame("default", "Fixture"),
+    renderResult: () => ({
+      render: () => ["First result", "Second result"],
+      invalidate() {},
+    }),
+  })
+  component.updateResult({ content: [], isError: false, startedAt: start })
+  const compact = lines(component, 80)
+  assert.match(compact[2], /tool body/u)
+  assert.match(compact.at(-2), /Second result/u)
+  component.setExpanded(true)
+  const expanded = lines(component, 80)
+  assert.match(expanded[2], /^ │ +│$/u)
+  assert.match(expanded.at(-2), /^ │ +│$/u)
+  assert.equal(expanded.length, compact.length + 2)
 })
