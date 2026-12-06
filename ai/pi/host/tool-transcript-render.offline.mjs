@@ -223,8 +223,8 @@ test("settled withheld shell results show their original status and disclose dia
     assert.match(
       rows[1],
       isError
-        ? /Command failed · output withheld/u
-        : /Command succeeded · output withheld/u,
+        ? /Output withheld · command failed/u
+        : /Output withheld · command succeeded/u,
     )
     assert.match(rows[1], /03:04:05/u)
     component.setExpanded(true)
