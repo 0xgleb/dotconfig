@@ -176,7 +176,12 @@
  		let text: string;
 --- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
 +++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
-@@ -19,6 +19,10 @@
+@@ -1,3 +1,4 @@
++import { isAbsolute, relative } from "node:path";
+ import {
+ 	Box,
+ 	type Component,
+@@ -19,6 +20,10 @@
  import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
  import { theme } from "../theme/theme.ts";
  import { keyHint, keyText } from "./keybinding-hints.ts";
@@ -187,18 +192,21 @@
  
  const FALLBACK_PREVIEW_LINES = 10;
  
-@@ -33,7 +37,9 @@
+@@ -33,7 +38,12 @@
  	private contentText: Text;
  	private contentTextRegion: MouseRegion;
  	private selfRenderContainer: Container;
 -	private selfRenderHeight = 0;
 +	private bodyHeight = 0;
 +	private bodyTop = 2;
++	private bodyInset = 0;
++	private openSummary = false;
++	private editChanges = "";
 +	private readonly framedBody = new Container();
  	private callRendererComponent?: Component;
  	private resultRendererComponent?: Component;
  	private rendererState: any = {};
-@@ -53,6 +59,7 @@
+@@ -53,6 +63,7 @@
  	private ui: TUI;
  	private cwd: string;
  	private executionStarted = false;
@@ -206,7 +214,7 @@
  	private argsComplete = false;
  	/** `updateArgs()` ran since the last display update; the next render applies it. */
  	private argsPending = false;
-@@ -84,21 +91,17 @@
+@@ -84,21 +95,17 @@
  		this.ui = ui;
  		this.cwd = cwd;
  
@@ -232,7 +240,7 @@
  
  		this.updateDisplay();
  	}
-@@ -137,7 +140,8 @@
+@@ -137,7 +144,8 @@
  			showImages: this.showImages,
  			isError: this.result?.isError ?? false,
  			durationMs: this.isPartial ? undefined : this.result?.durationMs,
@@ -242,7 +250,7 @@
  			keyText,
  			keyHint,
  		};
-@@ -181,8 +185,9 @@
+@@ -181,8 +189,9 @@
  		this.ui.requestRender();
  	}
  
@@ -253,7 +261,7 @@
  		this.updateDisplay();
  		this.ui.requestRender();
  	}
-@@ -200,9 +205,12 @@
+@@ -200,10 +209,15 @@
  			isError: boolean;
  			/** Execution time of a final result. */
  			durationMs?: number;
@@ -264,31 +272,26 @@
  	): void {
 +		this.startedAt ??= result.startedAt;
  		this.result = result;
++		const diff = result.details?.diff;
++		this.editChanges = this.toolName === "edit" && typeof diff === "string" ? this.editDiffCounts(diff) : "";
  		this.isPartial = isPartial;
  		this.updateDisplay();
-@@ -239,65 +247,90 @@
+ 	}
+@@ -239,65 +254,147 @@
  
  	override render(width: number): readonly string[] {
  		if (this.argsPending) this.updateDisplay();
 -		if (this.hideComponent) {
 -			return [];
 -		}
-+		if (this.hideComponent) return [];
- 
+-
 -		if (this.hasRendererDefinition() && this.getRenderShell() === "self") {
 -			const contentLines = this.selfRenderContainer.render(width);
 -			this.selfRenderHeight = contentLines.length;
 -			if (contentLines.length === 0 && this.imageComponents.length === 0) {
 -				return [];
 -			}
-+		const framed = width >= 12;
-+		const padding = framed ? this.cardPadding(width) : 0;
-+		const inset = framed ? padding + 2 : 0;
-+		const bodyWidth = width - inset * 2;
-+		const body = this.framedBody.render(bodyWidth);
-+		this.bodyHeight = body.length;
-+		if (body.length === 0 && this.imageComponents.length === 0) return [];
- 
+-
 -			const lines: string[] = [];
 -			if (contentLines.length > 0) {
 -				lines.push("");
@@ -306,17 +309,39 @@
 -				}
 -			}
 -			return lines;
+-		}
+-
+-		return super.render(width);
++		if (this.hideComponent) return [];
++
++		const withheld = this.outputWithheld();
++		this.openSummary = !this.expanded && (withheld || (
++			this.toolName === "edit" && !this.isPartial && this.result?.isError === false && !!this.editPath()
++		));
++		if (this.openSummary) {
++			this.bodyHeight = 0;
++			return ["", this.cardHeader(width, false)];
++		}
++		const framed = width >= 12;
++		const padding = framed ? this.cardPadding(width) : 0;
++		const inset = framed ? padding + 2 : 0;
++		this.bodyInset = inset;
++		const bodyWidth = width - inset * 2;
++		const body = this.framedBody.render(bodyWidth);
++		this.bodyHeight = body.length;
++		if (body.length === 0 && this.imageComponents.length === 0) return [];
++
 +		const lines: string[] = ["", this.cardHeader(framed ? width - 2 : width, framed)];
 +		const edge = theme.fg("dim", "│");
 +		const left = " " + edge + " ".repeat(padding);
 +		const blank = left + " ".repeat(bodyWidth + padding) + edge;
-+		const airy = framed && body.filter(row => row.trim().length !== 0).length > 2;
++		const airy = framed && (this.toolName === "edit" || body.filter(row => row.trim().length !== 0).length > 2);
 +		this.bodyTop = airy ? 3 : 2;
 +		if (airy) lines.push(blank);
 +		for (const row of body) {
 +			const trailing = " ".repeat(Math.max(0, bodyWidth - visibleWidth(row)) + padding);
 +			lines.push(framed ? left + row + trailing + edge : row);
- 		}
++		}
 +		if (airy) lines.push(blank);
 +		if (framed) lines.push(" " + theme.fg("dim", "╰" + "─".repeat(width - 4) + "╯"));
 +		// Terminal graphics are opaque, so leave their rows outside the text frame.
@@ -326,15 +351,41 @@
 +		}
 +		return lines;
 +	}
- 
--		return super.render(width);
++
 +	private cardBody(): Component {
 +		if (!this.hasRendererDefinition()) return this.contentTextRegion;
 +		return this.getRenderShell() === "self" ? this.selfRenderContainer : this.contentBox;
- 	}
- 
++	}
++
 +	private cardPadding(width: number): number {
 +		return width < 24 ? 1 : transcriptTextInset(this.outputPad) - 2;
++	}
++
++	private editDiffCounts(diff: string): string {
++		let added = 0;
++		let removed = 0;
++		for (const line of diff.split("\n")) {
++			if (line.startsWith("+") && !line.startsWith("+++")) added++;
++			if (line.startsWith("-") && !line.startsWith("---")) removed++;
++		}
++		return added || removed
++			? theme.fg("toolDiffAdded", "+" + added) + " / " + theme.fg("toolDiffRemoved", "-" + removed)
++			: "";
++	}
++
++	private editPath(): string {
++		const path = this.args?.path ?? this.args?.file_path;
++		if (typeof path !== "string") return "";
++		const local = isAbsolute(path) ? relative(this.cwd, path) : path;
++		const display = local && local !== ".." && !local.startsWith("../") ? local : path;
++		return display.replace(/[\x00-\x1f\x7f-\x9f]/gu, " ");
++	}
++
++	private outputWithheld(): boolean {
++		// The guard keeps its original status and instructions; this affects display only.
++		const text = this.result?.content[0]?.text;
++		return !this.isPartial && typeof text === "string" &&
++			/^Tool executed before result filtering\. Original tool status: (?:error|success)\. Result content was withheld by classified workflow policy\./u.test(text);
 +	}
 +
 +	private cardHeader(width: number, framed: boolean): string {
@@ -342,6 +393,15 @@
 +		const label = name.charAt(0).toUpperCase() + name.slice(1);
 +		const icons: Record<string, string> = { bash: "󰆍", read: "󰈙", edit: "󰏫", write: "󰆓" };
 +		const title = theme.fg("toolTitle", theme.bold((icons[this.toolName] ?? "◇") + " " + label));
++		const command = this.toolName === "bash" && typeof this.args?.command === "string"
++			? this.args.command.split("\n").find((line: string) => line.trim())?.trim().replace(/[\x00-\x1f\x7f-\x9f]/gu, " ")
++			: undefined;
++		const path = this.toolName === "edit" ? this.editPath() : "";
++		const withheld = this.outputWithheld();
++		const subject = withheld
++			? theme.fg("warning", "Output withheld · " + (this.result?.isError ? "command failed" : "command succeeded"))
++			: path ? theme.fg("accent", path) : command ? theme.fg("toolOutput", command) : "";
++		const left = subject ? title + "  " + subject : title;
 +		const duration = this.isPartial ? undefined : this.result?.durationMs;
 +		const clock = formatTranscriptClock(this.startedAt);
 +		const blocked = this.result?.details?.blockedBeforeExecution === true;
@@ -351,21 +411,33 @@
 +				: theme.fg("muted", "✓");
 +		const timed = duration === undefined ? undefined : theme.fg("muted", "Took " + formatToolDuration(duration));
 +		const timestamp = clock && theme.fg("dim", clock);
-+		const standard = [outcome, timed, timestamp].filter(Boolean).join("  ");
-+		const compact = [outcome, timestamp].filter(Boolean).join(" ");
++		const timeout = !withheld && this.toolName === "bash" && typeof this.args?.timeout === "number"
++			? theme.fg("dim", "timeout " + this.args.timeout + "s")
++			: undefined;
++		const counts = path && !withheld ? this.editChanges : "";
++		const standard = [counts, timeout, outcome, timed, timestamp].filter(Boolean).join("  ");
++		const regular = [counts, outcome, timed, timestamp].filter(Boolean).join("  ");
++		const compact = [counts, outcome, timestamp].filter(Boolean).join(" ");
 +		const rail = (line: string) => theme.fg("dim", line);
-+		if (!framed) return transcriptColumns(title, timestamp ?? "", width);
-+		const available = width - 6;
-+		const right = visibleWidth(standard) + 5 <= available ? standard
-+			: visibleWidth(compact) + 3 <= available ? compact : timestamp ?? "";
-+		return " " + rail("╭─") + " " + transcriptColumns(title, right, available, "─", rail) + " " + rail("─╮");
-+	}
-+
++		const inset = this.openSummary && width >= 14 ? Math.min(this.cardPadding(width) + 2, width - 4) : 0;
++		const available = framed ? width - 6 : width - inset - (inset ? 4 : 0);
++		const subjectMargin = subject ? Math.min(withheld ? 44 : 28, visibleWidth(left)) : 5;
++		const right = visibleWidth(standard) + subjectMargin + 2 <= available ? standard
++			: visibleWidth(regular) + Math.min(subjectMargin, 18) + 2 <= available ? regular
++			: visibleWidth(compact) + Math.min(subjectMargin, 14) + 2 <= available ? compact : timestamp ?? "";
++		if (!framed) return " ".repeat(inset) + transcriptColumns(left, right, available);
++		return " " + rail("╭─") + " " + transcriptColumns(left, right, available, "─", rail) + " " + rail("─╮");
+ 	}
+ 
  	override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {
 -		if (!this.hasRendererDefinition() || this.getRenderShell() !== "self") return super.handleMouse(event);
 -		if (event.y <= 0 || event.y > this.selfRenderHeight) return undefined;
 -		return this.selfRenderContainer.handleMouse({
-+		const inset = event.width >= 12 ? this.cardPadding(event.width) + 2 : 0;
++		if (this.openSummary && event.y === 1 && event.type === "click" && event.button === "left") {
++			this.setExpanded(true);
++			return { handled: true, target: { component: this, originX: 0, originY: 0, width: event.width, height: event.height } };
++		}
++		const inset = this.bodyInset;
 +		if (event.y < this.bodyTop || event.y >= this.bodyHeight + this.bodyTop || event.x < inset || event.x >= event.width - inset) {
 +			return undefined;
 +		}
@@ -399,7 +471,7 @@
  			renderContainer.clear();
  
  			const callRenderer = this.getCallRenderer();
-@@ -347,8 +380,6 @@
+@@ -347,8 +444,6 @@
  				}
  			}
  		} else {
@@ -410,7 +482,9 @@
  		}
 --- a/packages/coding-agent/src/modes/interactive/components/user-message.ts
 +++ b/packages/coding-agent/src/modes/interactive/components/user-message.ts
-@@ -2,6 +2,8 @@
+@@ -1,7 +1,9 @@
+-import { Container, Markdown, type MarkdownTheme } from "@earendil-works/pi-tui";
++import { visibleWidth, Container, Markdown, type MarkdownTheme } from "@earendil-works/pi-tui";
  import type { MarkdownTransformer } from "../../../core/extensions/types.ts";
  import { getMarkdownTheme, theme } from "../theme/theme.ts";
  import { createMarkdownTransform } from "./markdown-transform.ts";
@@ -447,7 +521,7 @@
  				this.text,
 -				this.outputPad,
 -				1,
-+				transcriptTextInset(this.outputPad) - 2,
++				transcriptTextInset(this.outputPad) - 1,
 +				0,
  				this.markdownTheme,
  				{
@@ -456,13 +530,13 @@
  				},
  				{
  					preserveOrderedListMarkers: true,
-@@ -72,17 +77,24 @@
+@@ -72,17 +77,29 @@
  	}
  
  	override render(width: number): readonly string[] {
 -		const lines = super.render(width);
-+		const marker = width > 12 ? " " + theme.fg("dim", "▏") : "";
-+		const lines = super.render(marker ? width - 2 : width);
++		const inset = width > 12 ? " " : "";
++		const lines = super.render(width - inset.length * 2);
  		if (lines.length === 0) {
  			return lines;
  		}
@@ -471,9 +545,14 @@
 -		if (this.zoneLines?.source !== lines) {
 -			const zoned = [...lines];
 +		if (this.zoneLines?.source !== lines || this.zoneLines.width !== width) {
-+			const content = marker ? lines.map(line => marker + line) : lines;
++			const content = lines.map(line => inset + line);
 +			const time = formatTranscriptClock(this.wallTime);
-+			const zoned = time ? stampTranscriptRows(content, theme.fg("dim", time), width) : [...content];
++			const stamped = time ? stampTranscriptRows(content, theme.fg("dim", time), width) : content;
++			const zoned = stamped.map(row => {
++				const surface = row.slice(inset.length);
++				const pad = Math.max(0, width - inset.length * 2 - visibleWidth(surface));
++				return inset + theme.bg("userMessageBg", surface + " ".repeat(pad));
++			});
  			zoned[0] = OSC133_ZONE_START + zoned[0];
 -			zoned[zoned.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + zoned[zoned.length - 1];
 -			this.zoneLines = { source: lines, lines: zoned };
@@ -587,3 +666,41 @@
  				this.chatContainer.addChild(assistantComponent);
  				break;
  			}
+--- a/packages/coding-agent/src/core/tools/renderers/bash.ts
++++ b/packages/coding-agent/src/core/tools/renderers/bash.ts
+@@ -33,6 +33,7 @@
+ 	options: ToolRenderResultOptions,
+ 	showImages: boolean,
+ 	timerText: string | undefined,
++	hostFrame: boolean,
+ ): void {
+ 	component.clear();
+ 
+@@ -50,15 +51,16 @@
+ 	}
+ 
+ 	if (output) {
++		if (hostFrame) component.addChild(new Text(theme.fg("dim", "── Output"), 0, 0));
+ 		const styledOutput = output
+ 			.split("\n")
+ 			.map((line) => theme.fg("toolOutput", line))
+ 			.join("\n");
+ 
+ 		if (options.expanded) {
+-			component.addChild(new Text(`\n${styledOutput}`, 0, 0));
++			component.addChild(new Text(hostFrame ? styledOutput : `\n${styledOutput}`, 0, 0));
+ 		} else {
+-			component.addChild(new Spacer(1));
++			if (!hostFrame) component.addChild(new Spacer(1));
+ 			component.addChild(
+ 				new VisualLinePreview({
+ 					text: styledOutput,
+@@ -106,7 +108,7 @@
+ 		renderResult(result, options, _theme, context) {
+ 			const timerText = toolTimerText(context, options.isPartial);
+ 			const component = (context.lastComponent as Container | undefined) ?? new Container();
+-			rebuildBashResultRenderComponent(component, result as any, options, context.showImages, timerText);
++			rebuildBashResultRenderComponent(component, result as any, options, context.showImages, timerText, context.hostToolFrame === true);
+ 			component.invalidate();
+ 			return component;
+ 		},
