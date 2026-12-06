@@ -165,8 +165,16 @@ test("prose and its clock share a row without removing the gap above", () => {
   assert.match(result[1], /^ Assistant prose +03:04:05 {4}$/u)
 })
 
-test("settled edits use one open row and click reveals the padded diff", () => {
-  const component = make("edit", frame("default", "Edit"))
+test("any renderer can supply a shared compact row; disclosure keeps its body", () => {
+  const renderer = {
+    ...frame("default", "Fixture"),
+    summarize: () => ({ subject: "src/wide-界.md", detail: "+1 / -1" }),
+    renderResult: (_result, { expanded }) => ({
+      render: () => (expanded ? ["Expanded tail", "Row two", "Row three"] : []),
+      invalidate() {},
+    }),
+  }
+  const component = make("fixture", renderer)
   component.updateArgs({ path: "/fixture/src/wide-界.md" })
   component.updateResult({
     content: [],
@@ -179,7 +187,7 @@ test("settled edits use one open row and click reveals the padded diff", () => {
     const [gap, title, ...rest] = lines(component, width)
     assert.equal(gap, "")
     assert.equal(rest.length, 0)
-    assert.match(title, /Edit +src\/wide-界\.md/u)
+    assert.match(title, /Fixture +src\/wide-界(?:\.md|\.…)/u)
     assert.match(title, /\+1 \/ -1/u)
     assert.match(title, /03:04:05$/u)
     assert.equal(visibleWidth(title), width - 4)
@@ -195,7 +203,7 @@ test("settled edits use one open row and click reveals the padded diff", () => {
     })?.handled,
   )
   const expanded = lines(component, 80)
-  assert.match(expanded[1], /^ ╭─ .*Edit/u)
+  assert.match(expanded[1], /^ ╭─ .*Fixture/u)
   assert.match(expanded[2], /^ │ +│$/u)
   assert.ok(expanded.some(row => row.includes("Expanded tail")))
 })

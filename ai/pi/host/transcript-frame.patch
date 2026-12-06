@@ -9,12 +9,23 @@
  }
  
  /**
-@@ -695,7 +697,7 @@
+@@ -618,6 +620,10 @@
+ 	/** Optional provider-side constrained sampling request for this tool. Set false to explicitly disable it, equivalent to leaving it undefined. */
+ 	constrainedSampling?: false | ConstrainedSamplingConfig;
+ 	/** Controls whether ToolExecutionComponent renders the standard colored shell or the tool renders its own framing. */
++	/** The shared transcript card may show this instead of the expanded body after a successful call. */
++	summarize?: (args: Static<TParams>, details: TDetails | undefined, theme: Theme, cwd: string) =>
++		{ subject: string; detail?: string } | undefined;
++
+ 	renderShell?: "default" | "self";
+ 
+ 	/** Optional compatibility shim to prepare raw tool call arguments before schema validation. Must return an object conforming to TParams. */
+@@ -695,7 +701,7 @@
  
  type AnyToolDefinition = ToolDefinition<any, any, any>;
  
 -export type ToolRenderers = Pick<AnyToolDefinition, "renderShell" | "renderCall" | "renderResult">;
-+export type ToolRenderers = Pick<AnyToolDefinition, "renderShell" | "renderCall" | "renderResult"> & Partial<Pick<AnyToolDefinition, "label">>;
++export type ToolRenderers = Pick<AnyToolDefinition, "renderShell" | "renderCall" | "renderResult" | "summarize"> & Partial<Pick<AnyToolDefinition, "label">>;
  
  /**
   * Chooses how calls to a tool are drawn, including tools that are not registered. `next()` returns
@@ -176,12 +187,7 @@
  		let text: string;
 --- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
 +++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
-@@ -1,3 +1,4 @@
-+import { isAbsolute, relative } from "node:path";
- import {
- 	Box,
- 	type Component,
-@@ -19,6 +20,10 @@
+@@ -19,6 +19,10 @@
  import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
  import { theme } from "../theme/theme.ts";
  import { keyHint, keyText } from "./keybinding-hints.ts";
@@ -192,7 +198,7 @@
  
  const FALLBACK_PREVIEW_LINES = 10;
  
-@@ -33,7 +38,12 @@
+@@ -33,7 +37,12 @@
  	private contentText: Text;
  	private contentTextRegion: MouseRegion;
  	private selfRenderContainer: Container;
@@ -201,12 +207,12 @@
 +	private bodyTop = 2;
 +	private bodyInset = 0;
 +	private openSummary = false;
-+	private editChanges = "";
++	private summary?: { subject: string; detail?: string };
 +	private readonly framedBody = new Container();
  	private callRendererComponent?: Component;
  	private resultRendererComponent?: Component;
  	private rendererState: any = {};
-@@ -53,6 +63,7 @@
+@@ -53,6 +62,7 @@
  	private ui: TUI;
  	private cwd: string;
  	private executionStarted = false;
@@ -214,7 +220,7 @@
  	private argsComplete = false;
  	/** `updateArgs()` ran since the last display update; the next render applies it. */
  	private argsPending = false;
-@@ -84,21 +95,17 @@
+@@ -84,21 +94,17 @@
  		this.ui = ui;
  		this.cwd = cwd;
  
@@ -240,7 +246,7 @@
  
  		this.updateDisplay();
  	}
-@@ -137,7 +144,8 @@
+@@ -137,7 +143,8 @@
  			showImages: this.showImages,
  			isError: this.result?.isError ?? false,
  			durationMs: this.isPartial ? undefined : this.result?.durationMs,
@@ -250,7 +256,7 @@
  			keyText,
  			keyHint,
  		};
-@@ -181,8 +189,9 @@
+@@ -181,8 +188,9 @@
  		this.ui.requestRender();
  	}
  
@@ -261,7 +267,7 @@
  		this.updateDisplay();
  		this.ui.requestRender();
  	}
-@@ -200,10 +209,15 @@
+@@ -200,9 +208,12 @@
  			isError: boolean;
  			/** Execution time of a final result. */
  			durationMs?: number;
@@ -272,12 +278,9 @@
  	): void {
 +		this.startedAt ??= result.startedAt;
  		this.result = result;
-+		const diff = result.details?.diff;
-+		this.editChanges = this.toolName === "edit" && typeof diff === "string" ? this.editDiffCounts(diff) : "";
  		this.isPartial = isPartial;
  		this.updateDisplay();
- 	}
-@@ -239,65 +254,147 @@
+@@ -239,65 +250,126 @@
  
  	override render(width: number): readonly string[] {
  		if (this.argsPending) this.updateDisplay();
@@ -315,9 +318,10 @@
 +		if (this.hideComponent) return [];
 +
 +		const withheld = this.outputWithheld();
-+		this.openSummary = !this.expanded && (withheld || (
-+			this.toolName === "edit" && !this.isPartial && this.result?.isError === false && !!this.editPath()
-+		));
++		this.summary = !this.isPartial && this.result?.isError === false && !this.imageComponents.length
++			? this.toolDefinition?.summarize?.(this.args, this.result.details, theme, this.cwd)
++			: undefined;
++		this.openSummary = !this.expanded && (withheld || !!this.summary);
 +		if (this.openSummary) {
 +			this.bodyHeight = 0;
 +			return ["", this.cardHeader(width, false)];
@@ -335,7 +339,7 @@
 +		const edge = theme.fg("dim", "│");
 +		const left = " " + edge + " ".repeat(padding);
 +		const blank = left + " ".repeat(bodyWidth + padding) + edge;
-+		const airy = framed && (this.toolName === "edit" || body.filter(row => row.trim().length !== 0).length > 2);
++		const airy = framed && body.filter(row => row.trim().length !== 0).length > 2;
 +		this.bodyTop = airy ? 3 : 2;
 +		if (airy) lines.push(blank);
 +		for (const row of body) {
@@ -361,26 +365,6 @@
 +		return width < 24 ? 1 : transcriptTextInset(this.outputPad) - 2;
 +	}
 +
-+	private editDiffCounts(diff: string): string {
-+		let added = 0;
-+		let removed = 0;
-+		for (const line of diff.split("\n")) {
-+			if (line.startsWith("+") && !line.startsWith("+++")) added++;
-+			if (line.startsWith("-") && !line.startsWith("---")) removed++;
-+		}
-+		return added || removed
-+			? theme.fg("toolDiffAdded", "+" + added) + " / " + theme.fg("toolDiffRemoved", "-" + removed)
-+			: "";
-+	}
-+
-+	private editPath(): string {
-+		const path = this.args?.path ?? this.args?.file_path;
-+		if (typeof path !== "string") return "";
-+		const local = isAbsolute(path) ? relative(this.cwd, path) : path;
-+		const display = local && local !== ".." && !local.startsWith("../") ? local : path;
-+		return display.replace(/[\x00-\x1f\x7f-\x9f]/gu, " ");
-+	}
-+
 +	private outputWithheld(): boolean {
 +		// The guard keeps its original status and instructions; this affects display only.
 +		const text = this.result?.content[0]?.text;
@@ -393,14 +377,12 @@
 +		const label = name.charAt(0).toUpperCase() + name.slice(1);
 +		const icons: Record<string, string> = { bash: "󰆍", read: "󰈙", edit: "󰏫", write: "󰆓" };
 +		const title = theme.fg("toolTitle", theme.bold((icons[this.toolName] ?? "◇") + " " + label));
-+		const command = this.toolName === "bash" && typeof this.args?.command === "string"
-+			? this.args.command.split("\n").find((line: string) => line.trim())?.trim().replace(/[\x00-\x1f\x7f-\x9f]/gu, " ")
-+			: undefined;
-+		const path = this.toolName === "edit" ? this.editPath() : "";
++
++		const summary = this.summary;
 +		const withheld = this.outputWithheld();
 +		const subject = withheld
 +			? theme.fg("warning", "Output withheld · " + (this.result?.isError ? "command failed" : "command succeeded"))
-+			: path ? theme.fg("accent", path) : command ? theme.fg("toolOutput", command) : "";
++			: summary?.subject ?? "";
 +		const left = subject ? title + "  " + subject : title;
 +		const duration = this.isPartial ? undefined : this.result?.durationMs;
 +		const clock = formatTranscriptClock(this.startedAt);
@@ -414,10 +396,10 @@
 +		const timeout = !withheld && this.toolName === "bash" && typeof this.args?.timeout === "number"
 +			? theme.fg("dim", "timeout " + this.args.timeout + "s")
 +			: undefined;
-+		const counts = path && !withheld ? this.editChanges : "";
-+		const standard = [counts, timeout, outcome, timed, timestamp].filter(Boolean).join("  ");
-+		const regular = [counts, outcome, timed, timestamp].filter(Boolean).join("  ");
-+		const compact = [counts, outcome, timestamp].filter(Boolean).join(" ");
++		const detail = withheld ? undefined : summary?.detail;
++		const standard = [detail, timeout, outcome, timed, timestamp].filter(Boolean).join("  ");
++		const regular = [detail, outcome, timed, timestamp].filter(Boolean).join("  ");
++		const compact = [detail, outcome, timestamp].filter(Boolean).join(" ");
 +		const rail = (line: string) => theme.fg("dim", line);
 +		const inset = this.openSummary && width >= 14 ? Math.min(this.cardPadding(width) + 2, width - 4) : 0;
 +		const available = framed ? width - 6 : width - inset - (inset ? 4 : 0);
@@ -471,7 +453,7 @@
  			renderContainer.clear();
  
  			const callRenderer = this.getCallRenderer();
-@@ -347,8 +444,6 @@
+@@ -347,8 +419,6 @@
  				}
  			}
  		} else {
@@ -489,7 +471,7 @@
  import { getMarkdownTheme, theme } from "../theme/theme.ts";
  import { createMarkdownTransform } from "./markdown-transform.ts";
 +import { formatTranscriptClock } from "../transcript-clock.ts";
-+import { stampTranscriptRows, transcriptTextInset } from "../transcript-frame.ts";
++import { transcriptClockInset, transcriptColumns, transcriptTextInset } from "../transcript-frame.ts";
  
  const OSC133_ZONE_START = "\x1b]133;A\x07";
  const OSC133_ZONE_END = "\x1b]133;B\x07";
@@ -530,7 +512,7 @@
  				},
  				{
  					preserveOrderedListMarkers: true,
-@@ -72,17 +77,29 @@
+@@ -72,17 +77,31 @@
  	}
  
  	override render(width: number): readonly string[] {
@@ -545,14 +527,16 @@
 -		if (this.zoneLines?.source !== lines) {
 -			const zoned = [...lines];
 +		if (this.zoneLines?.source !== lines || this.zoneLines.width !== width) {
-+			const content = lines.map(line => inset + line);
++			const paint = (row: string) => {
++				const pad = Math.max(0, width - inset.length * 2 - visibleWidth(row));
++				return inset + theme.bg("userMessageBg", row + " ".repeat(pad));
++			};
 +			const time = formatTranscriptClock(this.wallTime);
-+			const stamped = time ? stampTranscriptRows(content, theme.fg("dim", time), width) : content;
-+			const zoned = stamped.map(row => {
-+				const surface = row.slice(inset.length);
-+				const pad = Math.max(0, width - inset.length * 2 - visibleWidth(surface));
-+				return inset + theme.bg("userMessageBg", surface + " ".repeat(pad));
-+			});
++			const clock = time ? theme.fg("muted", time) : "";
++			const widthInside = Math.max(1, width - inset.length - transcriptClockInset);
++			const label = " ".repeat(Math.min(transcriptTextInset(this.outputPad) - inset.length, Math.max(0, widthInside - 3))) + theme.fg("accent", "You");
++			const title = transcriptColumns(label, clock, widthInside);
++			const zoned = [paint(title), ...lines.map(paint)];
  			zoned[0] = OSC133_ZONE_START + zoned[0];
 -			zoned[zoned.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + zoned[zoned.length - 1];
 -			this.zoneLines = { source: lines, lines: zoned };

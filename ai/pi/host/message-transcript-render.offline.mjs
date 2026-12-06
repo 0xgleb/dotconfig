@@ -21,17 +21,19 @@ const time = "03:04:05"
 
 for (const width of [42, 60, 107]) {
   test(
-    "user message has a quiet surface, inline clock and outside turn spacing at " +
+    "user message has a quiet surface, a You label and a stable clock at " +
       width,
     () => {
       const prompt = new UserMessageComponent("Short prompt")
       prompt.setTranscriptTime(stamp)
-      const [before, line, after] = prompt.render(width)
+      const [before, heading, line, after] = prompt.render(width)
       assert.equal(before, "")
       assert.equal(after, "")
-      assert.match(line, /^\x1b\]133;A\x07.*\x1b\]133;B\x07\x1b\]133;C\x07$/u)
-      const text = strip(line)
-      assert.match(text, /^    Short prompt +03:04:05 {4}$/u)
+      assert.match(heading, /^\x1b\]133;A\x07/u)
+      assert.match(line, /^\x1b\]133;B\x07\x1b\]133;C\x07/u)
+      const text = strip(heading)
+      assert.match(text, /^    You +03:04:05 {3}$/u)
+      assert.match(strip(line), /^    Short prompt/u)
       assert.equal(visibleWidth(text.slice(0, text.indexOf(time))), width - 12)
       assert.match(line, /\x1b\[48;/u)
     },
