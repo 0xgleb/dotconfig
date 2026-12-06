@@ -66,8 +66,9 @@ export default function compactRead(pi: ExtensionAPI): void {
       ])
     },
 
-    renderCall(args, theme) {
-      let text = theme.fg("toolTitle", theme.bold("read "))
+    renderCall(args, theme, context) {
+      const framed = "hostToolFrame" in context && context.hostToolFrame
+      let text = framed ? "" : theme.fg("toolTitle", theme.bold("read "))
       text += theme.fg("accent", args.path)
       if (args.offset || args.limit) {
         const ranges = [
@@ -121,13 +122,10 @@ export default function compactRead(pi: ExtensionAPI): void {
       ])
     },
 
-    renderCall(args, theme) {
-      return new Text(
-        theme.fg("toolTitle", theme.bold("edit ")) +
-          theme.fg("accent", args.path),
-        0,
-        0,
-      )
+    renderCall(args, theme, context) {
+      const framed = "hostToolFrame" in context && context.hostToolFrame
+      const label = framed ? "" : theme.fg("toolTitle", theme.bold("edit "))
+      return new Text(label + theme.fg("accent", args.path), 0, 0)
     },
 
     renderResult(result, { expanded, isPartial }, theme, context) {

@@ -1,13 +1,13 @@
 package:
 package.overrideAttrs (previous: {
   patches = (previous.patches or [ ]) ++ [
-    ./tool-transcript-clock.patch
     ./tool-start-persistence.patch
     ./tool-start-events.patch
     ./tool-start-projection.patch
-    ./message-transcript-clock.patch
+    ./transcript-frame.patch
   ];
   postPatch = (previous.postPatch or "") + ''
+    install -m 644 ${./transcript-frame.ts} packages/coding-agent/src/modes/interactive/transcript-frame.ts
     install -m 644 ${./transcript-clock.ts} packages/coding-agent/src/modes/interactive/transcript-clock.ts
   '';
 })

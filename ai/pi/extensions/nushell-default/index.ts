@@ -121,6 +121,7 @@ export const renderNushellCall = (
   argsComplete = true,
   resultIsPartial = true,
   onResizeReady?: () => void,
+  hostToolFrame = false,
 ): Component => {
   const command =
     typeof args.command === "string" && args.command.length > 0
@@ -131,7 +132,9 @@ export const renderNushellCall = (
       {
         render: width =>
           [
-            ...(width > 0 ? [theme.fg("toolTitle", "󰆍 Nushell")] : []),
+            ...(!hostToolFrame && width > 0
+              ? [theme.fg("toolTitle", "󰆍 Nushell")]
+              : []),
             ...command
               .split("\n")
               .map(line => truncateToWidth(line, width, "…")),
@@ -331,8 +334,14 @@ export const renderNushellCall = (
           ? width - visibleWidth(title) - visibleWidth(outcome)
           : 0
         return [
-          outcome && gap >= 2 ? `${title}${" ".repeat(gap)}${outcome}` : title,
-          "",
+          ...(hostToolFrame
+            ? []
+            : [
+                outcome && gap >= 2
+                  ? `${title}${" ".repeat(gap)}${outcome}`
+                  : title,
+                "",
+              ]),
           ...preview.commandLines.map(line =>
             line.replace(
               /\u001b\[(?:0|)m/gu,
@@ -376,6 +385,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
   const outcomes = new WeakMap<object, string>()
   pi.registerTool({
     ...definition,
+    label: "Nushell",
     description:
       "Execute a Nushell command in the current working directory. Returns stdout and stderr. Output is truncated to 2000 lines or 50KB (whichever is hit first).",
     promptSnippet:
@@ -444,6 +454,7 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         context.argsComplete,
         context.isPartial,
         context.invalidate,
+        "hostToolFrame" in context && context.hostToolFrame === true,
       ),
     renderResult(result, options, theme, context) {
       const details = result.details

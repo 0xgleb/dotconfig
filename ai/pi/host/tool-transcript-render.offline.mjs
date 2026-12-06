@@ -3,89 +3,156 @@ import { resolve } from "node:path"
 import test from "node:test"
 import { pathToFileURL } from "node:url"
 
-// Pass the patched Pi package's pi-monorepo/dist directory.
 const dist = process.argv[2]
 assert.ok(dist, "Expected a Pi dist directory")
 const load = path => import(pathToFileURL(resolve(dist, path)).href)
 const { ToolExecutionComponent } = await load(
   "modes/interactive/components/tool-execution.js",
 )
+const { AssistantMessageComponent } = await load(
+  "modes/interactive/components/assistant-message.js",
+)
+const { InteractiveMode } = await load("modes/interactive/interactive-mode.js")
+const { CustomMessageComponent } = await load(
+  "modes/interactive/components/custom-message.js",
+)
+
 const { initTheme } = await load("modes/interactive/theme/theme.js")
+const { visibleWidth, stripTerminalSequences } = await load(
+  "../node_modules/@earendil-works/pi-tui/dist/index.js",
+)
 initTheme("dark")
 
-const strip = row => row.replace(/\x1b\[[\d;]*m/gu, "")
-
-test("a full final tool row falls back to a populated in-card row with room", () => {
-  const width = 60
-  const full = "x".repeat(width)
-  const paint = text => `\x1b[48;5;17m${text.padEnd(width)}\x1b[49m`
-  const component = new ToolExecutionComponent(
+const start = new Date(2026, 0, 2, 3, 4, 5).getTime()
+const make = (name, renderer) =>
+  new ToolExecutionComponent(
+    name,
     "fixture",
-    "fixture-full",
+    { path: "wide-界.md" },
     {},
-    {},
-    {
-      renderShell: "self",
-      renderCall: () => ({
-        render: () => [paint("Fixture ✓")],
-        invalidate() {},
-      }),
-      renderResult: () => ({
-        render: () => [paint("Result"), paint(full), paint("")],
-        invalidate() {},
-      }),
-    },
-    { requestRender() {}, terminal: { columns: width } },
+    renderer,
+    { requestRender() {}, terminal: { columns: 80 } },
     "/fixture",
   )
-  component.updateResult({ content: [], isError: false })
-  const baseline = [...component.render(width)]
-  component.markExecutionStarted(new Date(2026, 0, 2, 3, 4, 5).getTime())
-  const expected = [...baseline]
-  const row = baseline.indexOf(paint("Result"))
-  assert.ok(row >= 0)
-  const actual = component.render(width)
-  assert.match(actual[row], /03:04:05.*\x1b\[49m$/u)
-  expected[row] = `Result${" ".repeat(45)}03:04:05 `
-  assert.deepEqual(actual.map(strip), expected.map(strip))
+const strip = stripTerminalSequences
+const clock = /03:04:05/u
+const lines = (component, width) => component.render(width).map(strip)
+const frame = (renderShell, label) => ({
+  renderShell,
+  label,
+  renderCall: (_args, _theme, context) => {
+    assert.equal(context.hostToolFrame, true)
+    return { render: () => ["命 tool body"], invalidate() {} }
+  },
+  renderResult: (_result, { expanded }) => ({
+    render: () => [expanded ? "Expanded tail" : "Collapsed tail"],
+    invalidate() {},
+  }),
 })
 
-test("unpainted tool cards retain layout and show the same clock in both disclosure states", () => {
-  const render = startedAt => {
-    const component = new ToolExecutionComponent(
-      "fixture",
-      "fixture-1",
-      {},
-      {},
-      {
-        renderShell: "self",
-        renderCall: () => ({
-          render: () => ["Fixture      ✓"],
-          invalidate() {},
-        }),
-        renderResult: (_result, { expanded }) => ({
-          render: () => [expanded ? "Expanded tail" : "Collapsed tail", ""],
-          invalidate() {},
-        }),
-      },
-      { requestRender() {}, terminal: { columns: 60 } },
-      "/fixture",
-    )
-    component.markExecutionStarted(startedAt)
-    component.updateResult({ content: [], isError: false })
-    return [false, true].map(expanded => {
-      component.setExpanded(expanded)
-      return component.render(60).map(strip)
+for (const width of [42, 80, 107]) {
+  test("adjacent default and self-framed tools separate at " + width, () => {
+    const generic = make("read", frame("default", "Read"))
+    const self = make("bash", frame("self", "Nushell"))
+    generic.markExecutionStarted(start)
+    generic.updateResult({ content: [], isError: false, durationMs: 600 })
+    self.updateResult({
+      content: [],
+      isError: false,
+      durationMs: 600,
+      startedAt: start,
     })
+    const first = lines(generic, width)
+    const second = lines(self, width)
+    const joined = [...first, ...second]
+    assert.equal(first[0], "")
+    assert.equal(second[0], "")
+    assert.match(first[1], /^╭─ .*Read.*Took 0\.6s.*03:04:05 ─╮$/u)
+    assert.match(second[1], /^╭─ .*Nushell.*Took 0\.6s.*03:04:05 ─╮$/u)
+    assert.equal(visibleWidth(first[1]), width)
+    assert.equal(visibleWidth(second[1]), width)
+    assert.match(first.at(-1), /^╰─+╯$/u)
+    assert.equal(joined[first.length], "")
+    assert.ok(joined.every(row => visibleWidth(row) <= width))
+    assert.equal(joined.filter(row => clock.test(row)).length, 2)
+    assert.ok(joined.some(row => row.includes("命 tool body")))
+  })
+}
+
+test("fallback and self-framed cards retain disclosure and hit targets", () => {
+  const width = 65
+  const card = make("fixture", frame("self", "Fixture"))
+  card.updateResult({ content: [], isError: false, startedAt: start })
+  const before = lines(card, width)
+  assert.ok(before.some(line => line.includes("Collapsed tail")))
+  const y = before.findIndex(line => line.includes("Collapsed tail"))
+  const click = {
+    type: "click",
+    button: "left",
+    x: 3,
+    y,
+    screenX: 3,
+    screenY: y,
+    height: before.length,
+    width,
   }
-  const baseline = render(undefined)
-  const clocked = render(new Date(2026, 0, 2, 3, 4, 5).getTime())
-  for (const [index, tail] of ["Collapsed tail", "Expanded tail"].entries()) {
-    const row = baseline[index].indexOf(tail)
-    assert.ok(row >= 0)
-    assert.ok(baseline[index].includes("Fixture      ✓"))
-    const expected = [...baseline[index]]
-    expected[row] = `${tail.padEnd(51)}03:04:05 `
-    assert.deepEqual(clocked[index], expected)
-  }
+  assert.equal(card.handleMouse({ ...click, y: 1 }), undefined)
+  assert.ok(card.handleMouse(click)?.handled)
+  const after = lines(card, width)
+  assert.equal(after[1], before[1])
+  assert.ok(after.some(line => line.includes("Expanded tail")))
+
+  const fallback = make("unregistered", undefined)
+  fallback.updateResult({
+    content: [{ type: "text", text: "no recorded clock" }],
+    isError: false,
+  })
+  const legacy = lines(fallback, width)
+  assert.match(legacy[1], /^╭─ .*Unregistered/u)
+  assert.doesNotMatch(legacy.join("\n"), /\d\d:\d\d:\d\d/u)
+})
+
+const message = {
+  role: "assistant",
+  content: [
+    { type: "thinking", thinking: "Synthetic reasoning" },
+    { type: "toolCall", id: "fixture", name: "read", arguments: {} },
+  ],
+  stopReason: "toolUse",
+  timestamp: start,
+}
+test("collapsed thinking shares its own row with exactly one clock", () => {
+  const component = new AssistantMessageComponent(message, true)
+  InteractiveMode.prototype.attachMessageClock(component, start)
+  const result = lines(component, 60)
+  assert.equal(result[0], "")
+  assert.match(result[1], /^ Thinking\.\.\. +03:04:05$/u)
+  assert.equal(result.filter(row => clock.test(row)).length, 1)
+  component.setHideThinkingBlock(false)
+  const expanded = lines(component, 60)
+  assert.match(expanded[1], /^ Thinking +03:04:05$/u)
+  assert.ok(expanded.some(row => row.includes("Synthetic reasoning")))
+})
+
+test("comms rounds use a lighter labeled divider and keep the body", () => {
+  const component = new CustomMessageComponent({
+    role: "custom",
+    customType: "manager-native-update",
+    display: true,
+    content: "Manager report body",
+    timestamp: start,
+  })
+  const result = lines(component, 60)
+  assert.equal(result[0], "")
+  assert.match(result[1], /^  Comms round ─+ 03:04:05$/u)
+  assert.ok(result.some(row => row.trim() === "Manager report body"))
+  assert.ok(!result.some(row => row.includes("manager-native-update")))
+})
+
+test("prose and its clock share a row without removing the gap above", () => {
+  const component = { render: () => ["", " Assistant prose"] }
+  InteractiveMode.prototype.attachMessageClock(component, start)
+  const result = lines(component, 60)
+  assert.equal(result[0], "")
+  assert.match(result[1], /^ Assistant prose +03:04:05 $/u)
 })
