@@ -67,15 +67,23 @@ for (const width of [42, 80, 107]) {
     const joined = [...first, ...second]
     assert.equal(first[0], "")
     assert.equal(second[0], "")
-    assert.match(first[1], /^╭─ .*Read.*Took 0\.6s.*03:04:05 ─╮$/u)
-    assert.match(second[1], /^╭─ .*Nushell.*Took 0\.6s.*03:04:05 ─╮$/u)
-    assert.equal(visibleWidth(first[1]), width)
-    assert.equal(visibleWidth(second[1]), width)
-    assert.match(first.at(-1), /^╰─+╯$/u)
+    assert.match(first[1], /^ ╭─ .*Read.*Took 0\.6s.*03:04:05 ─╮$/u)
+    assert.match(second[1], /^ ╭─ .*Nushell.*Took 0\.6s.*03:04:05 ─╮$/u)
+    assert.equal(visibleWidth(first[1]), width - 1)
+    assert.equal(visibleWidth(second[1]), width - 1)
+    assert.match(first.at(-1), /^ ╰─+╯$/u)
     assert.equal(joined[first.length], "")
     assert.ok(joined.every(row => visibleWidth(row) <= width))
     assert.equal(joined.filter(row => clock.test(row)).length, 2)
-    assert.ok(joined.some(row => row.includes("命 tool body")))
+    assert.ok(joined.some(row => row.startsWith(" │  命 tool body")))
+    const clockColumn = row =>
+      visibleWidth(row.slice(0, row.indexOf("03:04:05")))
+    const thought = lines(
+      new AssistantMessageComponent(message, true),
+      width,
+    )[1]
+    assert.equal(clockColumn(first[1]), width - 12)
+    assert.equal(clockColumn(first[1]), clockColumn(thought))
   })
 }
 
@@ -89,9 +97,9 @@ test("fallback and self-framed cards retain disclosure and hit targets", () => {
   const click = {
     type: "click",
     button: "left",
-    x: 3,
+    x: 5,
     y,
-    screenX: 3,
+    screenX: 5,
     screenY: y,
     height: before.length,
     width,
@@ -108,7 +116,7 @@ test("fallback and self-framed cards retain disclosure and hit targets", () => {
     isError: false,
   })
   const legacy = lines(fallback, width)
-  assert.match(legacy[1], /^╭─ .*Unregistered/u)
+  assert.match(legacy[1], /^ ╭─ .*Unregistered/u)
   assert.doesNotMatch(legacy.join("\n"), /\d\d:\d\d:\d\d/u)
 })
 
@@ -154,5 +162,5 @@ test("prose and its clock share a row without removing the gap above", () => {
   InteractiveMode.prototype.attachMessageClock(component, start)
   const result = lines(component, 60)
   assert.equal(result[0], "")
-  assert.match(result[1], /^ Assistant prose +03:04:05 $/u)
+  assert.match(result[1], /^ Assistant prose +03:04:05 {4}$/u)
 })

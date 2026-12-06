@@ -53,10 +53,11 @@ export const nushellPromptGuidelines = [
 const insetCardContent = (
   body: Component,
   observeWidth?: (width: number) => void,
+  hostToolFrame = false,
 ): Component => ({
   render: width => {
     observeWidth?.(width)
-    return width < 3
+    return hostToolFrame || width < 3
       ? body.render(width)
       : body.render(width - 2).map(row => (row ? ` ${row} ` : row))
   },
@@ -108,8 +109,120 @@ const preparedPreviews = new WeakMap<
   ReturnType<typeof preparePreview>
 >()
 
-let resizeQueue = Promise.resolve()
 const nativePreview: PreviewHighlighter = () => undefined
+
+type PreparedPreview = ReturnType<typeof preparePreview>
+type NativePreviewState = {
+  highlight: PreviewHighlighter
+  command: string
+  width: number
+  preview: PreparedPreview
+  invalidate: () => void
+}
+
+const nativePreviews = new WeakMap<object, NativePreviewState>()
+const pendingPreviews: Array<readonly [object, NativePreviewState]> = []
+const previewConcurrency = 3
+let activePreviews = 0
+let previewDrainScheduled = false
+
+const nativeLayout = (
+  command: string,
+  display: string,
+  width: number,
+  styled?: string,
+  highlighter = nativePreview,
+): PreparedPreview => {
+  const layout = breakAtNushellBoundaries(display, width)
+  return {
+    command,
+    highlight: highlighter,
+    width,
+    display,
+    baseLayouts: new Map([[layout, styled ? highlightedRows(styled) : []]]),
+    fallback: new Map(),
+  }
+}
+
+const prepareNativeLayout = async (
+  owner: object,
+  job: NativePreviewState,
+): Promise<void> => {
+  const { command, width } = job
+  const highlight = (display: string) =>
+    highlightNushellPreviewAsync(breakAtNushellBoundaries(display, width))
+  // Color the visible text before waiting on the formatter. A formatter
+  // timeout or a slow history replay must not hold up coloring.
+  const initial =
+    job.highlight === nativePreview ? await highlight(command) : undefined
+  if (nativePreviews.get(owner) !== job) return
+  if (initial) {
+    job.preview = nativeLayout(command, command, width, initial)
+    job.invalidate()
+  }
+  const formatted = await formatNushellPreviewAsync(command, width)
+  if (nativePreviews.get(owner) !== job) return
+  if (job.highlight === nativePreview && formatted === command) return
+  const styled =
+    job.highlight === nativePreview
+      ? await highlight(formatted)
+      : job.highlight(breakAtNushellBoundaries(formatted, width))
+  if (nativePreviews.get(owner) !== job || (!styled && initial)) return
+  job.preview = nativeLayout(command, formatted, width, styled, job.highlight)
+  job.invalidate()
+}
+
+const schedulePreviewDrain = (): void => {
+  if (previewDrainScheduled) return
+  previewDrainScheduled = true
+  setImmediate(() => {
+    previewDrainScheduled = false
+    while (activePreviews < previewConcurrency && pendingPreviews.length) {
+      // Transcripts render oldest first. Give the viewport tail priority.
+      const next = pendingPreviews.pop()
+      if (!next) break
+      const [owner, job] = next
+      if (nativePreviews.get(owner) !== job) continue
+      activePreviews++
+      void prepareNativeLayout(owner, job)
+        .catch(() => undefined)
+        .finally(() => {
+          activePreviews--
+          if (pendingPreviews.length) schedulePreviewDrain()
+        })
+    }
+  })
+}
+
+const nativePreviewAt = (
+  owner: object,
+  command: string,
+  width: number,
+  invalidate: () => void,
+  highlighter = nativePreview,
+  provisional?: PreparedPreview,
+): PreparedPreview => {
+  const current = nativePreviews.get(owner)
+  if (
+    current?.command === command &&
+    current.width === width &&
+    current.highlight === highlighter
+  ) {
+    current.invalidate = invalidate
+    return current.preview
+  }
+  const job = {
+    highlight: highlighter,
+    command,
+    width,
+    preview: provisional ?? nativeLayout(command, command, width),
+    invalidate,
+  }
+  nativePreviews.set(owner, job)
+  pendingPreviews.push([owner, job])
+  schedulePreviewDrain()
+  return job.preview
+}
 
 export const renderNushellCall = (
   args: BashToolInput,
@@ -142,36 +255,22 @@ export const renderNushellCall = (
         invalidate: () => undefined,
       },
       recordExecutionWidth,
+      hostToolFrame,
     )
 
+  const owner = previewOwner ?? {}
   let cached = previewOwner && preparedPreviews.get(previewOwner)
-  let requestedWidth: number | undefined
-  let resizePending = false
 
   return insetCardContent(
     {
       render: width => {
-        requestedWidth = width
-        if (
-          highlight === nativePreview &&
-          onResizeReady &&
-          cached?.command !== command
-        ) {
-          cached = {
-            command,
-            highlight,
-            width: -1,
-            display: command,
-            baseLayouts: new Map(),
-            fallback: new Map(),
-          }
-        }
-        if (
+        if (highlight === nativePreview && onResizeReady) {
+          cached = nativePreviewAt(owner, command, width, onResizeReady)
+        } else if (
           cached?.command !== command ||
           cached.highlight !== highlight ||
           (cached.width !== width &&
-            (cached.width < 0 ||
-              command.includes("\n") ||
+            (command.includes("\n") ||
               cached.display.includes("\n") ||
               visibleWidth(command) > width ||
               visibleWidth(cached.display) > width ||
@@ -179,47 +278,22 @@ export const renderNushellCall = (
               visibleWidth(cached.display) > cached.width))
         ) {
           if (
-            !onResizeReady ||
-            cached?.command !== command ||
-            cached.highlight !== highlight
+            onResizeReady &&
+            cached?.command === command &&
+            cached.highlight === highlight
           ) {
+            cached = nativePreviewAt(
+              owner,
+              command,
+              width,
+              onResizeReady,
+              highlight,
+              cached,
+            )
+          } else {
             cached = preparePreview(command, highlight, width)
-            if (previewOwner) preparedPreviews.set(previewOwner, cached)
-          } else if (!resizePending) {
-            resizePending = true
-            resizeQueue = resizeQueue
-              .then(async () => {
-                const target = requestedWidth
-                if (target === undefined || target === cached?.width) return
-                const display = await formatNushellPreviewAsync(command, target)
-                if (target !== requestedWidth) return
-                const layout = breakAtNushellBoundaries(display, target)
-                const styled =
-                  highlight === nativePreview
-                    ? await highlightNushellPreviewAsync(layout)
-                    : highlight(layout)
-                if (target !== requestedWidth) return
-                cached = {
-                  command,
-                  highlight,
-                  width: target,
-                  display,
-                  baseLayouts: new Map([
-                    [
-                      layout,
-                      styled === undefined ? [] : highlightedRows(styled),
-                    ],
-                  ]),
-                  fallback: new Map(),
-                }
-                if (previewOwner) preparedPreviews.set(previewOwner, cached)
-              })
-              .catch(() => undefined)
-              .then(() => {
-                resizePending = false
-                onResizeReady()
-              })
           }
+          if (previewOwner) preparedPreviews.set(previewOwner, cached)
         }
         const { display, baseLayouts, fallback } = cached
         const layout = breakAtNushellBoundaries(display, width)
@@ -356,6 +430,7 @@ export const renderNushellCall = (
       invalidate: () => undefined,
     },
     recordExecutionWidth,
+    hostToolFrame,
   )
 }
 
@@ -457,6 +532,8 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         "hostToolFrame" in context && context.hostToolFrame === true,
       ),
     renderResult(result, options, theme, context) {
+      const hostToolFrame =
+        "hostToolFrame" in context && context.hostToolFrame === true
       const details = result.details
       const nativeDetails =
         details && typeof details === "object" && "outcome" in details
@@ -473,6 +550,8 @@ export default function nushellDefault(pi: ExtensionAPI): void {
               lastComponent: undefined,
             },
           ) ?? new Text("", 0, 0),
+          undefined,
+          hostToolFrame,
         )
       if (options.isPartial) return renderNative()
       const first = result.content[0]
@@ -493,7 +572,11 @@ export default function nushellDefault(pi: ExtensionAPI): void {
             : outcome.icon
       outcomes.set(context.state, icon)
       if (outcome.refusal)
-        return insetCardContent(verdictView(undefined, outcome.explanation))
+        return insetCardContent(
+          verdictView(undefined, outcome.explanation),
+          undefined,
+          hostToolFrame,
+        )
       return renderNative()
     },
   })

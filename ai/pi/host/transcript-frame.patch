@@ -35,7 +35,7 @@
  import { getMarkdownTheme, theme } from "../theme/theme.ts";
  import { createMarkdownTransform } from "./markdown-transform.ts";
 +import { formatTranscriptClock } from "../transcript-clock.ts";
-+import { transcriptColumns } from "../transcript-frame.ts";
++import { transcriptClockInset, transcriptColumns } from "../transcript-frame.ts";
  
  const OSC133_ZONE_START = "\x1b]133;A\x07";
  const OSC133_ZONE_END = "\x1b]133;B\x07";
@@ -78,7 +78,7 @@
 +					const inset = " ".repeat(this.outputPad);
 +					section.addChild({
 +						render: width => {
-+							const available = Math.max(0, width - inset.length - 1);
++							const available = Math.max(0, width - inset.length - transcriptClockInset);
 +							return available
 +								? [inset + transcriptColumns(label, thinkingClock, available)]
 +								: [transcriptColumns(label, "", width)];
@@ -99,7 +99,7 @@
  import { keyHint, keyText } from "./keybinding-hints.ts";
  import { createMarkdownTransform } from "./markdown-transform.ts";
 +import { formatTranscriptClock } from "../transcript-clock.ts";
-+import { transcriptColumns } from "../transcript-frame.ts";
++import { transcriptClockInset, transcriptColumns } from "../transcript-frame.ts";
  
  /**
   * Component that renders a custom message entry from extensions.
@@ -126,7 +126,7 @@
 +				render: width => [transcriptColumns(
 +					theme.fg("accent", "  Comms round"),
 +					stamp ? theme.fg("dim", stamp) : "",
-+					width - 1, "─", row => theme.fg("dim", row),
++					width - transcriptClockInset, "─", row => theme.fg("dim", row),
 +				)],
 +				invalidate() {},
 +			});
@@ -166,17 +166,18 @@
  
  const FALLBACK_PREVIEW_LINES = 10;
  
-@@ -33,7 +37,8 @@
+@@ -33,7 +37,9 @@
  	private contentText: Text;
  	private contentTextRegion: MouseRegion;
  	private selfRenderContainer: Container;
 -	private selfRenderHeight = 0;
 +	private bodyHeight = 0;
++	private bodyTop = 2;
 +	private readonly framedBody = new Container();
  	private callRendererComponent?: Component;
  	private resultRendererComponent?: Component;
  	private rendererState: any = {};
-@@ -53,6 +58,7 @@
+@@ -53,6 +59,7 @@
  	private ui: TUI;
  	private cwd: string;
  	private executionStarted = false;
@@ -184,7 +185,7 @@
  	private argsComplete = false;
  	/** `updateArgs()` ran since the last display update; the next render applies it. */
  	private argsPending = false;
-@@ -84,21 +90,17 @@
+@@ -84,21 +91,17 @@
  		this.ui = ui;
  		this.cwd = cwd;
  
@@ -195,8 +196,8 @@
  		// contentText is reserved for generic fallback rendering when no tool definition exists.
 -		this.contentBox = new Box(1, 1, (text: string) => theme.bg("toolPendingBg", text));
 -		this.contentText = new Text("", 1, 1, (text: string) => theme.bg("toolPendingBg", text));
-+		this.contentBox = new Box(1, 0, (text: string) => theme.bg("toolPendingBg", text));
-+		this.contentText = new Text("", 1, 0, (text: string) => theme.bg("toolPendingBg", text));
++		this.contentBox = new Box(0, 0);
++		this.contentText = new Text("", 0, 0);
  		this.contentTextRegion = this.createResultRegion(this.contentText);
  		this.selfRenderContainer = new Container();
  
@@ -210,15 +211,17 @@
  
  		this.updateDisplay();
  	}
-@@ -138,6 +140,7 @@
+@@ -137,7 +140,8 @@
+ 			showImages: this.showImages,
  			isError: this.result?.isError ?? false,
  			durationMs: this.isPartial ? undefined : this.result?.durationMs,
- 			outputPad: this.outputPad,
+-			outputPad: this.outputPad,
++			outputPad: 0,
 +			hostToolFrame: true,
  			keyText,
  			keyHint,
  		};
-@@ -181,8 +184,9 @@
+@@ -181,8 +185,9 @@
  		this.ui.requestRender();
  	}
  
@@ -229,7 +232,7 @@
  		this.updateDisplay();
  		this.ui.requestRender();
  	}
-@@ -200,9 +204,12 @@
+@@ -200,9 +205,12 @@
  			isError: boolean;
  			/** Execution time of a final result. */
  			durationMs?: number;
@@ -242,7 +245,7 @@
  		this.result = result;
  		this.isPartial = isPartial;
  		this.updateDisplay();
-@@ -239,46 +246,69 @@
+@@ -239,65 +247,90 @@
  
  	override render(width: number): readonly string[] {
  		if (this.argsPending) this.updateDisplay();
@@ -257,8 +260,10 @@
 -			if (contentLines.length === 0 && this.imageComponents.length === 0) {
 -				return [];
 -			}
-+		const framed = width >= 8;
-+		const bodyWidth = framed ? width - 2 : width;
++		const framed = width >= 12;
++		const padding = framed ? this.cardPadding(width) : 0;
++		const inset = framed ? padding + 2 : 0;
++		const bodyWidth = width - inset * 2;
 +		const body = this.framedBody.render(bodyWidth);
 +		this.bodyHeight = body.length;
 +		if (body.length === 0 && this.imageComponents.length === 0) return [];
@@ -280,14 +285,19 @@
 -				}
 -			}
 -			return lines;
-+		const lines: string[] = ["", this.cardHeader(width)];
-+		const rail = (line: string) => theme.fg("dim", line);
-+		const edge = rail("│");
++		const lines: string[] = ["", this.cardHeader(framed ? width - 2 : width, framed)];
++		const edge = theme.fg("dim", "│");
++		const left = " " + edge + " ".repeat(padding);
++		const blank = left + " ".repeat(bodyWidth + padding) + edge;
++		const airy = framed && body.filter(row => row.trim().length !== 0).length > 2;
++		this.bodyTop = airy ? 3 : 2;
++		if (airy) lines.push(blank);
 +		for (const row of body) {
-+			const padding = " ".repeat(Math.max(0, bodyWidth - visibleWidth(row)));
-+			lines.push(framed ? edge + row + padding + edge : row);
++			const trailing = " ".repeat(Math.max(0, bodyWidth - visibleWidth(row)) + padding);
++			lines.push(framed ? left + row + trailing + edge : row);
  		}
-+		if (framed) lines.push(rail("╰" + "─".repeat(bodyWidth) + "╯"));
++		if (airy) lines.push(blank);
++		if (framed) lines.push(" " + theme.fg("dim", "╰" + "─".repeat(width - 4) + "╯"));
 +		// Terminal graphics are opaque, so leave their rows outside the text frame.
 +		for (let i = 0; i < this.imageComponents.length; i++) {
 +			for (const row of this.imageSpacers[i]?.render(width) ?? []) lines.push(row);
@@ -302,7 +312,11 @@
 +		return this.getRenderShell() === "self" ? this.selfRenderContainer : this.contentBox;
  	}
  
-+	private cardHeader(width: number): string {
++	private cardPadding(width: number): number {
++		return Math.min(Math.max(2, this.outputPad), width < 24 ? 1 : 4);
++	}
++
++	private cardHeader(width: number, framed: boolean): string {
 +		const name = this.toolDefinition?.label || this.toolName;
 +		const label = name.charAt(0).toUpperCase() + name.slice(1);
 +		const icons: Record<string, string> = { bash: "󰆍", read: "󰈙", edit: "󰏫", write: "󰆓" };
@@ -319,18 +333,19 @@
 +		const standard = [outcome, timed, timestamp].filter(Boolean).join("  ");
 +		const compact = [outcome, timestamp].filter(Boolean).join(" ");
 +		const rail = (line: string) => theme.fg("dim", line);
-+		if (width < 8) return transcriptColumns(title, "", width);
++		if (!framed) return transcriptColumns(title, timestamp ?? "", width);
 +		const available = width - 6;
-+		const right = visibleWidth(standard) + 5 <= available ? standard : compact;
-+		return rail("╭─") + " " + transcriptColumns(title, right, available, "─", rail) + " " + rail("─╮");
++		const right = visibleWidth(standard) + 5 <= available ? standard
++			: visibleWidth(compact) + 3 <= available ? compact : timestamp ?? "";
++		return " " + rail("╭─") + " " + transcriptColumns(title, right, available, "─", rail) + " " + rail("─╮");
 +	}
 +
  	override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {
 -		if (!this.hasRendererDefinition() || this.getRenderShell() !== "self") return super.handleMouse(event);
 -		if (event.y <= 0 || event.y > this.selfRenderHeight) return undefined;
 -		return this.selfRenderContainer.handleMouse({
-+		const inset = event.width >= 8 ? 1 : 0;
-+		if (event.y < 2 || event.y >= this.bodyHeight + 2 || event.x < inset || event.x >= event.width - inset) {
++		const inset = event.width >= 12 ? this.cardPadding(event.width) + 2 : 0;
++		if (event.y < this.bodyTop || event.y >= this.bodyHeight + this.bodyTop || event.x < inset || event.x >= event.width - inset) {
 +			return undefined;
 +		}
 +		return this.framedBody.handleMouse({
@@ -338,23 +353,52 @@
 -			y: event.y - 1,
 -			height: this.selfRenderHeight,
 +			x: event.x - inset,
-+			y: event.y - 2,
++			y: event.y - this.bodyTop,
 +			width: event.width - inset * 2,
 +			height: this.bodyHeight,
  		});
  	}
  
+ 	private updateDisplay(): void {
+ 		this.argsPending = false;
+-		const bgFn = this.isPartial
+-			? (text: string) => theme.bg("toolPendingBg", text)
+-			: this.result?.isError
+-				? (text: string) => theme.bg("toolErrorBg", text)
+-				: (text: string) => theme.bg("toolSuccessBg", text);
+-
+ 		let hasContent = false;
+ 		this.hideComponent = false;
+ 		if (this.hasRendererDefinition()) {
+ 			const renderContainer = this.getRenderShell() === "self" ? this.selfRenderContainer : this.contentBox;
+-			if (renderContainer instanceof Box) {
+-				renderContainer.setBgFn(bgFn);
+-				renderContainer.setPaddingX(this.outputPad);
+-			}
+ 			renderContainer.clear();
+ 
+ 			const callRenderer = this.getCallRenderer();
+@@ -347,8 +380,6 @@
+ 				}
+ 			}
+ 		} else {
+-			this.contentText.setCustomBgFn(bgFn);
+-			this.contentText.setPaddingX(this.outputPad);
+ 			this.contentText.setText(this.formatToolExecution());
+ 			hasContent = true;
+ 		}
 --- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
 +++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
-@@ -188,6 +188,7 @@
+@@ -188,6 +188,8 @@
  	WorkingStatusIndicator,
  } from "./components/status-indicator.ts";
  import { ThemedText } from "./components/themed-text.ts";
 +import { formatTranscriptClock, placeTranscriptClock } from "./transcript-clock.ts";
++import { transcriptClockInset } from "./transcript-frame.ts";
  import { ThinkingSelectorComponent } from "./components/thinking-selector.ts";
  import { ToolExecutionComponent } from "./components/tool-execution.ts";
  import { TreeSelectorComponent } from "./components/tree-selector.ts";
-@@ -3738,6 +3739,7 @@
+@@ -3738,6 +3740,7 @@
  						this.getMarkdownTransformers(),
  					);
  					this.streamingMessage = event.message;
@@ -362,10 +406,12 @@
  					this.chatContainer.addChild(this.streamingComponent);
  					this.streamingComponent.updateContent(this.streamingMessage, true);
  					this.ui.requestRender();
-@@ -4103,6 +4105,33 @@
- 		this.chatContainer.addChild(component);
- 	}
+@@ -4101,6 +4104,33 @@
+ 		}
  
+ 		this.chatContainer.addChild(component);
++	}
++
 +	private attachMessageClock(component: { render(width: number): readonly string[] }, timestamp: number, paintedFrame = false): void {
 +		const clock = formatTranscriptClock(timestamp);
 +		if (!clock) return;
@@ -374,29 +420,27 @@
 +			const lines = render(width);
 +			if (component instanceof AssistantMessageComponent && component.hasThinkingClock) return lines;
 +			if (!lines.some(line => visibleWidth(line.replace(/\s/gu, "")) > 0)) return lines;
-+			const inset = width - visibleWidth(clock) - 1;
++			const inset = width - visibleWidth(clock) - transcriptClockInset;
 +			if (inset < 0) return lines;
 +			const dimClock = theme.fg("dim", clock);
 +			const top = lines[0];
 +			if (paintedFrame && top !== undefined && visibleWidth(top.replace(/\s/gu, "")) === 0) {
-+				return [placeTranscriptClock(top, dimClock, width, visibleWidth, false, true), ...lines.slice(1)];
++				return [placeTranscriptClock(top, dimClock, width, visibleWidth, false, true, transcriptClockInset), ...lines.slice(1)];
 +			}
-+			const frame = " ".repeat(inset) + dimClock + " ";
++			const frame = " ".repeat(inset) + dimClock + " ".repeat(transcriptClockInset);
 +			if (paintedFrame) return [theme.bg("userMessageBg", frame), ...lines];
 +			const first = lines.findIndex(line => visibleWidth(line.replace(/\s/gu, "")) > 0);
 +			const row = lines[first];
 +			if (row !== undefined) {
-+				const candidate = placeTranscriptClock(row, dimClock, width, visibleWidth, false, true);
++				const candidate = placeTranscriptClock(row, dimClock, width, visibleWidth, false, true, transcriptClockInset);
 +				if (candidate !== row) return [...lines.slice(0, first), candidate, ...lines.slice(first + 1)];
 +			}
 +			return first > 0 ? [...lines.slice(0, first), frame, ...lines.slice(first)] : ["", frame, ...lines];
 +		};
-+	}
-+
+ 	}
+ 
  	private addMessageToChat(
- 		message: AgentMessage,
- 		options?: { populateHistory?: boolean; messageId?: string; timestamp?: string },
-@@ -4126,6 +4155,7 @@
+@@ -4126,6 +4156,7 @@
  					message.fullOutputError,
  				);
  				component.setExpanded(this.toolOutputExpanded);
@@ -404,7 +448,7 @@
  				this.chatContainer.addChild(component);
  				break;
  			}
-@@ -4142,6 +4172,7 @@
+@@ -4142,6 +4173,7 @@
  						options?.timestamp,
  					);
  					component.setExpanded(this.toolOutputExpanded);
@@ -412,7 +456,7 @@
  					this.chatContainer.addChild(component);
  				}
  				break;
-@@ -4157,6 +4188,7 @@
+@@ -4157,6 +4189,7 @@
  					options?.timestamp,
  				);
  				component.setExpanded(this.toolOutputExpanded);
@@ -420,7 +464,7 @@
  				this.chatContainer.addChild(component);
  				break;
  			}
-@@ -4171,6 +4203,7 @@
+@@ -4171,6 +4204,7 @@
  					options?.timestamp,
  				);
  				component.setExpanded(this.toolOutputExpanded);
@@ -428,7 +472,7 @@
  				this.chatContainer.addChild(component);
  				break;
  			}
-@@ -4194,6 +4227,7 @@
+@@ -4194,6 +4228,7 @@
  							options?.timestamp,
  						);
  						component.setExpanded(this.toolOutputExpanded);
@@ -436,7 +480,7 @@
  						this.chatContainer.addChild(component);
  						// Render user message separately if present
  						if (skillBlock.userMessage) {
-@@ -4206,6 +4240,7 @@
+@@ -4206,6 +4241,7 @@
  								options?.messageId,
  								options?.timestamp,
  							);
@@ -444,7 +488,7 @@
  							this.chatContainer.addChild(userComponent);
  						}
  					} else {
-@@ -4217,6 +4252,7 @@
+@@ -4217,6 +4253,7 @@
  							options?.messageId,
  							options?.timestamp,
  						);
@@ -452,7 +496,7 @@
  						this.chatContainer.addChild(userComponent);
  					}
  					if (options?.populateHistory) {
-@@ -4236,6 +4272,7 @@
+@@ -4236,6 +4273,7 @@
  					options?.messageId,
  					options?.timestamp,
  				);
