@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import test from "node:test"
 import { pathToFileURL } from "node:url"
 
-const dist = process.argv[2]
+const dist = process.env.PI_TEST_DIST ?? process.argv[2]
 assert.ok(dist, "Expected a Pi dist directory")
 const load = path => import(pathToFileURL(resolve(dist, path)).href)
 const { ToolExecutionComponent } = await load(
@@ -163,4 +163,74 @@ test("prose and its clock share a row without removing the gap above", () => {
   const result = lines(component, 60)
   assert.equal(result[0], "")
   assert.match(result[1], /^ Assistant prose +03:04:05 {4}$/u)
+})
+
+test("settled edits use one open row and click reveals the padded diff", () => {
+  const component = make("edit", frame("default", "Edit"))
+  component.updateArgs({ path: "/fixture/src/wide-界.md" })
+  component.updateResult({
+    content: [],
+    details: { diff: "--- a/file\n+++ b/file\n-before\n+after" },
+    startedAt: start,
+    durationMs: 100,
+    isError: false,
+  })
+  for (const width of [52, 80, 107]) {
+    const [gap, title, ...rest] = lines(component, width)
+    assert.equal(gap, "")
+    assert.equal(rest.length, 0)
+    assert.match(title, /Edit +src\/wide-界\.md/u)
+    assert.match(title, /\+1 \/ -1/u)
+    assert.match(title, /03:04:05$/u)
+    assert.equal(visibleWidth(title), width - 4)
+  }
+  assert.ok(
+    component.handleMouse({
+      type: "click",
+      button: "left",
+      x: 5,
+      y: 1,
+      width: 80,
+      height: 2,
+    })?.handled,
+  )
+  const expanded = lines(component, 80)
+  assert.match(expanded[1], /^ ╭─ .*Edit/u)
+  assert.match(expanded[2], /^ │ +│$/u)
+  assert.ok(expanded.some(row => row.includes("Expanded tail")))
+})
+
+test("settled withheld shell results show their original status and disclose diagnostics", () => {
+  for (const isError of [true, false]) {
+    const component = make("bash", undefined)
+    component.updateArgs({ command: "echo fixture", timeout: 12 })
+    component.updateResult({
+      content: [
+        {
+          type: "text",
+          text:
+            "Tool executed before result filtering. Original tool status: " +
+            (isError ? "error" : "success") +
+            ". Result content was withheld by classified workflow policy. Keep the full diagnostic.",
+        },
+      ],
+      startedAt: start,
+      durationMs: 200,
+      isError,
+    })
+    const rows = lines(component, 107)
+    assert.equal(rows.length, 2)
+    assert.match(
+      rows[1],
+      isError
+        ? /Command failed · output withheld/u
+        : /Command succeeded · output withheld/u,
+    )
+    assert.match(rows[1], /03:04:05/u)
+    component.setExpanded(true)
+    assert.match(
+      lines(component, 107).join("\n"),
+      /Keep the full diagnostic\./u,
+    )
+  }
 })

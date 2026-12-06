@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import test from "node:test"
 import { pathToFileURL } from "node:url"
 
-const dist = process.argv[2]
+const dist = process.env.PI_TEST_DIST ?? process.argv[2]
 assert.ok(dist, "Expected a Pi dist directory")
 const load = path => import(pathToFileURL(resolve(dist, path)).href)
 const { InteractiveMode } = await load("modes/interactive/interactive-mode.js")
@@ -21,7 +21,7 @@ const time = "03:04:05"
 
 for (const width of [42, 60, 107]) {
   test(
-    "user message has a quiet gutter, inline clock and outside turn spacing at " +
+    "user message has a quiet surface, inline clock and outside turn spacing at " +
       width,
     () => {
       const prompt = new UserMessageComponent("Short prompt")
@@ -31,9 +31,9 @@ for (const width of [42, 60, 107]) {
       assert.equal(after, "")
       assert.match(line, /^\x1b\]133;A\x07.*\x1b\]133;B\x07\x1b\]133;C\x07$/u)
       const text = strip(line)
-      assert.match(text, /^ ▏  Short prompt +03:04:05 {4}$/u)
+      assert.match(text, /^    Short prompt +03:04:05 {4}$/u)
       assert.equal(visibleWidth(text.slice(0, text.indexOf(time))), width - 12)
-      assert.doesNotMatch(line, /\x1b\[48;/u)
+      assert.match(line, /\x1b\[48;/u)
     },
   )
 
