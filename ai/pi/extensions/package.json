@@ -62,6 +62,7 @@
       "./pi-vim/index.ts",
       "./request-observability/index.ts",
       "./safe-compaction/index.ts",
+      "./telegram-transcript/index.ts",
       "./usage-governor/index.ts"
     ]
   },
