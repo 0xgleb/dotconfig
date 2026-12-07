@@ -32,6 +32,34 @@ export const transcriptColumns = (
 export const transcriptTextInset = (outputPad: number): number =>
   Math.min(4, Math.max(2, outputPad)) + 2
 
+export const stampUserTranscriptRows = (
+  rows: readonly string[],
+  clock: string,
+  cardWidth: number,
+  outerInset: number,
+): { body: readonly string[]; metadata: string } => {
+  if (!clock) return { body: rows, metadata: "" }
+  // The common guide starts at the terminal edge, not at the card edge.
+  const rightPad = Math.max(0, transcriptClockInset - outerInset)
+  const place = (row: string) =>
+    placeTranscriptClock(
+      row,
+      clock,
+      cardWidth,
+      visibleWidth,
+      false,
+      true,
+      rightPad,
+    )
+
+  if (rows.length === 1) {
+    const first = rows[0]!
+    const inline = place(first)
+    if (inline !== first) return { body: [inline], metadata: "" }
+  }
+  return { body: rows, metadata: place("") }
+}
+
 export const stampTranscriptRows = (
   rows: readonly string[],
   clock: string,
@@ -69,4 +97,25 @@ export const stampTranscriptRows = (
     " ".repeat(width - visibleWidth(clock) - transcriptClockInset) + clock,
   )
   return result
+}
+
+// OpenAI's compact summaries use standalone bold titles. Do not mistake a
+// longer summary (or a different provider's thinking) for an already-folded run.
+export const openAiThinkingTitles = (
+  provider: string,
+  api: string,
+  blocks: readonly string[],
+): string[] | undefined => {
+  if (
+    (provider !== "openai" && provider !== "openai-codex") ||
+    (api !== "openai-responses" && api !== "openai-codex-responses")
+  )
+    return undefined
+  const parts = blocks.flatMap(block => block.trim().split(/\n[ \t]*\n/u))
+  const titles = parts.map(part =>
+    /^\*\*([^*\r\n\p{Cc}]{1,120})\*\*$/u.exec(part.trim())?.[1]?.trim(),
+  )
+  return titles.length && titles.every((title): title is string => !!title)
+    ? titles
+    : undefined
 }

@@ -17,6 +17,7 @@ const { CustomMessageComponent } = await load(
   "modes/interactive/components/custom-message.js",
 )
 
+const { createShellRenderers } = await load("core/tools/renderers/bash.js")
 const { initTheme } = await load("modes/interactive/theme/theme.js")
 const { visibleWidth, stripTerminalSequences } = await load(
   "../node_modules/@earendil-works/pi-tui/dist/index.js",
@@ -243,7 +244,7 @@ test("settled withheld shell results show their original status and disclose dia
   }
 })
 
-test("the shared frame reserves breathing room for expanded content, not collapsed previews", () => {
+test("the shared frame pads the body in both preview and expanded cards", () => {
   const component = make("fixture", {
     ...frame("default", "Fixture"),
     renderResult: () => ({
@@ -253,11 +254,78 @@ test("the shared frame reserves breathing room for expanded content, not collaps
   })
   component.updateResult({ content: [], isError: false, startedAt: start })
   const compact = lines(component, 80)
-  assert.match(compact[2], /tool body/u)
-  assert.match(compact.at(-2), /Second result/u)
+  assert.match(compact[2], /^ │ +│$/u)
+  assert.match(compact[3], /tool body/u)
+  assert.match(compact.at(-3), /Second result/u)
+  assert.match(compact.at(-2), /^ │ +│$/u)
   component.setExpanded(true)
   const expanded = lines(component, 80)
   assert.match(expanded[2], /^ │ +│$/u)
   assert.match(expanded.at(-2), /^ │ +│$/u)
-  assert.equal(expanded.length, compact.length + 2)
+  assert.equal(expanded.length, compact.length)
+})
+
+test("shell Output has a blank line on both sides in either view", () => {
+  const renderers = createShellRenderers("$ ")
+  for (const expanded of [false, true]) {
+    const result = renderers.renderResult(
+      { content: [{ type: "text", text: "synthetic stdout" }] },
+      { expanded, isPartial: false },
+      undefined,
+      { hostToolFrame: true, showImages: false, args: {}, state: {} },
+    )
+    const rows = lines(result, 80).map(row => row.trimEnd())
+    const label = rows.findIndex(row => row === "── Output")
+    assert.ok(label > 0)
+    assert.equal(rows[label - 1], "")
+    assert.equal(rows[label + 1], "")
+    assert.equal(rows[label + 2], "synthetic stdout")
+  }
+})
+
+test("a collapsed title-only OpenAI summary keeps its titles and a single clock", () => {
+  const component = new AssistantMessageComponent(
+    {
+      ...message,
+      provider: "openai-codex",
+      api: "openai-codex-responses",
+      content: [
+        {
+          type: "thinking",
+          thinking: "**Reviewing the input**\n\n**Checking dependencies**",
+        },
+      ],
+    },
+    true,
+  )
+  for (const width of [42, 60, 107]) {
+    const rows = lines(component, width)
+    assert.match(rows[1], /^    Reviewing the input.*03:04:05$/u)
+    assert.match(rows[2], /^    Checking dependencies$/u)
+    assert.equal(rows.filter(row => clock.test(row)).length, 1)
+    assert.doesNotMatch(rows.join("\n"), /Thinking\.\.\./u)
+    assert.ok(rows.every(row => visibleWidth(row) <= width))
+  }
+})
+
+test("a detailed OpenAI summary and other providers still collapse", () => {
+  for (const [provider, api, thinking] of [
+    [
+      "openai",
+      "openai-responses",
+      "**Reviewing input**\n\nSynthetic longer detail.",
+    ],
+    ["anthropic", "anthropic-messages", "**Reviewing input**"],
+  ]) {
+    const component = new AssistantMessageComponent(
+      {
+        ...message,
+        provider,
+        api,
+        content: [{ type: "thinking", thinking }],
+      },
+      true,
+    )
+    assert.match(lines(component, 60)[1], /^    Thinking\.\.\. +03:04:05$/u)
+  }
 })
