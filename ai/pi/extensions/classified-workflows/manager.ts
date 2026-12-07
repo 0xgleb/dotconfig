@@ -18,7 +18,6 @@ import {
 import { ManagerSessionError } from "./manager-session-core.ts"
 import { readPromptFile } from "../shared/prompt-text.ts"
 import { registerRuntimeVersion } from "../shared/runtime-version.ts"
-import type { OwnerAllowance, OwnerWindow } from "./owner-allowance.ts"
 import {
   MANAGER_CHAT_ENTRY,
   MANAGER_PRIORITY_ENTRY,
@@ -26,7 +25,6 @@ import {
   ManagerError,
   decodeManagerSummary,
   managerObservation,
-  managerSummaryExists,
   readManagerPriorities,
   readManagerTasks,
   readManagerTurns,
@@ -165,24 +163,13 @@ export const completeManagerModel: ManagerModel = async (ctx, request) => {
   return run(request.signal)
 }
 
-interface ObservedRound {
-  readonly window: OwnerWindow
-  readonly observedAt: number
-  readonly completed: ReadonlySet<number>
-  tools: number
-  failures: number
-}
-
 export const registerWorkManager = (
   pi: ExtensionAPI,
-  guard: OwnerAllowance,
   model: ManagerModel = completeManagerModel,
   view?: ManagerChatView,
   nativeRuntime?: NativeManagerRuntime,
 ) => {
   let native: NativeManager | undefined
-  let context: ExtensionContext | undefined
-  let round: ObservedRound | undefined
   let generation = 0
   let chatScope: AbortController | undefined
   const controllers = new Set<AbortController>()
@@ -201,14 +188,6 @@ export const registerWorkManager = (
     ctx.sessionManager.getSessionId() === origin.session &&
     (!origin.leaf ||
       ctx.sessionManager.getBranch().some(entry => entry.id === origin.leaf))
-
-  let pending:
-    | {
-        readonly window: OwnerWindow
-        readonly origin: ReturnType<typeof token>
-        readonly observation: unknown
-      }
-    | undefined
 
   const showError = (ctx: ExtensionContext, error: ManagerError) =>
     ctx.ui.notify(
@@ -232,33 +211,6 @@ export const registerWorkManager = (
         }),
       ),
     )
-
-  const observe = (ctx: ExtensionContext) => {
-    if (ctx.mode !== "tui" || native?.isManager()) return
-    context = ctx
-    const allowed = guard.admit()
-    if (
-      Either.isLeft(allowed) ||
-      round?.window.lastOwnerAt === allowed.right.lastOwnerAt
-    )
-      return
-    const tasks = readManagerTasks(ctx.sessionManager.getBranch())
-    if (Either.isLeft(tasks)) {
-      showError(ctx, tasks.left)
-      return
-    }
-    round = {
-      window: allowed.right,
-      observedAt: Date.now(),
-      completed: new Set(
-        tasks.right
-          .filter(task => task.status === "completed")
-          .map(task => task.id),
-      ),
-      tools: 0,
-      failures: 0,
-    }
-  }
 
   const snapshot = (ctx: ExtensionContext) =>
     Either.all([
@@ -315,151 +267,11 @@ export const registerWorkManager = (
     return Either.flatMap(result.right, answerText)
   }
 
-  const flushSummary = async () => {
-    const ctx = context
-    const stopped = pending
-    if (!ctx || !stopped || !ctx.isIdle()) return
-    pending = undefined
-    if (!sameBranch(ctx, stopped.origin)) return
-    const started = performance.now()
-    const result = await request(
-      ctx,
-      "summary",
-      JSON.stringify(stopped.observation),
-    )
-    if (!sameBranch(ctx, stopped.origin)) return
-    const elapsedMs = Math.round(performance.now() - started)
-    if (!Number.isSafeInteger(elapsedMs) || elapsedMs < 0) {
-      showError(
-        ctx,
-        new ManagerError({
-          code: "invalid_state",
-          message: "Manager summary duration is invalid.",
-        }),
-      )
-      return
-    }
-    const summary: ManagerSummary = Either.isLeft(result)
-      ? {
-          version: 1,
-          round: stopped.window.lastOwnerAt,
-          status: "failed",
-          text: result.left.message,
-          elapsedMs,
-        }
-      : {
-          version: 1,
-          round: stopped.window.lastOwnerAt,
-          status: "completed",
-          text: result.right,
-          elapsedMs,
-        }
-    const saved = save(MANAGER_SUMMARY_ENTRY, summary)
-    if (Either.isLeft(saved)) {
-      showError(ctx, saved.left)
-      return
-    }
-    ctx.ui.setWidget("manager", undefined)
-    if (Either.isLeft(result)) showError(ctx, result.left)
-  }
-
-  const expire = (window: OwnerWindow) => {
-    if (native?.isManager()) return
-    const ctx = context
-    if (!ctx || ctx.mode !== "tui" || window.status !== "expired") return
-    const admitted = guard.admit()
-    if (Either.isRight(admitted) || admitted.left.code !== "expired") return
-
-    if (
-      !round ||
-      round.window.lastOwnerAt !== window.lastOwnerAt ||
-      round.window.deadlineAt !== window.deadlineAt
-    ) {
-      showError(
-        ctx,
-        new ManagerError({
-          code: "invalid_state",
-          message: "Summary request does not match the observed worker round.",
-        }),
-      )
-      return
-    }
-
-    const exists = managerSummaryExists(
-      ctx.sessionManager.getBranch(),
-      window.lastOwnerAt,
-    )
-    if (Either.isLeft(exists)) {
-      showError(ctx, exists.left)
-      return
-    }
-    if (exists.right) return
-    const current = snapshot(ctx)
-    if (Either.isLeft(current)) {
-      showError(ctx, current.left)
-      return
-    }
-    const reservation = save(MANAGER_SUMMARY_ENTRY, {
-      version: 1,
-      round: window.lastOwnerAt,
-      status: "started",
-    } satisfies ManagerSummary)
-    if (Either.isLeft(reservation)) {
-      showError(ctx, reservation.left)
-      return
-    }
-    const baseline =
-      round?.window.lastOwnerAt === window.lastOwnerAt ? round : undefined
-    const completed = baseline
-      ? current.right.tasks.filter(
-          task =>
-            task.status === "completed" && !baseline.completed.has(task.id),
-        )
-      : undefined
-    pending = {
-      window,
-      origin: token(ctx),
-      observation: {
-        ownerInputAt: window.lastOwnerAt,
-        expiredAt: window.deadlineAt,
-        observedAt: baseline?.observedAt,
-        snapshotAt: Date.now(),
-        settledAtSnapshot: ctx.isIdle(),
-        completionDelta: completed
-          ? {
-              status: "observed",
-              tasks: completed.slice(0, 24).map(task => ({
-                id: task.id,
-                title: Array.from(task.text).slice(0, 240).join(""),
-              })),
-              omitted: Math.max(0, completed.length - 24),
-            }
-          : {
-              status: "unavailable",
-              reason: "A starting task snapshot was not captured.",
-            },
-        worker: current.right.view,
-        workerSession: current.right.workerSession,
-        observedToolResults: baseline
-          ? { total: baseline.tools, failed: baseline.failures }
-          : undefined,
-      },
-    }
-    ctx.ui.setWidget("manager", [
-      "Manager · worker allowance expired · preparing report",
-    ])
-    void flushSummary()
-  }
-
   const resetContext = (ctx: ExtensionContext) => {
     generation += 1
     chatScope?.abort()
     chatScope = undefined
     for (const controller of controllers) controller.abort()
-    pending = undefined
-    round = undefined
-    context = undefined
-    observe(ctx)
     if (ctx.mode === "tui") ctx.ui.setWidget("manager", undefined)
   }
 
@@ -468,33 +280,11 @@ export const registerWorkManager = (
   pi.on("session_start", (_event, ctx) => resetContext(ctx))
   pi.on("session_tree", (_event, ctx) => resetContext(ctx))
 
-  pi.on("before_agent_start", (_event, ctx) => {
-    observe(ctx)
-  })
-
-  pi.on("before_provider_request", (_event, ctx) => {
-    observe(ctx)
-  })
-
-  pi.on("tool_execution_end", (event, ctx) => {
-    observe(ctx)
-    if (round && Either.isRight(guard.admit())) {
-      round.tools += 1
-      if (event.isError) round.failures += 1
-    }
-  })
-
-  pi.on("agent_settled", (_event, ctx) => {
-    observe(ctx)
-    void flushSummary()
-  })
-
   pi.on("session_shutdown", () => {
     generation += 1
     chatScope?.abort()
     chatScope = undefined
     for (const controller of controllers) controller.abort()
-    pending = undefined
   })
 
   pi.registerEntryRenderer<ManagerSummary>(
@@ -599,7 +389,6 @@ export const registerWorkManager = (
         return
       }
 
-      context = ctx
       const command = args.trim()
 
       if (native?.isManager()) {
@@ -755,6 +544,4 @@ export const registerWorkManager = (
       if (Either.isLeft(opened)) showError(ctx, opened.left)
     },
   })
-
-  return { expire }
 }

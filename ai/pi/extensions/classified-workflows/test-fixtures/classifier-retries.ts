@@ -10,7 +10,6 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
-import type { registerOwnerAllowance } from "../owner-allowance-extension.ts"
 import { classifierAttemptBudget } from "../lifecycle.ts"
 import { tierCandidates } from "../../shared/model-tiers.ts"
 import { ACTIVITY_PHASE_EVENT } from "../../shared/activity-events.ts"
@@ -140,7 +139,6 @@ const flags = new Map<string, string | boolean | undefined>()
 const events: { name: string; value: unknown }[] = []
 const entries: unknown[] = []
 const messages: unknown[] = []
-const owners: ReturnType<typeof registerOwnerAllowance>[] = []
 const tools = new Set<string>()
 let executions = 0
 
@@ -270,9 +268,7 @@ try {
 
   assert.ok(typeof factory === "function")
 
-  factory(pi, (guard: ReturnType<typeof registerOwnerAllowance>) => {
-    owners.push(guard)
-  })
+  factory(pi)
 
   pi.registerTool({
     name: "fixture_action",
@@ -285,10 +281,6 @@ try {
       return { content: [{ type: "text", text: "fixture" }], details: {} }
     },
   })
-
-  const owner = owners[0]
-  assert.ok(owner)
-  assert.equal(owner.ownerInput(Date.now())._tag, "Right")
 
   const beforeEntries = structuredClone(entries)
   events.length = 0
@@ -381,7 +373,7 @@ try {
 
 assert.deepEqual(unexpected, [])
 assert.deepEqual(failures, [])
-assert.equal(hostAborts, 1)
+assert.equal(hostAborts, 0)
 assert.equal(processes.length, expectedCalls)
 assert.equal(probes.length, 2)
 

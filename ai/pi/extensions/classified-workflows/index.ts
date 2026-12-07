@@ -16,12 +16,7 @@ import { Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui"
 import { Effect, Either } from "effect"
 import { Type } from "typebox"
 import { registerGitHookAuthority } from "./hook-authority.ts"
-import { registerOwnerAllowance } from "./owner-allowance-extension.ts"
 import { registerWorkManager } from "./manager.ts"
-import {
-  OWNER_PARENT_DEADLINE_ENV,
-  type OwnerAllowance,
-} from "./owner-allowance.ts"
 import {
   AGENT_PROCESS_STDIO,
   buildAgentExecutionPlan,
@@ -364,23 +359,19 @@ async function runPi(
   tokenLimit?: number,
   onProgress?: (progress: string) => void,
   onUsage?: AgentUsageObserver,
-  owner?: OwnerAllowance,
 ): Promise<PiProcessResult> {
-  const admission = owner?.admit()
-  if (!owner || !admission || Either.isLeft(admission) || signal?.aborted)
+  if (signal?.aborted)
     return {
       exitCode: 1,
       output: "",
       usageTokens: 0,
       stopReason: "aborted",
-      errorMessage: "Owner allowance does not admit a child process.",
+      errorMessage: "Child process cancelled before launch.",
     }
-  const deadlineAt = admission.right.deadlineAt
   return new Promise(resolve => {
     const invocation = piInvocation(args)
     const env = {
       ...process.env,
-      [OWNER_PARENT_DEADLINE_ENV]: String(deadlineAt),
       ...(tokenLimit === undefined
         ? {}
         : { [WORKFLOW_CHILD_TOKEN_LIMIT_ENV]: String(tokenLimit) }),
@@ -400,7 +391,6 @@ async function runPi(
     let budgetExceeded = false
     let settled = false
     let killTimer: ReturnType<typeof setTimeout> | undefined
-    let untrackOwner = () => {}
 
     const abort = () => {
       if (settled || killTimer) return
@@ -411,7 +401,6 @@ async function runPi(
     const finish = (exitCode: number) => {
       if (settled) return
       settled = true
-      untrackOwner()
       if (killTimer) clearTimeout(killTimer)
       signal?.removeEventListener("abort", abort)
       if (streamingLine) {
@@ -492,7 +481,6 @@ async function runPi(
     })
     child.on("close", code => finish(code ?? 1))
 
-    untrackOwner = owner.track(abort)
     if (signal?.aborted) abort()
     else signal?.addEventListener("abort", abort, { once: true })
   })
@@ -665,7 +653,6 @@ const classify = async (
   ctx: Pick<ExtensionContext, "cwd" | "model">,
   signal?: AbortSignal,
   onActivity?: (active: boolean) => void,
-  owner?: OwnerAllowance,
 ): Promise<Decision> => {
   onActivity?.(true)
   try {
@@ -720,7 +707,6 @@ const classify = async (
           undefined,
           undefined,
           undefined,
-          owner,
         )
         if (
           result.exitCode === 0 &&
@@ -777,7 +763,7 @@ async function evaluateGoal(
   condition: string,
   transcript: string[],
   ctx: Pick<ExtensionContext, "cwd" | "model">,
-  owner: OwnerAllowance,
+  sessionSignal: AbortSignal,
 ): Promise<GoalEvaluation> {
   const controller = new AbortController()
   const timer = setTimeout(
@@ -806,11 +792,7 @@ async function evaluateGoal(
         buildGoalEvaluatorPrompt(condition, transcript),
       ],
       ctx.cwd,
-      controller.signal,
-      undefined,
-      undefined,
-      undefined,
-      owner,
+      AbortSignal.any([controller.signal, sessionSignal]),
     )
     if (
       result.exitCode !== 0 ||
@@ -855,7 +837,6 @@ async function executeAgent(
   tokenLimit?: number,
   onProgress?: (progress: string) => void,
   onUsage?: AgentUsageObserver,
-  owner?: OwnerAllowance,
 ): Promise<AgentResult> {
   const qualifiedRequest = await Effect.runPromise(
     prepareWorkflowAgentRequest(request, parentProvider, availableModels),
@@ -868,7 +849,7 @@ async function executeAgent(
     ),
   )
   const result = await runAgentExecutionPlan(execution, (args, cwd) =>
-    runPi(args, cwd, signal, tokenLimit, onProgress, onUsage, owner),
+    runPi(args, cwd, signal, tokenLimit, onProgress, onUsage),
   )
   if (signal?.aborted) {
     return {
@@ -999,10 +980,7 @@ const WorkflowParameters = Type.Object({
   ),
 })
 
-const classifiedWorkflows = (
-  pi: ExtensionAPI,
-  onOwnerAllowance?: (guard: ReturnType<typeof registerOwnerAllowance>) => void,
-): void => {
+const classifiedWorkflows = (pi: ExtensionAPI): void => {
   const withGitHookAuthority = registerGitHookAuthority(pi)
   registerRuntimeVersion(pi, "classified-workflows", "2026.10.17.28")
   const childTokenLimitResult = Effect.runSync(
@@ -1052,11 +1030,11 @@ const classifiedWorkflows = (
   let loopState: LoopState | undefined
   let loopTimer: ReturnType<typeof setTimeout> | undefined
   let manualReloadFailsafeTimer: ReturnType<typeof setTimeout> | undefined
-  let loopWakePending = false
   let continuationPaused = false
   let manualReloadPending = false
   let managedReloadPreemptPending = false
   let workflowLifecycleActive = true
+  const workflowSession = new AbortController()
   let capabilityCircuit: CapabilityCircuitState = emptyCapabilityCircuit
   let skipNextCapabilityOutcome = false
   let artifactProvenance: ArtifactProvenanceState = emptyArtifactProvenanceState
@@ -1070,20 +1048,7 @@ const classifiedWorkflows = (
   const backgroundWorkflows = new Map<string, BackgroundWorkflow>()
   const activeForegroundWorkflowControllers = new Set<AbortController>()
   let detachableForegroundWorkflow: DetachableForegroundWorkflow | undefined
-  let manager: ReturnType<typeof registerWorkManager> | undefined
-  const ownerAllowance = registerOwnerAllowance(
-    pi,
-    reason => {
-      clearLoopTimer()
-      for (const workflow of backgroundWorkflows.values())
-        if (workflow.status === "running") workflow.controller.abort(reason)
-      for (const controller of activeForegroundWorkflowControllers)
-        controller.abort(reason)
-    },
-    window => manager?.expire(window),
-  )
-  registerRuntimeVersion(pi, "owner-allowance", "2026.10.25.1")
-  manager = registerWorkManager(pi, ownerAllowance)
+  registerWorkManager(pi)
 
   const classifyWithActivity = (
     request: ClassificationRequest,
@@ -1123,7 +1088,9 @@ const classifiedWorkflows = (
         classify(
           checkedRequest,
           ctx,
-          signal,
+          signal
+            ? AbortSignal.any([signal, workflowSession.signal])
+            : workflowSession.signal,
           active => {
             const event: ClassifierActivityEvent = {
               active,
@@ -1132,7 +1099,6 @@ const classifiedWorkflows = (
             }
             pi.events.emit(ACTIVITY_PHASE_EVENT, event)
           },
-          ownerAllowance,
         ),
     )
   }
@@ -1515,7 +1481,6 @@ const classifiedWorkflows = (
             tokenLimit,
             onProgress,
             onUsage,
-            ownerAllowance,
           ),
       },
       skillProcedures,
@@ -1728,18 +1693,16 @@ const classifiedWorkflows = (
 
   const scheduleLoop = (ctx: ExtensionContext) => {
     clearLoopTimer()
-    if (Either.isLeft(ownerAllowance.admit()) || loopState?.status !== "active")
-      return
+    if (!workflowLifecycleActive || loopState?.status !== "active") return
     const delay = Math.max(0, loopState.nextRunAt - Date.now())
     loopTimer = setTimeout(() => void runScheduledLoop(ctx), delay)
     loopTimer.unref()
   }
 
   const runScheduledLoop = async (ctx: ExtensionContext): Promise<void> => {
-    if (Either.isLeft(ownerAllowance.admit())) return
     const active = loopState?.status === "active" ? loopState : undefined
-    if (!active) return
-    if (loopWakePending || !ctx.isIdle() || continuationPaused) {
+    if (!workflowLifecycleActive || !active) return
+    if (!ctx.isIdle() || ctx.hasPendingMessages() || continuationPaused) {
       const now = Date.now()
       const scheduled = await Effect.runPromise(
         Effect.either(nextLoopRunAt(active, now)),
@@ -1748,6 +1711,7 @@ const classifiedWorkflows = (
         showLoopMessage(scheduled.left.message)
         return
       }
+      if (!workflowLifecycleActive || loopState !== active) return
       loopState = { ...active, nextRunAt: scheduled.right }
       pi.appendEntry(LOOP_ENTRY, loopState)
       updateLoopStatus(ctx)
@@ -1761,13 +1725,16 @@ const classifiedWorkflows = (
       showLoopMessage(advanced.left.message)
       return
     }
+    if (!workflowLifecycleActive || loopState !== active) return
     loopState = advanced.right
     pi.appendEntry(LOOP_ENTRY, loopState)
     updateLoopStatus(ctx)
     scheduleLoop(ctx)
     const dispatch = loopDispatch(loopState)
-    loopWakePending = true
-    pi.sendUserMessage(dispatch.text, { deliverAs: "followUp" })
+    pi.sendMessage(
+      { customType: LOOP_MESSAGE, content: dispatch.text, display: true },
+      { triggerTurn: true, deliverAs: "followUp" },
+    )
   }
 
   const updateGoalStatus = (ctx: ExtensionContext) => {
@@ -2180,12 +2147,6 @@ const classifiedWorkflows = (
   })
 
   pi.on("input", event => {
-    if (
-      loopWakePending &&
-      event.source === "extension" &&
-      /^Recurring loop run #\d+ \(infinite\):/u.test(event.text)
-    )
-      loopWakePending = false
     const foregroundWorkflow = detachableForegroundWorkflow
     if (
       event.streamingBehavior === undefined ||
@@ -2211,7 +2172,6 @@ const classifiedWorkflows = (
   const recoverInterruptedBackgroundWorkflows = (
     ctx: ExtensionContext,
   ): void => {
-    if (Either.isLeft(ownerAllowance.admit())) return
     if (localLaneWorkflowRefusal(ctx.model?.provider)) return
     const exhausted = workflowRuntime.runs.filter(
       ({ status, recoveryCount }) =>
@@ -2364,6 +2324,7 @@ const classifiedWorkflows = (
 
   pi.on("session_shutdown", (_event, ctx) => {
     workflowLifecycleActive = false
+    workflowSession.abort(new Error("Pi workflow session closed."))
     latestCtx = undefined
     for (const workflow of backgroundWorkflows.values()) {
       if (workflow.status === "running")
@@ -2505,8 +2466,7 @@ const classifiedWorkflows = (
   })
 
   pi.on("agent_settled", async (_event, ctx) => {
-    if (Either.isLeft(ownerAllowance.admit())) return
-    if (manualReloadPending) return
+    if (!workflowLifecycleActive || manualReloadPending) return
     if (continuationPaused || capabilityCircuit.open) return
     if (goalState?.status !== "active") return
     if (goalEvaluating) return
@@ -2518,11 +2478,12 @@ const classifiedWorkflows = (
       evaluating.condition,
       goalTranscript(ctx),
       ctx,
-      ownerAllowance,
+      workflowSession.signal,
     )
     goalEvaluating = false
 
     if (
+      !workflowLifecycleActive ||
       goalState?.status !== "active" ||
       goalState.condition !== evaluating.condition ||
       goalState.startedAt !== evaluating.startedAt
@@ -3281,7 +3242,6 @@ const classifiedWorkflows = (
               tokenLimit,
               onProgress,
               onUsage,
-              ownerAllowance,
             ),
         },
         skillProcedures,
@@ -3509,7 +3469,6 @@ const classifiedWorkflows = (
       return new Text(workflowResultText(result.content), 0, 0)
     },
   })
-  onOwnerAllowance?.(ownerAllowance)
 }
 
 export default classifiedWorkflows
