@@ -283,8 +283,8 @@ test("shell Output has a blank line on both sides in either view", () => {
   }
 })
 
-test("a collapsed title-only OpenAI summary keeps its titles and a single clock", () => {
-  const component = new AssistantMessageComponent(
+const makeOpenAiThinking = titles =>
+  new AssistantMessageComponent(
     {
       ...message,
       provider: "openai-codex",
@@ -292,20 +292,64 @@ test("a collapsed title-only OpenAI summary keeps its titles and a single clock"
       content: [
         {
           type: "thinking",
-          thinking: "**Reviewing the input**\n\n**Checking dependencies**",
+          thinking: titles.map(title => `**${title}**`).join("\n\n"),
         },
+        { type: "text", text: "Synthetic final reply" },
       ],
     },
     true,
   )
-  for (const width of [42, 60, 107]) {
+
+test("collapsed OpenAI titles share a frame and match the next tool clock", () => {
+  const titles = [
+    "Designing level-bound API",
+    "Choosing level binding",
+    "Testing module-based macro binding",
+  ]
+  const component = makeOpenAiThinking(titles)
+  InteractiveMode.prototype.attachMessageClock(component, start)
+  const tool = make("bash", frame("self", "Nushell"))
+  tool.markExecutionStarted(start)
+  tool.updateResult({
+    content: [],
+    isError: false,
+    durationMs: 600,
+    startedAt: start,
+  })
+  for (const width of [42, 60, 80, 107]) {
     const rows = lines(component, width)
-    assert.match(rows[1], /^    Reviewing the input.*03:04:05$/u)
-    assert.match(rows[2], /^    Checking dependencies$/u)
+    assert.equal(rows[0], "")
+    assert.match(rows[1], /^ ╭─ Thinking.*03:04:05 ─╮ $/u)
+    assert.deepEqual(
+      rows.slice(2, 5).map(row => row.split("│")[1].trim()),
+      titles,
+    )
+    assert.match(rows[5], /^ ╰─+╯ $/u)
+    assert.equal(rows[6], "")
+    assert.match(rows[7], /Synthetic final reply/u)
+    const toolHeader = lines(tool, width).find(row => row.includes("Nushell"))
+    for (const header of [rows[1], toolHeader])
+      assert.equal(
+        visibleWidth(header.slice(0, header.indexOf("03:04:05"))),
+        width - 12,
+      )
     assert.equal(rows.filter(row => clock.test(row)).length, 1)
-    assert.doesNotMatch(rows.join("\n"), /Thinking\.\.\./u)
     assert.ok(rows.every(row => visibleWidth(row) <= width))
   }
+})
+
+test("single OpenAI title is inline when it fits and wraps intact when it doesn't", () => {
+  const compact = lines(makeOpenAiThinking(["Checking dependencies"]), 60)
+  assert.match(compact[1], /^ ╶─ Checking dependencies.*03:04:05 ─╴ $/u)
+  assert.match(compact[3], /Synthetic final reply/u)
+
+  const title = "Inspecting 界面 layout in a deliberately narrow terminal"
+  const narrow = lines(makeOpenAiThinking([title]), 28)
+  assert.match(narrow[1], /Thinking.*03:04:05/u)
+  const body = narrow.filter(row => row.includes("│"))
+  assert.ok(body.length > 1)
+  assert.equal(body.map(row => row.split("│")[1].trim()).join(" "), title)
+  assert.ok(narrow.every(row => visibleWidth(row) <= 28))
 })
 
 test("a detailed OpenAI summary and other providers still collapse", () => {

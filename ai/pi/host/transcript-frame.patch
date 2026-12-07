@@ -46,7 +46,7 @@
  import { getMarkdownTheme, theme } from "../theme/theme.ts";
  import { createMarkdownTransform } from "./markdown-transform.ts";
 +import { formatTranscriptClock } from "../transcript-clock.ts";
-+import { openAiThinkingTitles, transcriptClockInset, transcriptColumns, transcriptTextInset } from "../transcript-frame.ts";
++import { openAiThinkingTitles, renderThinkingTitleCard, transcriptClockInset, transcriptColumns, transcriptTextInset } from "../transcript-frame.ts";
  
  const OSC133_ZONE_START = "\x1b]133;A\x07";
  const OSC133_ZONE_END = "\x1b]133;B\x07";
@@ -86,21 +86,16 @@
  		const addVisibleChild = (child: Component) => {
  			if (needsSpacer) {
  				this.contentContainer.addChild(new Spacer(1));
-@@ -197,7 +203,25 @@
+@@ -197,7 +203,20 @@
  					continue;
  				}
 +				const titles = hidden ? openAiThinkingTitles(message.provider, message.api, thinkingBlocks) : undefined;
 +				if (titles) {
-+					const inset = " ".repeat(this.outputPad);
-+					const titleClock: string = this.hasThinkingClock ? "" : clock;
++					const titleClock = this.hasThinkingClock ? "" : clock;
++					const labels = titles.map(title => theme.fg("thinkingText", title));
++					const heading = theme.fg("thinkingText", theme.bold("Thinking"));
 +					addVisibleChild({
-+						render: width => {
-+							const left = inset.slice(0, Math.max(0, width - 1));
-+							const available = Math.max(0, width - left.length - transcriptClockInset);
-+							return titles.map((title, index) => left + transcriptColumns(
-+								theme.italic(theme.fg("thinkingText", title)), index === 0 ? titleClock : "", available,
-+							));
-+						},
++						render: width => renderThinkingTitleCard(labels, heading, titleClock, width, rail => theme.fg("borderMuted", rail)),
 +						invalidate() {},
 +					});
 +					if (titleClock) this.hasThinkingClock = true;
@@ -113,7 +108,7 @@
  					? new Text(theme.italic(theme.fg("thinkingText", this.hiddenThinkingLabel)), this.outputPad, 0)
  					: markdownBlock(
  							"thinking",
-@@ -223,6 +247,25 @@
+@@ -223,6 +242,25 @@
  									},
  								),
  						);
