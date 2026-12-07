@@ -2,6 +2,7 @@ import {
   stripTerminalSequences,
   truncateToWidth,
   visibleWidth,
+  wrapTextWithAnsi,
 } from "@earendil-works/pi-tui"
 import { placeTranscriptClock } from "./transcript-clock.ts"
 
@@ -118,4 +119,53 @@ export const openAiThinkingTitles = (
   return titles.length && titles.every((title): title is string => !!title)
     ? titles
     : undefined
+}
+
+// The header clock shares the user/tool clock guide. Title-only provider
+// summaries are already compact, so the card never hides or truncates them.
+export const renderThinkingTitleCard = (
+  titles: readonly string[],
+  heading: string,
+  clock: string,
+  width: number,
+  paintRail: (value: string) => string,
+): string[] => {
+  if (width <= 0) return []
+  const inset = transcriptClockInset
+  const interior = width - 2 * inset
+  if (interior < 12)
+    return titles.flatMap(title => wrapTextWithAnsi(title, width))
+
+  const inline =
+    titles.length === 1 &&
+    visibleWidth(titles[0]!) + (clock ? visibleWidth(clock) + 2 : 0) <= interior
+  const header = (left: string, start: string, end: string) =>
+    " " +
+    paintRail(start) +
+    " " +
+    transcriptColumns(left, clock, interior, "─", paintRail) +
+    " " +
+    paintRail(end) +
+    " "
+  if (inline) return [header(titles[0]!, "╶─", "─╴")]
+
+  const side = paintRail("│")
+  const body = titles
+    .flatMap(title => wrapTextWithAnsi(title, interior))
+    .map(
+      row =>
+        " " +
+        side +
+        "  " +
+        row +
+        " ".repeat(interior - visibleWidth(row)) +
+        "  " +
+        side +
+        " ",
+    )
+  return [
+    header(heading, "╭─", "─╮"),
+    ...body,
+    " " + paintRail("╰" + "─".repeat(width - 4) + "╯") + " ",
+  ]
 }
