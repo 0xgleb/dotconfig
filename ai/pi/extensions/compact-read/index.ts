@@ -1,3 +1,5 @@
+import type { Theme } from "@earendil-works/pi-coding-agent"
+import { isAbsolute, relative } from "node:path"
 import {
   createEditTool,
   createReadTool,
@@ -37,6 +39,27 @@ const diffCounts = (
     { additions: 0, removals: 0 },
   )
 
+const changeCount = (diff: string, theme: Pick<Theme, "fg">): string => {
+  const counts = diffCounts(diff)
+  return (
+    theme.fg("toolDiffAdded", `+${counts.additions}`) +
+    theme.fg("dim", " / ") +
+    theme.fg("toolDiffRemoved", `-${counts.removals}`)
+  )
+}
+
+const fileLabel = (
+  args: { path?: string; file_path?: string } | undefined,
+  cwd: string,
+): string => {
+  const path = args?.path ?? args?.file_path
+  if (typeof path !== "string" || !path.trim()) return ""
+  const local = isAbsolute(path) ? relative(cwd, path) : path
+  return (
+    local && local !== ".." && !local.startsWith("../") ? local : path
+  ).replace(/[\x00-\x1f\x7f-\x9f]/gu, " ")
+}
+
 export default function compactRead(pi: ExtensionAPI): void {
   registerRuntimeVersion(pi, "compact-read", "2026.08.09.1")
   const originalRead = createReadTool(process.cwd())
@@ -66,17 +89,30 @@ export default function compactRead(pi: ExtensionAPI): void {
       ])
     },
 
-    renderCall(args, theme) {
-      let text = theme.fg("toolTitle", theme.bold("read "))
-      text += theme.fg("accent", args.path)
-      if (args.offset || args.limit) {
-        const ranges = [
-          args.offset ? `offset=${args.offset}` : undefined,
-          args.limit ? `limit=${args.limit}` : undefined,
-        ].filter((range): range is string => range !== undefined)
-        text += theme.fg("dim", ` (${ranges.join(", ")})`)
+    summarize(args, _details, theme, cwd) {
+      const file = fileLabel(args, cwd)
+      if (!file) return undefined
+      const range = [
+        args.offset ? `from ${args.offset}` : undefined,
+        args.limit ? `up to ${args.limit} lines` : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+      return {
+        subject: theme.fg("accent", file),
+        detail: range ? theme.fg("dim", range) : undefined,
       }
-      return new Text(text, 0, 0)
+    },
+
+    renderCall(args, theme, context) {
+      const framed = "hostToolFrame" in context && context.hostToolFrame
+      const file = fileLabel(args, context.cwd)
+      if (framed) return new Text("", 0, 0)
+      return new Text(
+        theme.fg("toolTitle", "Read ") + theme.fg("accent", file),
+        0,
+        0,
+      )
     },
 
     renderResult(result, { expanded, isPartial }, theme, context) {
@@ -94,7 +130,7 @@ export default function compactRead(pi: ExtensionAPI): void {
           onSuccess: text =>
             expanded && output.kind === "text"
               ? highlightFileContent(
-                  context.args.path,
+                  context.args?.path ?? context.args?.file_path ?? "",
                   text,
                   getLanguageFromPath,
                   highlightCode,
@@ -121,10 +157,21 @@ export default function compactRead(pi: ExtensionAPI): void {
       ])
     },
 
-    renderCall(args, theme) {
+    summarize(args, details, theme, cwd) {
+      const file = fileLabel(args, cwd)
+      if (!file) return undefined
+      return {
+        subject: theme.fg("accent", file),
+        detail: details?.diff ? changeCount(details.diff, theme) : undefined,
+      }
+    },
+
+    renderCall(args, theme, context) {
+      const framed = "hostToolFrame" in context && context.hostToolFrame
+      if (framed) return new Text("", 0, 0)
+      const file = fileLabel(args, context.cwd)
       return new Text(
-        theme.fg("toolTitle", theme.bold("edit ")) +
-          theme.fg("accent", args.path),
+        theme.fg("toolTitle", "Edit ") + theme.fg("accent", file),
         0,
         0,
       )
@@ -133,26 +180,29 @@ export default function compactRead(pi: ExtensionAPI): void {
     renderResult(result, { expanded, isPartial }, theme, context) {
       if (isPartial) return new Text(theme.fg("warning", "Editing..."), 0, 0)
       const content = result.content[0]
-      if (content?.type === "text" && content.text.startsWith("Error")) {
+      if (
+        context.isError ||
+        (content?.type === "text" && content.text.startsWith("Error"))
+      ) {
         return new Text(
-          theme.fg("error", content.text.split("\n")[0] ?? "Edit failed"),
+          theme.fg(
+            "error",
+            (content?.type === "text"
+              ? content.text.trim().split("\n")[0]
+              : "") || "Edit failed",
+          ),
           0,
           0,
         )
       }
       const details = result.details as EditToolDetails | undefined
       if (!details?.diff) return new Text(theme.fg("success", "Applied"), 0, 0)
-      const counts = diffCounts(details.diff)
       if (!expanded) {
-        return new Text(
-          `${theme.fg("toolDiffAdded", `+${counts.additions}`)} ${theme.fg("dim", "/")} ${theme.fg("toolDiffRemoved", `-${counts.removals}`)}`,
-          0,
-          0,
-        )
+        return new Text(changeCount(details.diff, theme), 0, 0)
       }
       return new Text(
         highlightUnifiedDiff(
-          context.args.path,
+          context.args?.path ?? context.args?.file_path ?? "",
           details.diff,
           theme,
           getLanguageFromPath,

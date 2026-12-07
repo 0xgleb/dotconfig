@@ -1,0 +1,124 @@
+--- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
++++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
+@@ -52,6 +52,7 @@
+ 	TuiMainScreen,
+ 	type TuiMouseEvent,
+ 	type TuiMouseEventResult,
++	sliceByColumn,
+ 	visibleWidth,
+ } from "@earendil-works/pi-tui";
+ import chalk from "chalk";
+@@ -187,6 +188,7 @@
+ 	WorkingStatusIndicator,
+ } from "./components/status-indicator.ts";
+ import { ThemedText } from "./components/themed-text.ts";
++import { formatTranscriptClock, placeTranscriptClock } from "./transcript-clock.ts";
+ import { ThinkingSelectorComponent } from "./components/thinking-selector.ts";
+ import { ToolExecutionComponent } from "./components/tool-execution.ts";
+ import { TreeSelectorComponent } from "./components/tree-selector.ts";
+@@ -3733,6 +3734,7 @@
+ 						this.getMarkdownTransformers(),
+ 					);
+ 					this.streamingMessage = event.message;
++					this.attachMessageClock(this.streamingComponent, event.message.timestamp);
+ 					this.chatContainer.addChild(this.streamingComponent);
+ 					this.streamingComponent.updateContent(this.streamingMessage, true);
+ 					this.ui.requestRender();
+@@ -4098,6 +4101,32 @@
+ 		this.chatContainer.addChild(component);
+ 	}
+ 
++	private attachMessageClock(component: { render(width: number): readonly string[] }, timestamp: number): void {
++		const clock = formatTranscriptClock(timestamp);
++		if (!clock) return;
++		const render = component.render.bind(component);
++		component.render = width => {
++			const lines = render(width);
++			const first = lines.findIndex(line => visibleWidth(line.replace(/\s/gu, "")) > 0);
++			const line = lines[first];
++			if (line === undefined) return lines;
++			const dimClock = theme.fg("dim", clock);
++			const place = (row: string) => placeTranscriptClock(row, dimClock, width, visibleWidth, false, true);
++			const placed = place(line);
++			if (placed !== line) return lines.map((row, i) => i === first ? placed : row);
++			const budget = width - visibleWidth(dimClock) - 2;
++			if (budget < 3) return lines;
++			const prefix = sliceByColumn(line, 0, budget, true);
++			const used = visibleWidth(prefix);
++			if (used === 0) return lines;
++			const overflow = sliceByColumn(line, used, width + 1);
++			const suffix = /(?:\x1b\[[\d;]*m)*$/u.exec(overflow)?.[0] ?? "";
++			const content = overflow.slice(0, overflow.length - suffix.length);
++			const continuation = content + " ".repeat(Math.max(0, width - visibleWidth(content))) + suffix + "\x1b[0m";
++			return [...lines.slice(0, first), place(prefix + "\x1b[0m"), continuation, ...lines.slice(first + 1)];
++		};
++	}
++
+ 	private addMessageToChat(
+ 		message: AgentMessage,
+ 		options?: { populateHistory?: boolean; messageId?: string; timestamp?: string },
+@@ -4121,6 +4137,7 @@
+ 					message.fullOutputError,
+ 				);
+ 				component.setExpanded(this.toolOutputExpanded);
++				this.attachMessageClock(component, message.timestamp);
+ 				this.chatContainer.addChild(component);
+ 				break;
+ 			}
+@@ -4137,6 +4154,7 @@
+ 						options?.timestamp,
+ 					);
+ 					component.setExpanded(this.toolOutputExpanded);
++					this.attachMessageClock(component, message.timestamp);
+ 					this.chatContainer.addChild(component);
+ 				}
+ 				break;
+@@ -4152,6 +4170,7 @@
+ 					options?.timestamp,
+ 				);
+ 				component.setExpanded(this.toolOutputExpanded);
++				this.attachMessageClock(component, message.timestamp);
+ 				this.chatContainer.addChild(component);
+ 				break;
+ 			}
+@@ -4166,6 +4185,7 @@
+ 					options?.timestamp,
+ 				);
+ 				component.setExpanded(this.toolOutputExpanded);
++				this.attachMessageClock(component, message.timestamp);
+ 				this.chatContainer.addChild(component);
+ 				break;
+ 			}
+@@ -4189,6 +4209,7 @@
+ 							options?.timestamp,
+ 						);
+ 						component.setExpanded(this.toolOutputExpanded);
++						if (!skillBlock.userMessage) this.attachMessageClock(component, message.timestamp);
+ 						this.chatContainer.addChild(component);
+ 						// Render user message separately if present
+ 						if (skillBlock.userMessage) {
+@@ -4201,6 +4222,7 @@
+ 								options?.messageId,
+ 								options?.timestamp,
+ 							);
++							this.attachMessageClock(userComponent, message.timestamp);
+ 							this.chatContainer.addChild(userComponent);
+ 						}
+ 					} else {
+@@ -4212,6 +4234,7 @@
+ 							options?.messageId,
+ 							options?.timestamp,
+ 						);
++						this.attachMessageClock(userComponent, message.timestamp);
+ 						this.chatContainer.addChild(userComponent);
+ 					}
+ 					if (options?.populateHistory) {
+@@ -4231,6 +4254,7 @@
+ 					options?.messageId,
+ 					options?.timestamp,
+ 				);
++				this.attachMessageClock(assistantComponent, message.timestamp);
+ 				this.chatContainer.addChild(assistantComponent);
+ 				break;
+ 			}
+
