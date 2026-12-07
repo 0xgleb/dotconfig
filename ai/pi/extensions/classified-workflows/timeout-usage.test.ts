@@ -12,7 +12,6 @@ import {
   type WorkflowLimits,
 } from "./core.ts"
 import { createClassifiedAgentRunner } from "./lifecycle.ts"
-import { createOwnerAllowance, type OwnerAllowance } from "./owner-allowance.ts"
 import { auditedAgentRunner, type ChildAudit } from "./workflow-audit.ts"
 import {
   boundedDiagnosticTail,
@@ -60,7 +59,7 @@ const assertTimeoutUsage = (result: unknown, expected: number) => {
 test("the real process adapter reports parsed streaming usage before process close", async t => {
   const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
   const start = source.indexOf("async function runPi(")
-  const end = source.indexOf("function messageText(", start)
+  const end = source.indexOf("function transcriptMessage(", start)
   assert.ok(start >= 0 && end > start)
   const signals: string[] = []
   const child = Object.assign(new EventEmitter(), {
@@ -78,8 +77,11 @@ test("the real process adapter reports parsed streaming usage before process clo
     tokenLimit?: number,
     onProgress?: (progress: string) => void,
     onUsage?: AgentUsageObserver,
-    owner?: OwnerAllowance,
-  ) => Promise<{ usageTokens: number; exitCode: number }>
+  ) => Promise<{
+    usageTokens: number
+    exitCode: number
+    stopReason?: string
+  }>
   const runPi: RunPi = new Function(
     "dependencies",
     `
@@ -89,7 +91,6 @@ test("the real process adapter reports parsed streaming usage before process clo
       usageTokensFromPiJsonLine } = dependencies;
     const AGENT_PROCESS_STDIO = ['ignore', 'pipe', 'pipe'];
     const WORKFLOW_CHILD_TOKEN_LIMIT_ENV = 'synthetic-token-limit';
-    const OWNER_PARENT_DEADLINE_ENV = 'synthetic-deadline';
     const MAX_CHILD_STDERR_CHARACTERS = 1000;
     ${stripTypeScriptTypes(source.slice(start, end))}
     return runPi;
@@ -106,24 +107,12 @@ test("the real process adapter reports parsed streaming usage before process clo
     summarizePiJsonLines,
     usageTokensFromPiJsonLine,
   })
-  const owner = createOwnerAllowance({
-    now: () => Date.now(),
-    schedule: () => 0,
-    clear: () => {},
-    persist: () => {},
-    cancel: () => {},
-  })
-  owner.ownerInput(Date.now())
-  t.after(() => owner.dispose())
+  const cancelled = await runPi([], "/synthetic", AbortSignal.abort())
+  assert.equal(cancelled.stopReason, "aborted")
+  assert.deepEqual(signals, [])
   const observations: number[] = []
-  const pending = runPi(
-    [],
-    "/synthetic",
-    undefined,
-    7,
-    undefined,
-    value => observations.push(value),
-    owner,
+  const pending = runPi([], "/synthetic", undefined, 7, undefined, value =>
+    observations.push(value),
   )
   t.after(async () => {
     child.emit("close", 0)

@@ -2,11 +2,7 @@ import { spawn } from "node:child_process"
 import { basename } from "node:path"
 import { StringDecoder } from "node:string_decoder"
 import { Either } from "effect"
-import {
-  OWNER_PARENT_DEADLINE_ENV,
-  type OwnerAllowance,
-  type OwnerAllowanceError,
-} from "../classified-workflows/owner-allowance.ts"
+import type { OwnerAllowanceError } from "../classified-workflows/owner-allowance.ts"
 import {
   MAX_CONTENT_CRITIQUE_OUTPUT_CHARACTERS,
   parseSettledContentResponse,
@@ -53,7 +49,13 @@ export const contentProcessFailureMessage = (
 export interface ContentProcessContext {
   readonly signal?: AbortSignal
   readonly onUnavailable?: (failure: ContentProcessFailure) => void
-  readonly execution?: Pick<OwnerAllowance, "admit" | "track">
+  readonly execution?: {
+    readonly admit: () => Either.Either<
+      { readonly deadlineAt: number },
+      Pick<OwnerAllowanceError, "code" | "message">
+    >
+    readonly track: (cancel: () => void) => () => void
+  }
   readonly cwd: string
   readonly getModel?: () => { provider: string; id: string } | undefined
 }
@@ -123,10 +125,6 @@ export const runContentProcess: ContentProcess = async (ctx, task) => {
         spawn(native ? process.execPath : "pi", args, {
           cwd: ctx.cwd,
           stdio: ["ignore", "pipe", "ignore"],
-          env: {
-            ...process.env,
-            [OWNER_PARENT_DEADLINE_ENV]: String(admission.right.deadlineAt),
-          },
         }),
       catch: error => error,
     })

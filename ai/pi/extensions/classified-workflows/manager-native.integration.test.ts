@@ -12,7 +12,6 @@ import type {
 } from "@earendil-works/pi-coding-agent"
 import { Either } from "effect"
 import { registerWorkManager, type ManagerModel } from "./manager.ts"
-import { createOwnerAllowance, OWNER_ALLOWANCE_MS } from "./owner-allowance.ts"
 import type { NativeManagerRuntime } from "./manager-native.ts"
 
 type CapturedHook = (event: unknown, ctx: ExtensionContext) => unknown
@@ -29,8 +28,6 @@ const fixture = (t: test.TestContext) => {
   })
 
   const actor = (manager: boolean) => {
-    let now = 1000
-    let deadline: (() => void) | undefined
     const ticks: (() => void)[] = []
     const entries: Record<string, unknown>[] = manager
       ? []
@@ -198,21 +195,6 @@ const fixture = (t: test.TestContext) => {
     } satisfies Partial<ExtensionContext>
     const ctx = context as ExtensionContext
 
-    let work: ReturnType<typeof registerWorkManager>
-    const guard = createOwnerAllowance({
-      now: () => now,
-      schedule: callback => {
-        deadline = callback
-
-        return callback
-      },
-      clear: () => {},
-      persist: () => {},
-      cancel: () => {},
-      onExpired: window => work.expire(window),
-    })
-    guard.ownerInput(now)
-
     const runtime: NativeManagerRuntime = {
       agentDir: root,
       piExecutable: join(root, "bin", "pi"),
@@ -227,7 +209,7 @@ const fixture = (t: test.TestContext) => {
 
       return Either.right("## Finished\n\n- Recorded outcome")
     }
-    work = registerWorkManager(host, guard, model, undefined, runtime)
+    registerWorkManager(host, model, undefined, runtime)
 
     const emit = async (name: string, event: unknown = {}) => {
       for (const callback of hooks.get(name) ?? []) await callback(event, ctx)
@@ -245,7 +227,6 @@ const fixture = (t: test.TestContext) => {
       root,
       tools,
       entries,
-      guard,
       modelCalls,
       executions,
       messages,
@@ -255,20 +236,15 @@ const fixture = (t: test.TestContext) => {
       tick: () => {
         for (const tick of ticks) tick()
       },
-      expire: () => {
-        now += OWNER_ALLOWANCE_MS
-        deadline?.()
-      },
     }
   }
 
   return { worker: actor(false), manager: actor(true) }
 }
 
-test("default /manager launches native Pi without renewing the worker", async t => {
+test("default /manager launches native Pi without running the worker", async t => {
   const f = fixture(t)
   await f.worker.emit("session_start")
-  const allowance = f.worker.guard.admit()
   const before = structuredClone(f.worker.entries)
 
   await f.worker.command("")
@@ -276,39 +252,30 @@ test("default /manager launches native Pi without renewing the worker", async t 
   assert.equal(f.worker.executions.length, 2)
 
   await f.manager.emit("session_start")
-  assert.deepEqual(f.worker.guard.admit(), allowance)
   assert.deepEqual(f.worker.modelCalls, [])
 })
 
-test("manager chat's own allowance expiry cannot create a worker summary or false scope error", async t => {
+test("an old expired entry does not start a model summary or worker action", async t => {
   const f = fixture(t)
+  f.worker.entries.push({
+    id: "legacy-owner-window",
+    type: "custom",
+    customType: "pi.owner-work-allowance.v1",
+    data: {
+      version: 1,
+      lastOwnerAt: 1_000,
+      deadlineAt: 2_000,
+      status: "expired",
+    },
+  })
   await f.worker.emit("session_start")
   await f.worker.command("")
   await f.manager.emit("session_start")
-  await f.manager.command("history")
-  f.manager.expire()
-  await new Promise(resolve => setImmediate(resolve))
-
-  assert.deepEqual(f.manager.modelCalls, [])
-  assert.ok(
-    !f.manager.notices.some(message => /Summary request/u.test(message)),
-  )
-})
-
-test("one real worker expiry reaches native manager as Markdown without another worker round", async t => {
-  const f = fixture(t)
-  await f.worker.emit("session_start")
-  await f.worker.command("")
-  await f.manager.emit("session_start")
-
-  f.worker.expire()
-  await new Promise(resolve => setImmediate(resolve))
   f.worker.tick()
   f.manager.tick()
-  f.manager.tick()
+  await f.worker.emit("agent_settled")
 
-  assert.deepEqual(f.worker.modelCalls, ["summary"])
-  assert.equal(f.manager.messages.length, 1)
-  assert.match(String(f.manager.messages[0]?.content), /## Finished/u)
-  assert.ok(Either.isLeft(f.worker.guard.admit()))
+  assert.deepEqual(f.worker.modelCalls, [])
+  assert.deepEqual(f.manager.modelCalls, [])
+  assert.equal(f.manager.messages.length, 0)
 })

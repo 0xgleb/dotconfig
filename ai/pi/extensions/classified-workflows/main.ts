@@ -12,89 +12,116 @@ import { makeRemoteBridgeStore } from "../remote-control/sqlite-store.ts"
 import { remoteBridgeDatabasePath } from "../remote-control/paths.ts"
 import classifiedWorkflows from "./index.ts"
 
-/** Register classified workflows and guarded questions. */
+// A review can run two 20s critiques and two 20s revisions. Bound the job
+// itself, including its queue wait, rather than the enclosing Pi session.
+const QUESTION_REVIEW_MAX_MS = 90_000
+
 export default (pi: ExtensionAPI): void => {
-  classifiedWorkflows(pi, guard => {
-    const questionStore = makeRemoteBridgeStore(
-      remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
-    )
-    questions(
-      pi,
-      Object.freeze({ admit: guard.admit, track: guard.track }),
-      async (ids, ctx): Promise<readonly QuestionDeliveryStatus[]> => {
-        const agentId = ctx.sessionManager.getSessionId()
-        return Effect.runPromise(
-          Effect.forEach(ids, id =>
-            questionStore.isQuestionRelayed({ agentId, questionId: id }).pipe(
-              Effect.either,
-              Effect.map(result => ({
-                id,
-                status: Either.isLeft(result)
-                  ? ("unavailable" as const)
-                  : result.right
-                    ? ("telegram-delivered" as const)
-                    : ("not-confirmed" as const),
-              })),
-            ),
+  classifiedWorkflows(pi)
+  let open = false
+  const cancellations = new Set<() => void>()
+  pi.on("session_start", () => {
+    open = true
+  })
+  pi.on("session_shutdown", () => {
+    open = false
+    const tracked = [...cancellations]
+    cancellations.clear()
+    for (const cancel of tracked) cancel()
+  })
+  const execution = {
+    admit: () =>
+      open
+        ? Either.right({ deadlineAt: Date.now() + QUESTION_REVIEW_MAX_MS })
+        : Either.left({
+            code: "closed" as const,
+            message: "Question-review session is closed.",
+          }),
+    track: (cancel: () => void) => {
+      if (open) cancellations.add(cancel)
+      else cancel()
+      return () => {
+        cancellations.delete(cancel)
+      }
+    },
+  }
+  const questionStore = makeRemoteBridgeStore(
+    remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
+  )
+  questions(
+    pi,
+    execution,
+    async (ids, ctx): Promise<readonly QuestionDeliveryStatus[]> => {
+      const agentId = ctx.sessionManager.getSessionId()
+      return Effect.runPromise(
+        Effect.forEach(ids, id =>
+          questionStore.isQuestionRelayed({ agentId, questionId: id }).pipe(
+            Effect.either,
+            Effect.map(result => ({
+              id,
+              status: Either.isLeft(result)
+                ? ("unavailable" as const)
+                : result.right
+                  ? ("telegram-delivered" as const)
+                  : ("not-confirmed" as const),
+            })),
           ),
-        )
-      },
-      async (id, ctx, signal): Promise<QuestionRefreshResult> => {
-        const agentId = ctx.sessionManager.getSessionId()
-        const loaded = await Effect.runPromise(
-          Effect.either(
-            Effect.all({
-              binding: questionStore.getTelegramQuestionBinding({
-                agentId,
-                questionId: id,
-              }),
-              agents: questionStore.listAgents(Date.now()),
+        ),
+      )
+    },
+    async (id, ctx, signal): Promise<QuestionRefreshResult> => {
+      const agentId = ctx.sessionManager.getSessionId()
+      const loaded = await Effect.runPromise(
+        Effect.either(
+          Effect.all({
+            binding: questionStore.getTelegramQuestionBinding({
+              agentId,
+              questionId: id,
             }),
+            agents: questionStore.listAgents(Date.now()),
+          }),
+        ),
+      )
+      if (Either.isLeft(loaded))
+        return { outcome: "unavailable", id, reason: loaded.left.message }
+      const agent = loaded.right.agents.find(agent => agent.id === agentId)
+      if (
+        !agent ||
+        !open ||
+        signal?.aborted ||
+        ctx.sessionManager.getSessionId() !== agentId
+      )
+        return {
+          outcome: "unavailable",
+          id,
+          reason: "Question refresh authority or session is no longer current.",
+        }
+      const { binding, agents } = loaded.right
+      const edited = await Effect.runPromise(
+        Effect.either(
+          editOwnerQuestionRelay(
+            {
+              chatId: binding.chatId,
+              messageId: binding.messageId,
+              text: questionCardHtml(
+                binding.question,
+                identifiedAgentLabel(agent, agents),
+              ),
+            },
+            signal,
           ),
-        )
-        if (Either.isLeft(loaded))
-          return { outcome: "unavailable", id, reason: loaded.left.message }
-        const agent = loaded.right.agents.find(agent => agent.id === agentId)
-        const admission = guard.admit()
-        if (
-          !agent ||
-          Either.isLeft(admission) ||
-          signal?.aborted ||
-          ctx.sessionManager.getSessionId() !== agentId
-        )
-          return {
+        ),
+      )
+      return Either.isLeft(edited)
+        ? {
             outcome: "unavailable",
             id,
-            reason:
-              "Question refresh authority or session is no longer current.",
+            reason: edited.left.message,
+            ...(edited.left.code === "refresh_not_modified"
+              ? { reasonKind: "already-current" as const }
+              : {}),
           }
-        const { binding, agents } = loaded.right
-        const edited = await Effect.runPromise(
-          Effect.either(
-            editOwnerQuestionRelay(
-              {
-                chatId: binding.chatId,
-                messageId: binding.messageId,
-                text: questionCardHtml(
-                  binding.question,
-                  identifiedAgentLabel(agent, agents),
-                ),
-              },
-              signal,
-            ),
-          ),
-        )
-        return Either.isLeft(edited)
-          ? {
-              outcome: "unavailable",
-              id,
-              reason: edited.left.message,
-              ...(edited.left.code === "refresh_not_modified"
-                ? { reasonKind: "already-current" as const }
-                : {}),
-            }
-          : { outcome: "updated", id, ...edited.right }
-      },
-    )
-  })
+        : { outcome: "updated", id, ...edited.right }
+    },
+  )
 }
