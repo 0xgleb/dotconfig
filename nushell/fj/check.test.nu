@@ -1,6 +1,6 @@
 use std/assert
 
-use check.nu [run-captured execute skill-issue]
+use check.nu [run-captured, execute, skill-issue]
 
 const CHECK_IMPLEMENTATION = path self check.nu
 
@@ -20,11 +20,15 @@ export def with-check-fixture [block: closure, --exit-code: int = 7] {
       '  print -e "formatter stderr"'
       $"  exit ($exit_code)"
       '}'
-    ] | str join (char newline) | save ($bin | path join nixfmt)
+    ]
+    | str join (char newline)
+    | save ($bin | path join nixfmt)
     [
       $"#!($nu.current-exe) --no-config-file"
       'def --wrapped main [...args: string] { print "flake check ran" }'
-    ] | str join (char newline) | save ($bin | path join nix)
+    ]
+    | str join (char newline)
+    | save ($bin | path join nix)
     ^chmod +x ($bin | path join nixfmt) ($bin | path join nix)
     with-env {HOME: $home, PATH: ([$bin] | append $env.PATH)} {
       do {
@@ -95,17 +99,23 @@ def "test run-captured rejects unsupported repositories" [] {
 def "test skill-issue returns a string from the list" [] {
   let msg = (skill-issue)
   assert ($msg | is-not-empty) "skill-issue should return a non-empty string"
-  assert (($msg | str length) > 10) "skill-issue message should be reasonably long"
+  assert (
+    ($msg | str length) > 10
+  ) "skill-issue message should be reasonably long"
 }
 
 def main [] {
   print "Running check tests..."
-  let tests = (scope commands
+  let tests = (
+    scope commands
     | where ($it.type == "custom") and ($it.name | str starts-with "test ")
-    | get name)
-  let test_commands = ($tests
+    | get name
+  )
+  let test_commands = (
+    $tests
     | each {|test_name| $"($test_name); print '  ok ($test_name)'" }
-    | str join "; ")
+    | str join "; "
+  )
   ^$nu.current-exe --no-config-file --no-history --commands $"source ($env.CURRENT_FILE); ($test_commands)"
   print $"(ansi green)All ($tests | length) tests passed(ansi reset)"
 }

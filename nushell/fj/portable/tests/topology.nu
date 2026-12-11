@@ -9,11 +9,16 @@ def git-ok [args: list<string>] {
 # Real Git repositories entirely inside caller-owned scratch; But is inert.
 def main [root: path] {
   let root = ($root | path expand)
-  let module = ($env.CURRENT_FILE | path dirname | path dirname | path join mod.nu)
+  let module = (
+    $env.CURRENT_FILE | path dirname | path dirname | path join mod.nu
+  )
   let nu_exe = $nu.current-exe
-  mkdir ($root | path join bin) ($root | path join home) ($root | path join "main repo")
+  mkdir ($root | path join bin) ($root | path join home) (
+    $root | path join "main repo"
+  )
   let spy = ($root | path join bin but)
-  $"#!($nu_exe) --no-config-file\ndef main [...args: string] { print 'SYNTHETIC_BUT' }\n" | save $spy
+  $"#!($nu_exe) --no-config-file\ndef main [...args: string] { print 'SYNTHETIC_BUT' }\n"
+  | save $spy
   ^chmod +x $spy
   assert equal $env.LAST_EXIT_CODE 0
   with-env {

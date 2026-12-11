@@ -4,6 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nuten.url = "github:mst-mkt/nuten/c042fd011511085b6ae93436f71b2d3abfd790fb";
 
     nix-darwin.url = "github:LnL7/nix-darwin";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
@@ -52,8 +53,14 @@
         "aarch64-darwin"
         "x86_64-linux"
       ];
-      hooks = {
+      hooks = system: {
         nixfmt.enable = true;
+        nuten = {
+          enable = true;
+          name = "nuten";
+          entry = "${inputs.nuten.packages.${system}.default}/bin/nuten format --config ${./nuten.json} --";
+          files = "\\.nu(on)?$";
+        };
         denofmt = {
           enable = true;
           files = "\\.md$";
@@ -73,7 +80,7 @@
         inputs.git-hooks.lib.${system}.run {
           src = self;
           package = pkgs.prek;
-          inherit hooks;
+          hooks = hooks system;
         }
       );
       fjWorkflowCheck =
@@ -334,7 +341,10 @@
           pi-extension-contracts =
             pkgs.runCommand "pi-extension-contracts-test"
               {
-                nativeBuildInputs = with pkgs; [ nodejs ];
+                nativeBuildInputs = with pkgs; [
+                  nodejs
+                  nushell
+                ];
               }
               ''
                 cp -r ${./ai} ai
@@ -358,6 +368,12 @@
                 (
                   cd ai/pi/extensions
                   node_modules/.bin/tsc --project tsconfig.contracts.json
+                )
+                (
+                  export HOME=$(mktemp -d)
+                  mkdir -p "$HOME/.nix-profile/bin"
+                  ln -s ${pkgs.nushell}/bin/nu "$HOME/.nix-profile/bin/nu"
+                  node --test --test-name-pattern 'production preview' ai/pi/extensions/nushell-default/index.test.ts
                 )
                 node --test \
                   ai/test/manual-reload.test.ts \
@@ -433,7 +449,7 @@
                   pkgs.nodejs
                   pkgs.git
                 ];
-                git-hooks = { inherit hooks; };
+                git-hooks.hooks = hooks system;
                 tasks."dotconfig:prek-shim" = {
                   exec = "prek install -f --hook-type pre-commit";
                   after = [ "devenv:git-hooks:install" ];

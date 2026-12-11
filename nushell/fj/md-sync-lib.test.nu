@@ -52,33 +52,46 @@ def test-targets [] {
 }
 
 def "test repo-for-path matches repo file" [] {
-  let result = (repo-for-path "/org/st0x.liquidity/docs/cqrs.md" (test-targets) "/org/notes")
+  let result = (
+    repo-for-path "/org/st0x.liquidity/docs/cqrs.md" (test-targets) "/org/notes"
+  )
   assert equal $result "liquidity"
 }
 
 def "test repo-for-path matches worktree over main repo" [] {
-  let result = (repo-for-path
-    "/org/st0x.liquidity/.worktrees/feat/untouchable/docs/cqrs.md"
-    (test-targets)
-    "/org/notes")
+  let result = (
+    repo-for-path
+      "/org/st0x.liquidity/.worktrees/feat/untouchable/docs/cqrs.md"
+      (test-targets)
+      "/org/notes"
+  )
   assert equal $result "liquidity/worktrees/untouchable"
 }
 
 def "test repo-for-path matches notes path to repo" [] {
-  let result = (repo-for-path "/org/notes/liquidity/docs/cqrs.md" (test-targets) "/org/notes")
+  let result = (
+    repo-for-path
+      "/org/notes/liquidity/docs/cqrs.md"
+      (test-targets)
+      "/org/notes"
+  )
   assert equal $result "liquidity"
 }
 
 def "test repo-for-path matches notes path to worktree" [] {
-  let result = (repo-for-path
-    "/org/notes/liquidity/worktrees/untouchable/docs/cqrs.md"
-    (test-targets)
-    "/org/notes")
+  let result = (
+    repo-for-path
+      "/org/notes/liquidity/worktrees/untouchable/docs/cqrs.md"
+      (test-targets)
+      "/org/notes"
+  )
   assert equal $result "liquidity/worktrees/untouchable"
 }
 
 def "test repo-for-path returns null for unknown path" [] {
-  let result = (repo-for-path "/somewhere/else/file.md" (test-targets) "/org/notes")
+  let result = (
+    repo-for-path "/somewhere/else/file.md" (test-targets) "/org/notes"
+  )
   assert equal $result null
 }
 
@@ -286,10 +299,14 @@ def "test note-file leaves mid-path .local untouched" [] {
 }
 
 def "test note-collisions flags distinct sources mapping to one note" [] {
-  let collisions = (note-collisions [".local/prompts/x.md" "prompts/x.md" "docs/unique.md"])
+  let collisions = (
+    note-collisions [".local/prompts/x.md" "prompts/x.md" "docs/unique.md"]
+  )
   assert equal ($collisions | length) 1
   assert equal ($collisions | first | get note) "prompts/x.md"
-  assert equal ($collisions | first | get files | sort) [".local/prompts/x.md" "prompts/x.md"]
+  assert equal (
+    $collisions | first | get files | sort
+  ) [".local/prompts/x.md" "prompts/x.md"]
 }
 
 def "test note-collisions empty when all paths distinct" [] {
@@ -341,13 +358,17 @@ def "test sync-repo skips colliding note paths" [] {
 
 def main [] {
   print "Running md-sync tests..."
-  let tests = (scope commands
+  let tests = (
+    scope commands
     | where ($it.type == "custom") and ($it.name | str starts-with "test ")
-    | get name)
+    | get name
+  )
 
-  let test_commands = ($tests
+  let test_commands = (
+    $tests
     | each {|test_name| $"($test_name); print '  ok ($test_name)'" }
-    | str join "; ")
+    | str join "; "
+  )
 
   nu --commands $"source ($env.CURRENT_FILE); ($test_commands)"
   print $"(ansi green)All ($tests | length) tests passed(ansi reset)"
