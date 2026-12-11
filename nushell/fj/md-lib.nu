@@ -12,7 +12,9 @@ def file-hash [path: string] {
 def fmt-content [path: string] {
   let tmp = (mktemp --suffix .md)
   cp $path $tmp
-  try { do { ^deno fmt --quiet $tmp } | complete } catch {}
+  try {
+    do { ^deno fmt --quiet $tmp } | complete
+  } catch {}
   let content = (open --raw $tmp)
   rm -f $tmp
   $content
@@ -20,11 +22,17 @@ def fmt-content [path: string] {
 
 def fmt-copy [source: string, dest: string] {
   cp $source $dest
-  try { do { ^deno fmt --quiet $dest } | complete } catch {}
+  try {
+    do { ^deno fmt --quiet $dest } | complete
+  } catch {}
 }
 
-export def compute-actions [targets: table<name: string, path: string>, notes_root: string] {
-  $targets | each {|target|
+export def compute-actions [
+  targets: table<name: string, path: string>
+  notes_root: string
+] {
+  $targets
+  | each {|target|
     if not ($target.path | path exists) {
       log warning $"($target.name): path ($target.path) does not exist, skipping"
       return []
@@ -128,7 +136,9 @@ export def compute-actions [targets: table<name: string, path: string>, notes_ro
         null
       }
     }
-  } | flatten | compact
+  }
+  | flatten
+  | compact
 }
 
 export def format-action [a: record] {
@@ -205,7 +215,11 @@ export def resolve-targets [--org: string, --vault: string, --config: string] {
     let targets = (build-targets $org_root $notes_root)
     { vault: $notes_root, targets: $targets, orgs: [$org_root] }
   } else {
-    let config_path = if $config != null { $config } else { $DEFAULT_CONFIG_PATH }
+    let config_path = if $config != null {
+      $config
+    } else {
+      $DEFAULT_CONFIG_PATH
+    }
     let cfg = (load-config $config_path)
     let targets = (build-all-targets $cfg)
     { vault: $cfg.vault, targets: $targets, orgs: $cfg.orgs }
@@ -224,12 +238,23 @@ def load-plan [plan_path: string] {
   $loaded
 }
 
-export def load-actions [--plan: string, --org: string, --vault: string, --config: string] {
+export def load-actions [
+  --plan: string
+  --org: string
+  --vault: string
+  --config: string
+] {
   if $org != null and $vault != null {
     let resolved = (resolve-targets --org $org --vault $vault)
     compute-actions $resolved.targets $resolved.vault
-  } else if $plan != null or (($DEFAULT_PLAN_PATH | path expand) | path exists) {
-    let plan_path = if $plan != null { $plan } else { ($DEFAULT_PLAN_PATH | path expand) }
+  } else if $plan != null or (
+    ($DEFAULT_PLAN_PATH | path expand) | path exists
+  ) {
+    let plan_path = if $plan != null {
+      $plan
+    } else {
+      ($DEFAULT_PLAN_PATH | path expand)
+    }
     (load-plan $plan_path).actions
   } else {
     let resolved = (resolve-targets --config $config)
@@ -237,11 +262,20 @@ export def load-actions [--plan: string, --org: string, --vault: string, --confi
   }
 }
 
-export def run-plan [--org: string, --vault: string, --config: string, --out: string] {
+export def run-plan [
+  --org: string
+  --vault: string
+  --config: string
+  --out: string
+] {
   let resolved = (resolve-targets --org $org --vault $vault --config $config)
   let notes_root = $resolved.vault
   let targets = $resolved.targets
-  let plan_path = if $out != null { $out } else { ($DEFAULT_PLAN_PATH | path expand) }
+  let plan_path = if $out != null {
+    $out
+  } else {
+    ($DEFAULT_PLAN_PATH | path expand)
+  }
 
   print $"vault:   ($notes_root)"
   print $"orgs:    ($resolved.orgs | each {|o| $o | path basename } | str join ', ')"
@@ -271,8 +305,16 @@ export def run-plan [--org: string, --vault: string, --config: string, --out: st
   print $"Plan saved to: ($plan_path)"
 }
 
-export def run-diff [--plan: string, --org: string, --vault: string, --config: string, --stat] {
-  let actions = (load-actions --plan $plan --org $org --vault $vault --config $config)
+export def run-diff [
+  --plan: string
+  --org: string
+  --vault: string
+  --config: string
+  --stat
+] {
+  let actions = (
+    load-actions --plan $plan --org $org --vault $vault --config $config
+  )
 
   if ($actions | length) == 0 {
     print "No changes. Vault is up to date."
@@ -289,11 +331,13 @@ export def run-diff [--plan: string, --org: string, --vault: string, --config: s
   let tmp = (mktemp -d)
   let diff_file = $"($tmp)/diff.patch"
 
-  let parts = ($actions | each {|a|
+  let parts = (
+    $actions | each {|a|
     let header = (format-action $a)
     let diff_text = (action-diff $a)
     $"($header)\n($diff_text)"
-  })
+  }
+  )
 
   $parts | str join "\n" | save --force $diff_file
   ^bat -l diff --style=plain --paging=auto $diff_file
@@ -303,8 +347,12 @@ export def run-diff [--plan: string, --org: string, --vault: string, --config: s
   print-summary $actions
 }
 
-export def run-apply [--plan: string, --yes (-y)] {
-  let plan_path = if $plan != null { $plan } else { ($DEFAULT_PLAN_PATH | path expand) }
+export def run-apply [--plan: string, --yes(-y)] {
+  let plan_path = if $plan != null {
+    $plan
+  } else {
+    ($DEFAULT_PLAN_PATH | path expand)
+  }
   let plan = (load-plan $plan_path)
   let actions = ($plan.actions | where action != "blocked")
 
@@ -318,7 +366,9 @@ export def run-apply [--plan: string, --yes (-y)] {
   print $"($actions | length) action\(s) to apply"
   print ""
 
-  let drifted = ($actions | each {|a|
+  let drifted = (
+    $actions
+    | each {|a|
     let source_ok = if ($a.source | path exists) {
       (file-hash $a.source) == $a.source_hash
     } else {
@@ -338,7 +388,9 @@ export def run-apply [--plan: string, --yes (-y)] {
     } else {
       null
     }
-  } | compact)
+  }
+    | compact
+  )
 
   if ($drifted | length) > 0 {
     let n = ($drifted | length)
@@ -363,7 +415,8 @@ export def run-apply [--plan: string, --yes (-y)] {
     }
   }
 
-  let results = ($actions | each {|action|
+  let results = (
+    $actions | each {|action|
     let label = $"($action.repo_name)/($action.note_file)"
     try {
       match $action.action {
@@ -398,7 +451,8 @@ export def run-apply [--plan: string, --yes (-y)] {
       print -e $"    destination: ($action.destination)"
       "error"
     }
-  })
+  }
+  )
 
   let applied = ($results | where $it == "ok" | length)
   let error_count = ($results | where $it == "error" | length)
@@ -415,7 +469,7 @@ export def run-apply [--plan: string, --yes (-y)] {
   }
 }
 
-export def run-combined [--yes (-y)] {
+export def run-combined [--yes(-y)] {
   let directory = (mktemp -d)
   let plan_path = ($directory | path join plan.nuon)
   try {

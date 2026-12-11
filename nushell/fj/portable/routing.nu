@@ -76,7 +76,9 @@ const git_commands = [
 #   <git verb> [..]   -> git
 #   help | --help|-h  -> help
 #   anything else     -> unknown
-export def fj-route [...args: string]: nothing -> record<tool: string, args: list<string>> {
+export def fj-route [
+  ...args: string
+]: nothing -> record<tool: string, args: list<string>> {
   if ($args | length) == 0 {
     return { tool: "status", args: [] }
   }
@@ -109,16 +111,12 @@ export def fj-route [...args: string]: nothing -> record<tool: string, args: lis
 # the environment. Retain cwd/home arguments for caller compatibility; paths no
 # longer select a special organization-specific backend.
 export def vcs-backend [
-  cwd: string               # absolute working directory
-  home: string              # home directory prefix (e.g. $env.HOME)
-  gitbutler_managed: bool   # whether HEAD is on a gitbutler/* branch
-  is_main_worktree: bool    # whether current top-level is the first worktree
+  cwd: string # absolute working directory
+  home: string # home directory prefix (e.g. $env.HOME)
+  gitbutler_managed: bool # whether HEAD is on a gitbutler/* branch
+  is_main_worktree: bool # whether current top-level is the first worktree
 ]: nothing -> string {
-  if $gitbutler_managed and $is_main_worktree {
-    "but"
-  } else {
-    "git"
-  }
+  if $gitbutler_managed and $is_main_worktree { "but" } else { "git" }
 }
 
 # Verb translations from fj's stack-style commands to the
@@ -131,7 +129,7 @@ const but_translations = {
   ls: [status]
   ll: [status]
   modify: [amend]
-  ss: [push all]
+  ss: [push, all]
   submit: [push]
   sync: [pull]
   squash: [squash]
@@ -139,7 +137,7 @@ const but_translations = {
   move: [move]
   reorder: [move]
   rename: [reword]
-  create: [branch new]
+  create: [branch, new]
   co: [apply]
   checkout: [apply]
   untrack: [unapply]
@@ -151,14 +149,14 @@ const but_translations = {
 # unambiguous Git equivalent are listed;
 # the rest are unsupported on git.
 const git_translations = {
-  modify: [commit --amend]
-  ss: [push --force-with-lease]
+  modify: [commit, --amend]
+  ss: [push, --force-with-lease]
   submit: [push]
   sync: [pull]
   co: [checkout]
   checkout: [checkout]
-  create: [checkout -b]
-  rename: [branch -m]
+  create: [checkout, -b]
+  rename: [branch, -m]
 }
 
 # Translate a logical stack command to the active backend, mapping both the
@@ -177,18 +175,22 @@ export def resolve-stack [
   }
 
   if ($route.args | is-empty) {
-    error make --unspanned {msg: "empty stack route: expected a command"}
+    error make --unspanned { msg: "empty stack route: expected a command" }
   }
   let verb = ($route.args | first)
-  if $backend not-in ["but" "git"] {
-    return { tool: "unsupported", args: [$verb $backend] }
+  if $backend not-in ["but", "git"] {
+    return { tool: "unsupported", args: [$verb, $backend] }
   }
   let rest = ($route.args | skip 1)
-  let table = if $backend == "but" { $but_translations } else { $git_translations }
+  let table = if $backend == "but" {
+    $but_translations
+  } else {
+    $git_translations
+  }
   let mapped = ($table | get -o $verb)
 
   if $mapped == null {
-    { tool: "unsupported", args: [$verb $backend] }
+    { tool: "unsupported", args: [$verb, $backend] }
   } else {
     { tool: $backend, args: ($mapped | append $rest) }
   }
@@ -203,5 +205,7 @@ export def protected-push-blocked [
   current_branch: string
 ]: nothing -> bool {
   let verb = ($raw.args | first | default "")
-  ($raw.tool == "stack") and ($verb == "ss") and ($backend in ["git" "but"]) and ($current_branch in ["master" "main"])
+  ($raw.tool == "stack") and ($verb == "ss") and (
+    $backend in ["git", "but"]
+  ) and ($current_branch in ["master", "main"])
 }

@@ -133,6 +133,10 @@ const fixture = (
     sessionManager: {
       getSessionId: () => (manager ? "manager-456" : scope.workerSessionId),
       getBranch: () => entries,
+      getLeafId: () => {
+        const id = entries.at(-1)?.id
+        return typeof id === "string" ? id : null
+      },
     },
     ui: {
       getEditorText: () => "",
@@ -198,6 +202,18 @@ const fixture = (
     seed,
   }
 }
+
+test("worker polling reads the leaf without walking the branch", async t => {
+  const f = fixture(t)
+  const branch = t.mock.method(f.ctx.sessionManager, "getBranch")
+  const leaf = t.mock.method(f.ctx.sessionManager, "getLeafId")
+  await f.emit("session_start")
+  const startupBranchReads = branch.mock.callCount()
+  const startupLeafReads = leaf.mock.callCount()
+  for (const tick of f.ticks) tick()
+  assert.ok(leaf.mock.callCount() > startupLeafReads)
+  assert.equal(branch.mock.callCount(), startupBranchReads)
+})
 
 test("manager profile preserves the native editor and exposes registry management", async t => {
   const f = fixture(t, true)

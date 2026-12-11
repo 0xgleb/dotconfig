@@ -1,0 +1,239 @@
+--- a/src/extension-statuses.ts
++++ b/src/extension-statuses.ts
+@@ -3,6 +3,8 @@
+ export const EMPTY_STATUS_LABEL = "[Empty status]";
+ 
+ export interface ExtensionStatusRowConfig {
++  /** Whether to append a separate extension-status row. Inline widgets are unaffected. */
++  enabled: boolean;
+   hiddenKeys: string[];
+   knownKeys: string[];
+ }
+@@ -16,6 +18,7 @@
+ export type GetExtensionStatuses = () => ReadonlyMap<string, string>;
+ 
+ export const DEFAULT_EXTENSION_STATUS_ROW: ExtensionStatusRowConfig = {
++  enabled: true,
+   hiddenKeys: [],
+   knownKeys: [],
+ };
+@@ -55,7 +58,9 @@
+   statuses: ReadonlyMap<string, string>,
+   hiddenKeys: readonly string[],
+   ownStatusKey: string,
++  enabled: boolean = true,
+ ): ExtensionStatusEntry[] {
++  if (!enabled) return [];
+   const hidden = new Set(hiddenKeys);
+   return extensionStatusEntries(statuses, ownStatusKey).filter((entry) => !hidden.has(entry.key));
+ }
+@@ -70,6 +75,7 @@
+   if (hidden.has(key)) hidden.delete(key);
+   else hidden.add(key);
+   return {
++    enabled: rowConfig.enabled,
+     hiddenKeys: sortedKeys(hidden),
+     knownKeys: sortedKeys(known),
+   };
+@@ -78,6 +84,8 @@
+ export function normalizeExtensionStatusRow(value: unknown): ExtensionStatusRowConfig {
+   if (!isRecord(value)) return cloneExtensionStatusRow(DEFAULT_EXTENSION_STATUS_ROW);
+   return {
++    enabled:
++      typeof value.enabled === "boolean" ? value.enabled : DEFAULT_EXTENSION_STATUS_ROW.enabled,
+     hiddenKeys: normalizeKeyList(value.hiddenKeys),
+     knownKeys: normalizeKeyList(value.knownKeys),
+   };
+@@ -85,6 +93,7 @@
+ 
+ export function cloneExtensionStatusRow(value: ExtensionStatusRowConfig): ExtensionStatusRowConfig {
+   return {
++    enabled: value.enabled,
+     hiddenKeys: [...value.hiddenKeys],
+     knownKeys: [...value.knownKeys],
+   };
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -75,6 +75,7 @@
+             footerData.getExtensionStatuses(),
+             config.extensionStatusRow.hiddenKeys,
+             STATUS_KEY,
++            config.extensionStatusRow.enabled,
+           ).map((entry) => entry.value);
+           const renderedLines = lines.map((line) => truncateToWidth(line, width, "…"));
+           if (statuses.length === 0) return renderedLines;
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -1,3 +1,5 @@
++import { basename, dirname } from "node:path";
++
+ import type { Theme } from "@earendil-works/pi-coding-agent";
+ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+ 
+@@ -62,27 +64,100 @@
+ ): string {
+   const rendered = line
+     .filter((widget) => widget.enabled)
+-    .map((widget) => ({
+-      widget,
+-      segment:
+-        widget.render(
+-          contextForDependencies(
+-            ctx.baseCtx,
+-            registry.spec(widget.type).dependencies,
+-            ctx.data,
+-            ctx.options,
+-          ),
+-        ) ?? "",
+-    }));
+-
+-  const flexIndex = rendered.findIndex((entry) => entry.widget.type === "flex-separator");
+-  if (flexIndex === -1) {
+-    return truncateToWidth(joinSegments(rendered, settings), width, "…");
++    .map((widget) => renderSegment(widget, ctx));
++  const flexIndex = rendered.findIndex(({ widget }) => widget.type === "flex-separator");
++  const leftEntries = flexIndex < 0 ? rendered : rendered.slice(0, flexIndex);
++  const rightEntries = flexIndex < 0 ? [] : rendered.slice(flexIndex + 1);
++  const left = joinSegments(leftEntries, settings);
++  const right = joinSegments(rightEntries, settings);
++  if (groupsWidth(left, right) <= width) {
++    return right ? padRight(left, right, width) : left;
++  }
++
++  const fittedLeftEntries = shortenWorkingDirectory(leftEntries, ctx);
++  const fittedRightEntries = shortenWorkingDirectory(rightEntries, ctx);
++  const fittedLeft = joinSegments(fittedLeftEntries, settings);
++  const fittedRight = joinSegments(fittedRightEntries, settings);
++  if (groupsWidth(fittedLeft, fittedRight) <= width) {
++    return fittedRight ? padRight(fittedLeft, fittedRight, width) : fittedLeft;
++  }
++
++  // The managed layout leads the right group with the conditional questions cue.
++  const firstRight = fittedRightEntries.find(({ segment }) => segment.length > 0);
++  const cueWidth =
++    firstRight?.widget.type === "external-status" &&
++    firstRight.widget.entry.options.externalStatusKey === "pi-questions"
++      ? visibleWidth(firstRight.segment)
++      : 0;
++  const keepInset = width > 1 && width !== cueWidth;
++  const contentWidth = keepInset ? width - 1 : width;
++  const row =
++    cueWidth > 0
++      ? fitQuestionRow(fittedLeftEntries, fittedRight, cueWidth, contentWidth, settings)
++      : fittedRight
++        ? padRight(fittedLeft, fittedRight, contentWidth)
++        : truncateToWidth(fittedLeft, contentWidth, "…");
++  return keepInset ? `${row} ` : row;
++}
++
++function groupsWidth(left: string, right: string): number {
++  return visibleWidth(left) + (right ? 1 + visibleWidth(right) : 0);
++}
++
++function renderSegment(widget: Widget, ctx: RenderLineContext): RenderedSegment {
++  const context = contextForDependencies(
++    ctx.baseCtx,
++    registry.spec(widget.type).dependencies,
++    ctx.data,
++    ctx.options,
++  );
++  return { widget, segment: widget.render(context) ?? "" };
++}
++
++function shortenWorkingDirectory(
++  entries: readonly RenderedSegment[],
++  ctx: RenderLineContext,
++): readonly RenderedSegment[] {
++  const cwd = ctx.data.cwd;
++  if (cwd === `${process.env.HOME}/.config` || dirname(cwd) === cwd) return entries;
++
++  const data = { ...ctx.data, cwd: `…/${basename(cwd)}` };
++  return entries.map((entry) => {
++    if (entry.widget.type !== "cwd") return entry;
++    const candidate = renderSegment(entry.widget, { ...ctx, data });
++    return visibleWidth(candidate.segment) < visibleWidth(entry.segment) ? candidate : entry;
++  });
++}
++
++function fitQuestionRow(
++  entries: readonly RenderedSegment[],
++  right: string,
++  cueWidth: number,
++  width: number,
++  settings: StatuslineSettings,
++): string {
++  const left = joinSegments(entries, settings);
++  const rightWidth = visibleWidth(right);
++  const leftBudget = Math.max(0, width - rightWidth - 1);
++  const overflow = Math.max(0, visibleWidth(left) - leftBudget);
++  const fitted = entries.map((entry) => {
++    if (entry.widget.type !== "git-branch" || !entry.segment) return entry;
++    const budget = visibleWidth(entry.segment) - overflow;
++    const segment = budget > 0 ? truncateToWidth(entry.segment, budget, "…") : "";
++    return { ...entry, segment };
++  });
++  const shortenedLeft = joinSegments(fitted, settings).trimEnd();
++  if (visibleWidth(shortenedLeft) + 1 + rightWidth <= width) {
++    return padRight(shortenedLeft, right, width);
+   }
+ 
+-  const left = joinSegments(rendered.slice(0, flexIndex), settings);
+-  const right = joinSegments(rendered.slice(flexIndex + 1), settings);
+-  return right ? padRight(left, right, width) : truncateToWidth(left, width, "…");
++  const cueLeftBudget = width - cueWidth - 1;
++  if (cueLeftBudget <= 0) return truncateToWidth(right, width, width === cueWidth ? "" : "…");
++
++  const visibleLeft = truncateToWidth(shortenedLeft, cueLeftBudget, "…");
++  const remaining = width - visibleWidth(visibleLeft) - 1;
++  const visibleRight = truncateToWidth(right, remaining, remaining === cueWidth ? "" : "…");
++  return `${visibleLeft} ${visibleRight}`;
+ }
+ 
+ function effectiveWidth(settings: StatuslineSettings, width: number): number {
+--- a/src/widgets/tokens/context-bar.ts
++++ b/src/widgets/tokens/context-bar.ts
+@@ -29,8 +29,17 @@
+     label: "Short bar only",
+     list: "Short bar only",
+     width: 10,
+-    filled: "▓",
+-    empty: "░",
++    filled: "━",
++    empty: "─",
++    bracketed: false,
++    showUsage: false,
++  },
++  "short-window": {
++    label: "Short bar and context window",
++    list: "Short bar and window",
++    width: 10,
++    filled: "━",
++    empty: "─",
+     bracketed: false,
+     showUsage: false,
+   },
+@@ -95,14 +104,21 @@
+   contextBarMode: ContextBarMode,
+   tokenFormatStyle: TokenFormatStyle,
+ ) {
++  if (maxTokens === undefined || maxTokens <= 0) return "?";
++  const windowSize = formatTokenCount(maxTokens, tokenFormatStyle);
+   const percent = contextPercent(tokens, maxTokens);
+-  if (tokens === undefined || maxTokens === undefined || percent === undefined) return "?";
++  if (tokens === undefined || percent === undefined) {
++    return contextBarMode === "short-window" ? `? ${windowSize}` : "?";
++  }
+
+-  const usage = `${formatTokenCount(tokens, tokenFormatStyle)}/${formatTokenCount(maxTokens, tokenFormatStyle)} (${Math.round(percent)}%)`;
+   const mode = CONTEXT_BAR_MODES[contextBarMode];
+   const filledWidth = Math.round((percent / 100) * mode.width);
+   const meter = `${mode.filled.repeat(filledWidth)}${mode.empty.repeat(Math.max(0, mode.width - filledWidth))}`;
+   const bar = mode.bracketed ? `[${meter}]` : meter;
+
+-  return mode.showUsage ? `${bar} ${usage}` : bar;
++  if (contextBarMode === "short-window") return `${bar} ${windowSize}`;
++  if (!mode.showUsage) return bar;
++
++  const usage = `${formatTokenCount(tokens, tokenFormatStyle)}/${windowSize} (${Math.round(percent)}%)`;
++  return `${bar} ${usage}`;
+ }

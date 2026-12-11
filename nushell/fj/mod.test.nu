@@ -2,26 +2,45 @@ use std/assert
 
 def expected-commands [] {
   [
-    "fj" "fj check" "fj cheatsheet" "fj issue" "fj issue list" "fj issue view"
-    "fj pr" "fj pr list" "fj pr view" "fj md" "fj md plan" "fj md diff" "fj md sync"
+    "fj"
+    "fj check"
+    "fj cheatsheet"
+    "fj issue"
+    "fj issue list"
+    "fj issue view"
+    "fj pr"
+    "fj pr list"
+    "fj pr view"
+    "fj md"
+    "fj md plan"
+    "fj md diff"
+    "fj md sync"
   ]
 }
 
 def "test fj module exports all subcommands" [] {
-  let fj_commands = (scope commands
+  let fj_commands = (
+    scope commands
     | where name =~ '^fj'
-    | get name)
+    | get name
+  )
 
   for expected in (expected-commands) {
-    assert ($fj_commands | any {|cmd| $cmd == $expected }) $"missing command: ($expected)"
+    assert (
+      $fj_commands | any {|cmd| $cmd == $expected }
+    ) $"missing command: ($expected)"
   }
 }
 
 # --- unknown commands must error, not fall through ---
 
 def "test fj help does not error" [] {
-  try { fj help } catch {|e|
-    assert (not ($e.msg | str contains "unknown fj command")) "fj help should not error as unknown"
+  try {
+    fj help
+  } catch {|e|
+    assert (
+      not ($e.msg | str contains "unknown fj command")
+    ) "fj help should not error as unknown"
   }
 }
 
@@ -46,7 +65,9 @@ def "test fj rejects foo" [] {
 # --- whitelisted git commands must route (not error as unknown) ---
 
 def "test fj diff does not error as unknown" [] {
-  try { fj diff --stat } catch {|e|
+  try {
+    fj diff --stat
+  } catch {|e|
     assert (not ($e.msg | str contains "unknown fj command")) (
       "fj diff should route to git, not error as unknown"
     )
@@ -56,7 +77,9 @@ def "test fj diff does not error as unknown" [] {
 # --- stack commands must route (not error as unknown) ---
 
 def "test fj ls does not error as unknown" [] {
-  try { fj ls } catch {|e|
+  try {
+    fj ls
+  } catch {|e|
     assert (not ($e.msg | str contains "unknown fj command")) (
       "fj ls should route to the selected stack backend, not error as unknown"
     )
@@ -64,7 +87,9 @@ def "test fj ls does not error as unknown" [] {
 }
 
 def "test fj untrack does not error as unknown" [] {
-  try { fj untrack test-branch } catch {|e|
+  try {
+    fj untrack test-branch
+  } catch {|e|
     assert (not ($e.msg | str contains "unknown fj command")) (
       "fj untrack should route to the selected stack backend, not error as unknown"
     )
@@ -83,12 +108,16 @@ def "test clanker never continues an already-live Pi session" [] {
   assert ($source | str contains "^kill -0")
   assert ($source | str contains "live-safe-pi-resume-route")
   assert ($routing | str contains "the most recent Pi session is already live")
-  assert ($package | str contains "    sqlite") "managed jf must provide sqlite3 for active-session admission"
+  assert (
+    $package | str contains "    sqlite"
+  ) "managed jf must provide sqlite3 for active-session admission"
 }
 
 def "test crashed Pi PID is not treated as a live session" [] {
   assert (fj process-is-alive $nu.pid) "the current Nu process must be live"
-  assert (not (fj process-is-alive 2_147_483_647)) "an impossible PID must be inactive"
+  assert (
+    not (fj process-is-alive 2_147_483_647)
+  ) "an impossible PID must be inactive"
 }
 
 def "test local dispatcher unloads idle model weights" [] {
@@ -110,13 +139,17 @@ def "test local dispatcher owns the ollama process lifecycle" [] {
 
 def main [] {
   print "Running fj module tests..."
-  let tests = (scope commands
+  let tests = (
+    scope commands
     | where ($it.type == "custom") and ($it.name | str starts-with "test ")
-    | get name)
+    | get name
+  )
 
-  let test_commands = ($tests
+  let test_commands = (
+    $tests
     | each {|test_name| $"($test_name); print '  ok ($test_name)'" }
-    | str join "; ")
+    | str join "; "
+  )
 
   let fj_dir = ($env.CURRENT_FILE | path dirname)
   nu --commands $"use ($fj_dir); source ($env.CURRENT_FILE); ($test_commands)"

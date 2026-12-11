@@ -1,11 +1,12 @@
 --- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
 +++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
-@@ -19,6 +19,8 @@
+@@ -19,6 +19,9 @@
  import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
  import { theme } from "../theme/theme.ts";
  import { keyHint, keyText } from "./keybinding-hints.ts";
-+import { formatTranscriptClock, placeTranscriptClock, transcriptCardCorner } from "../transcript-clock.ts";
-+import { visibleWidth } from "@earendil-works/pi-tui";
++import { formatTranscriptClock, placeTranscriptClock } from "../transcript-clock.ts";
++import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
++import { formatToolDuration } from "../../../core/tools/render-utils.ts";
  
  const FALLBACK_PREVIEW_LINES = 10;
  
@@ -41,29 +42,43 @@
  		this.result = result;
  		this.isPartial = isPartial;
  		this.updateDisplay();
-@@ -262,10 +269,23 @@
- 					lines.push(...imageComponent.render(width));
- 				}
+@@ -254,5 +261,6 @@
  			}
--			return lines;
-+			return this.withStartClock(lines, width);
++			this.placeClockInFooter(lines, width);
+ 			for (let i = 0; i < this.imageComponents.length; i++) {
+ 				const spacer = this.imageSpacers[i];
+ 				if (spacer) {
+ 					lines.push(...spacer.render(width));
+@@ -265,7 +273,31 @@
+ 			return lines;
  		}
  
 -		return super.render(width);
-+		return this.withStartClock(super.render(width), width);
++		const lines = [...super.render(width)];
++		this.placeClockInFooter(lines, width);
++		return lines;
 +	}
 +
-+	private withStartClock(lines: string[], width: number): string[];
-+	private withStartClock(lines: readonly string[], width: number): readonly string[];
-+	private withStartClock(lines: readonly string[], width: number): readonly string[] {
++	private placeClockInFooter(lines: string[], width: number): void {
 +		const clock = formatTranscriptClock(this.startedAt);
-+		if (!clock) return lines;
-+		const corner = transcriptCardCorner(lines);
-+		if (corner < 0) return lines;
-+		return lines.map((line, index) => index === corner
-+			? placeTranscriptClock(line, theme.fg("dim", clock), width, visibleWidth, false, true)
-+			: line);
++		if (!clock || lines.length === 0) return;
 +
++		const last = lines.length - 1;
++		const contentEnd = lines.findLastIndex(line => stripTerminalSequences(line).trim().length > 0);
++		if (contentEnd < 0) return;
++		const duration = this.isPartial ? undefined : this.result?.durationMs;
++		const hasDurationFooter = duration !== undefined &&
++			stripTerminalSequences(lines[contentEnd]).trim() === `Took ${formatToolDuration(duration)}`;
++		const footer = hasDurationFooter ? contentEnd : last;
++		const label = theme.fg("dim", clock);
++		for (let index = footer; index > 0; index--) {
++			const row = lines[index];
++			if (index <= contentEnd && index !== (hasDurationFooter ? footer : -1) && !/^\x1b\[48;[\d;]+m/u.test(row)) continue;
++			const placed = placeTranscriptClock(row, label, width, visibleWidth, false, true);
++			if (placed === row) continue;
++			lines[index] = placed;
++			return;
++		}
  	}
  
  	override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {
