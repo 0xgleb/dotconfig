@@ -38,6 +38,9 @@ const expectedCalls =
 const control = new AbortController()
 const probes: unknown[] = []
 const processes: { command: unknown; args: unknown; options: unknown }[] = []
+const firstEvaluation = Promise.withResolvers<void>()
+const releaseEvaluation = Promise.withResolvers<void>()
+let racing = false
 const unexpected: unknown[] = []
 const failures: string[] = []
 let hostAborts = 0
@@ -82,11 +85,15 @@ const asynchronous = mock.method(
       },
     })
 
-    queueMicrotask(() => {
+    queueMicrotask(async () => {
+      if (racing && ordinal === 1) {
+        firstEvaluation.resolve()
+        await releaseEvaluation.promise
+      }
       if (scenario === "cancelled")
         control.abort(new Error("Cancelled by user"))
 
-      if (scenario === "process-error" && ordinal === 1) {
+      if (!racing && scenario === "process-error" && ordinal === 1) {
         child.emit(
           "error",
           new DOMException("This operation was aborted", "AbortError"),
@@ -106,6 +113,7 @@ const asynchronous = mock.method(
               {
                 type: "text",
                 text: JSON.stringify({
+                  ...(racing ? { met: ordinal === 1 } : {}),
                   verdict: scenario === "blocked" ? "block" : "allow",
                   reason: "classified fixture operation",
                 }),
@@ -342,6 +350,25 @@ try {
     assert.equal(owner.ownerInput(Date.now())._tag, "Right")
     await dispatch("agent_settled", {})
     assert.equal(processes.length, 0, "reload cannot replay a settled run")
+    racing = true
+    await dispatch("agent_end", { messages: [] })
+    const older = dispatch("agent_settled", {})
+    await firstEvaluation.promise
+    await dispatch("agent_end", { messages: [] })
+    const newer = dispatch("agent_settled", {})
+    releaseEvaluation.resolve()
+    await Promise.all([older, newer])
+    assert.equal(processes.length, 2)
+    assert.equal(messages.length, 1)
+    assert.doesNotMatch(
+      JSON.stringify(messages),
+      /Goal achieved/,
+      "the stale first evaluator returned met=true after the second run settled",
+    )
+    assert.match(JSON.stringify(messages), /Goal on hold/)
+    racing = false
+    processes.length = 0
+    messages.length = 0
     hostAborts = 0
     probes.length = 0
   }
