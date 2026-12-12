@@ -337,6 +337,20 @@ try {
     )
     assert.ok(goalCommand)
     await goalCommand("Deliver the fix", ctx as ExtensionCommandContext)
+    assert.deepEqual(
+      entries.at(-1),
+      {
+        customType: "classified-workflows.goal",
+        data: {
+          status: "active",
+          condition: "Deliver the fix",
+          startedAt: 1,
+          turns: 1,
+          tokens: 0,
+        },
+      },
+      "matching owner direction resumes the held goal without losing its identity",
+    )
     assert.equal(messages.length, 1)
     assert.match(JSON.stringify(messages[0]), /"triggerTurn":true/)
     messages.length = 0

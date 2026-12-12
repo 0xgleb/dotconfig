@@ -2031,12 +2031,19 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     }
 
     if (!ctx.isIdle()) await ctx.waitForIdle()
+    const held =
+      goalState?.status === "active" &&
+      goalState.held &&
+      goalState.condition === command.condition
+        ? goalState
+        : undefined
     goalState = {
       status: "active",
       condition: command.condition,
-      startedAt: Date.now(),
-      turns: 0,
-      tokens: 0,
+      startedAt: held?.startedAt ?? Date.now(),
+      turns: held?.turns ?? 0,
+      tokens: held?.tokens ?? 0,
+      ...(held?.creditedTasks ? { creditedTasks: held.creditedTasks } : {}),
     }
     goalRunTokens = 0
     pi.appendEntry(GOAL_ENTRY, goalState)
