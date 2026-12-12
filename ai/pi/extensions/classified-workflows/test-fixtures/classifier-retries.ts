@@ -322,6 +322,28 @@ try {
     )
     hostAborts = 0
     probes.length = 0
+  } else if (scenario === "process-error") {
+    branch.push({
+      type: "custom",
+      customType: "classified-workflows.goal",
+      timestamp: new Date(0).toISOString(),
+      id: "fixture-reserved-goal",
+      parentId: "fixture-input",
+      data: {
+        status: "active",
+        condition: "Deliver the fix",
+        startedAt: 1,
+        turns: 1,
+        tokens: 0,
+        followUpReserved: true,
+      },
+    })
+    await dispatch("session_start", { reason: "reload" })
+    assert.equal(owner.ownerInput(Date.now())._tag, "Right")
+    await dispatch("agent_settled", {})
+    assert.equal(processes.length, 0, "reload cannot replay a settled run")
+    hostAborts = 0
+    probes.length = 0
   }
   const beforeEntries = structuredClone(entries)
   events.length = 0

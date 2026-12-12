@@ -112,6 +112,15 @@ test("pending branch-aware todos prevent optimistic goal completion", () => {
   assert.equal(guarded.status, "active")
   assert.match(guarded.lastReason ?? "", /tracked work remains/i)
   assert.match(guarded.lastReason ?? "", /Fix child workflow exits/)
+  assert.ok(guarded.status === "active" && guarded.followUpReserved)
+  const repeated = applyGoalEvaluation(
+    guarded,
+    { status: "valid", met: true, reason: "looks complete" },
+    0,
+    3_000,
+    ["Fix child workflow exits", "Commit and push"],
+  )
+  assert.ok(repeated.status === "active" && repeated.held)
 })
 
 test("latest todo snapshot supplies pending completion evidence", () => {

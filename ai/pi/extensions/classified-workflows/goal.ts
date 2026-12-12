@@ -379,7 +379,7 @@ export function applyGoalEvaluation(
 ): GoalState {
   const turns = state.turns + 1
   const tokens = state.tokens + Math.max(0, usageTokens)
-  if (pendingTasks.length > 0) {
+  if (pendingTasks.length > 0 && evaluation.status === "valid") {
     const visible = pendingTasks.slice(0, 5).join("; ")
     const remainder =
       pendingTasks.length > 5 ? `; plus ${pendingTasks.length - 5} more` : ""
@@ -387,6 +387,7 @@ export function applyGoalEvaluation(
       ...state,
       turns,
       tokens,
+      ...(state.followUpReserved ? { held: true } : { followUpReserved: true }),
       lastReason: `Tracked work remains: ${visible}${remainder}.`,
     }
   }

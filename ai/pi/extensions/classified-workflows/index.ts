@@ -1046,7 +1046,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     })
   }
   let goalState: GoalState | undefined
-  let goalEvaluating = false
+  let settledCandidate: GoalState | undefined
   let goalRunTokens = 0
   let loopState: LoopState | undefined
   let loopTimer: ReturnType<typeof setTimeout> | undefined
@@ -2566,6 +2566,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   })
 
   pi.on("agent_end", async (event, ctx) => {
+    settledCandidate = goalState
     if (goalState?.status === "active")
       goalRunTokens += assistantUsageTokens(event.messages)
     if (wasRunAborted(event.messages) && !managedReloadPreemptPending)
@@ -2588,18 +2589,15 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     if (!workflowLifecycleActive || manualReloadPending) return
     if (continuationPaused || capabilityCircuit.open) return
     if (goalState?.status !== "active" || goalState.held) return
-    if (goalEvaluating) return
     const evaluating = goalState
     const usageTokens = goalRunTokens
     goalRunTokens = 0
-    goalEvaluating = true
     const evaluation = await evaluateGoal(
       evaluating.condition,
       goalTranscript(ctx),
       ctx,
       workflowSession.signal,
     )
-    goalEvaluating = false
 
     if (
       !workflowLifecycleActive ||
