@@ -14,10 +14,10 @@ test("Codex subscription models keep Pi's provider-specific context limits", () 
   )
 })
 
-test("the default Codex model uses the verified configured latest tier without lowering thinking", () => {
+test("fresh Codex sessions use Astra with low reasoning", () => {
   assert.equal(settings.defaultProvider, "openai-codex")
-  assert.equal(settings.defaultModel, "gpt-6.2-sol")
-  assert.equal(settings.defaultThinkingLevel, "high")
+  assert.equal(settings.defaultModel, "gpt-6.3-astra")
+  assert.equal(settings.defaultThinkingLevel, "low")
 })
 
 test("parent Codex turns use bounded sustained-overload retries", () => {

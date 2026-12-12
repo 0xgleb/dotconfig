@@ -277,6 +277,7 @@ export const createReportJobs = (runtime: ReportRuntime) => {
     const execution = runtime.execution
     const context: ContentProcessContext = {
       ...job.input.context,
+      model: "openai-codex/gpt-6.3-astra",
       signal: job.controller.signal,
       execution: {
         track: execution.track,

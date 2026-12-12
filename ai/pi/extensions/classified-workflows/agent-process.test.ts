@@ -265,7 +265,7 @@ test("workflow children accept an explicit latest-series tier model from any pro
 
 test("workflow model preflight resolves only authenticated available providers", () => {
   const available = [
-    { provider: "openai-codex", id: "gpt-6.2-sol", name: "GPT-6.2 Sol" },
+    { provider: "openai-codex", id: "gpt-6.3-astra", name: "GPT-6.3 Astra" },
     { provider: "openai-codex", id: "gpt-5.6-luna", name: "GPT-5.6 Luna" },
     { provider: "openai-codex", id: "gpt-5.6-terra", name: "GPT-5.6 Terra" },
     {
@@ -280,12 +280,12 @@ test("workflow model preflight resolves only authenticated available providers",
     },
   ]
   assert.equal(
-    resolveAgentModel("gpt-6.2-sol", "openai-codex", available),
-    "openai-codex/gpt-6.2-sol",
+    resolveAgentModel("gpt-6.3-astra", "openai-codex", available),
+    "openai-codex/gpt-6.3-astra",
   )
   assert.equal(
-    resolveAgentModel("openai/gpt-6.2-sol", "openai-codex", available),
-    "openai-codex/gpt-6.2-sol",
+    resolveAgentModel("openai/gpt-6.3-astra", "openai-codex", available),
+    "openai-codex/gpt-6.3-astra",
   )
   for (const legacyMini of [
     "gpt-5.4-mini",
@@ -321,15 +321,15 @@ test("workflow model preflight resolves only authenticated available providers",
   )
   assert.equal(
     resolveAgentModel("fable", "openai-codex", available),
-    "openai-codex/gpt-5.6-luna",
+    "openai-codex/gpt-6.3-astra",
   )
   assert.equal(
     resolveAgentModel("sonnet", "openai-codex", available),
-    "openai-codex/gpt-5.6-luna",
+    "openai-codex/gpt-6.3-astra",
   )
   assert.equal(
     resolveAgentModel("opus", "openai-codex", available),
-    "openai-codex/gpt-5.6-luna",
+    "openai-codex/gpt-6.3-astra",
   )
   assert.throws(
     () =>
@@ -342,7 +342,7 @@ test("workflow model preflight resolves only authenticated available providers",
   )
   assert.equal(
     resolveAgentModel(undefined, "openai-codex", available),
-    "openai-codex/gpt-5.6-terra",
+    "openai-codex/gpt-6.3-astra",
   )
   assert.throws(
     () => resolveAgentModel(undefined, "anthropic", available),
@@ -371,7 +371,7 @@ test("workflow reasoning defaults follow the selected model tier", () => {
     "medium",
   )
   assert.equal(
-    resolveWorkflowThinking(undefined, "openai-codex/gpt-5.6-luna"),
+    resolveWorkflowThinking(undefined, "openai-codex/gpt-6.3-astra"),
     "high",
   )
   assert.equal(
