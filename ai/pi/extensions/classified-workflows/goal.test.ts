@@ -96,6 +96,7 @@ test("unmet goals continue with updated counters and reason", () => {
       turns: 3,
       tokens: 350,
       lastReason: "lint remains",
+      followUpReserved: true,
     },
   )
 })
@@ -302,10 +303,19 @@ test("met goals become achieved and invalid evaluations keep the goal active", (
     2_000,
   )
   assert.equal(stillActive.status, "active")
-  assert.equal(
-    stillActive.lastReason,
-    "evaluator unavailable Continuing until a valid check completes.",
-  )
+  assert.equal(stillActive.lastReason, "evaluator unavailable")
+  assert.equal(Reflect.get(stillActive, "held"), true)
+})
+
+test("a goal holds after its automatic follow-up budget is consumed", () => {
+  const next = { status: "valid", met: false, reason: "more work" } as const
+  const first = applyGoalEvaluation(active, next, 0, 2_000)
+  assert.equal(Reflect.get(first, "followUpReserved"), true)
+  const restored = parseStoredGoal(JSON.parse(JSON.stringify(first)))
+  assert.ok(restored?.status === "active")
+  const second = applyGoalEvaluation(restored, next, 0, 3_000)
+  assert.equal(Reflect.get(second, "held"), true)
+  assert.equal(Reflect.get(restoreGoal(second, 4_000), "held"), true)
 })
 
 test("active goals restore while terminal goals stay terminal", () => {

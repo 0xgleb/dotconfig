@@ -203,7 +203,7 @@ const ui = {
   setWidget: () => {},
   notify: () => {},
 } satisfies Pick<ExtensionContext["ui"], "setStatus" | "setWidget" | "notify">
-const branch = [
+const branch: ReturnType<ExtensionContext["sessionManager"]["getBranch"]> = [
   {
     id: "fixture-input",
     parentId: null,
@@ -218,10 +218,11 @@ const branch = [
 ] satisfies ReturnType<ExtensionContext["sessionManager"]["getBranch"]>
 const session = {
   getBranch: () => branch,
+  getEntries: () => branch,
   getSessionId: () => "fixture-session",
 } satisfies Pick<
   ExtensionContext["sessionManager"],
-  "getBranch" | "getSessionId"
+  "getBranch" | "getEntries" | "getSessionId"
 >
 const partialUi: Partial<ExtensionContext["ui"]> = ui
 const partialSession: Partial<ExtensionContext["sessionManager"]> = session
@@ -291,6 +292,37 @@ try {
     },
   })
 
+  if (scenario === "blocked") {
+    branch.push({
+      id: "fixture-held-goal",
+      parentId: "fixture-input",
+      type: "custom",
+      timestamp: new Date(0).toISOString(),
+      customType: "classified-workflows.goal",
+      data: {
+        status: "active",
+        condition: "Deliver the fix",
+        startedAt: 1,
+        turns: 1,
+        tokens: 0,
+        held: true,
+      },
+    })
+    await dispatch("session_start", { reason: "reload" })
+    await dispatch("agent_settled", {})
+    assert.equal(
+      processes.length,
+      0,
+      "a held goal must not invoke its evaluator",
+    )
+    assert.equal(
+      messages.length,
+      0,
+      "a held goal must not dispatch a follow-up",
+    )
+    hostAborts = 0
+    probes.length = 0
+  }
   const beforeEntries = structuredClone(entries)
   events.length = 0
 

@@ -2587,7 +2587,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   pi.on("agent_settled", async (_event, ctx) => {
     if (!workflowLifecycleActive || manualReloadPending) return
     if (continuationPaused || capabilityCircuit.open) return
-    if (goalState?.status !== "active") return
+    if (goalState?.status !== "active" || goalState.held) return
     if (goalEvaluating) return
     const evaluating = goalState
     const usageTokens = goalRunTokens
@@ -2618,7 +2618,9 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     )
     pi.appendEntry(GOAL_ENTRY, goalState)
     updateGoalStatus(ctx)
-    if (goalState.status === "active") {
+    if (goalState.status === "active" && goalState.held) {
+      showGoalMessage(`Goal on hold: ${goalState.lastReason?.slice(0, 320)}`)
+    } else if (goalState.status === "active") {
       showGoalMessage(
         "Goal remains active · continue working toward the explicit goal.",
         true,

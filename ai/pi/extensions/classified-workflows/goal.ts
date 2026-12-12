@@ -9,6 +9,10 @@ export type GoalState =
       turns: number
       tokens: number
       lastReason?: string
+      /** Suppresses automatic evaluation and dispatch. */
+      held?: boolean
+      /** Whether the single automatic follow-up was reserved. */
+      followUpReserved?: boolean
     }
   | {
       status: "achieved" | "cleared"
@@ -57,6 +61,8 @@ export function parseStoredGoal(value: unknown): GoalState | undefined {
       return undefined
     return {
       status: "active",
+      ...(value.held === true ? { held: true } : {}),
+      ...(value.followUpReserved === true ? { followUpReserved: true } : {}),
       condition: value.condition,
       startedAt: value.startedAt,
       turns: value.turns,
@@ -389,11 +395,18 @@ export function applyGoalEvaluation(
       ...state,
       turns,
       tokens,
-      lastReason: `${evaluation.reason} Continuing until a valid check completes.`,
+      held: true,
+      lastReason: evaluation.reason,
     }
   }
   if (!evaluation.met) {
-    return { ...state, turns, tokens, lastReason: evaluation.reason }
+    return {
+      ...state,
+      turns,
+      tokens,
+      ...(state.followUpReserved ? { held: true } : { followUpReserved: true }),
+      lastReason: evaluation.reason,
+    }
   }
   return {
     status: "achieved",
@@ -407,7 +420,8 @@ export function applyGoalEvaluation(
 }
 
 export function restoreGoal(state: GoalState, now: number): GoalState {
-  if (state.status !== "active") return state
+  if (state.status !== "active" || state.held || state.followUpReserved)
+    return state
   return {
     status: "active",
     condition: state.condition,
