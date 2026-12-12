@@ -188,7 +188,7 @@ def live-safe-pi-resume [
   ) (pi-session-ids-newest-first $pi_dir) (active-pi-session-ids $cwd $home)
 }
 
-# Launch Pi with high thinking and classified workflows. Pass `--claude` for
+# Launch Pi with its configured thinking and classified workflows. Pass `--claude` for
 # Claude Code's high-effort Auto Mode, or `--dispatcher` for a Pi session on the
 # local Ollama model that loops the shared dispatcher skill (ollama serve is
 # started on demand). All modes resume the current project by default when a

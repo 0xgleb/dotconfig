@@ -99,7 +99,7 @@ def "test clanker defaults to pi and resumes" [] {
   let route = (clanker-route true true)
   assert equal $route.tool "pi"
   assert (("--continue" in $route.args)) "should resume the Pi session"
-  assert (("high" in $route.args)) "should use high thinking"
+  assert equal $route.args ["--continue"]
 }
 
 def "test clanker starts fresh when pi has no session" [] {
@@ -113,7 +113,12 @@ def "test clanker new starts a fresh pi session" [] {
   let route = (clanker-route true true --new "fix the bug")
   assert (not ("--continue" in $route.args))
   assert (not ("--new" in $route.args)) "--new is consumed"
-  assert (("fix the bug" in $route.args))
+  assert equal $route.args ["fix the bug"]
+}
+
+def "test clanker forwards explicit pi thinking on a fresh session" [] {
+  let route = (clanker-route true true --new --thinking high)
+  assert equal $route.args ["--thinking" "high"]
 }
 
 def "test clanker does not double an explicit pi continue flag" [] {

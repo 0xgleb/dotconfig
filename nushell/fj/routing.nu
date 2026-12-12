@@ -402,7 +402,7 @@ export def --wrapped clanker-route [
     )
     {
       tool: "pi"
-      args: (["--thinking", "high"] | append $resume | append $forwarded)
+      args: ($resume | append $forwarded)
     }
   }
 }
