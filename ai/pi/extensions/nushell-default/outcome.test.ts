@@ -2,6 +2,15 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { commandOutcome } from "./outcome.ts"
 
+test("structured refusals keep the action visible and disclose details on expansion", () => {
+  const summary = "Mark PR ready: The live check is missing."
+  const full = `${summary}\n\nMissing evidence: a parent turn.\n\nNext step: inspect delivery.`
+  const text = `Classifier remediation required: ${full}`
+  const result = commandOutcome(true, text, false)
+  assert.equal(Reflect.get(result, "summary"), summary)
+  assert.equal(result.explanation, full)
+})
+
 test("restored execution failures retain the failure marker", () => {
   assert.equal(commandOutcome(true, "exit 1", false, undefined, 0).icon, "✖")
   assert.equal(commandOutcome(true, "exit 1", false).icon, "▲")

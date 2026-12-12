@@ -457,8 +457,12 @@ export default function nushellDefault(pi: ExtensionAPI): void {
             ? theme.fg("muted", outcome.icon)
             : outcome.icon
       outcomes.set(context.state, icon)
-      if (outcome.refusal)
-        return insetCardContent(verdictView(undefined, outcome.explanation))
+      if (outcome.refusal) {
+        const text = options.expanded
+          ? outcome.explanation
+          : (outcome.summary ?? outcome.explanation)
+        return insetCardContent(verdictView(undefined, text))
+      }
       return renderNative()
     },
   })

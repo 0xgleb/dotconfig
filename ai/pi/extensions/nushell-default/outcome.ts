@@ -17,12 +17,18 @@ export const commandOutcome = (
           text,
         )
       : null
-  if (refusal)
+  if (refusal) {
+    const explanation = text.slice(refusal[0].length)
+    const split = explanation.search(
+      /\n\n(?:Missing evidence|Permission needed|Restriction): /,
+    )
     return {
       icon: "▲",
-      explanation: text.slice(refusal[0].length),
+      explanation,
+      ...(split > 0 ? { summary: explanation.slice(0, split) } : {}),
       refusal: true,
     }
+  }
   return {
     icon: failed ? (executed && !blocked ? "✖" : "▲") : "",
     explanation: text,
