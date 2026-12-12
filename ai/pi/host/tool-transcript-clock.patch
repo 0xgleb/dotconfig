@@ -1,0 +1,84 @@
+--- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
++++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
+@@ -19,6 +19,9 @@
+ import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
+ import { theme } from "../theme/theme.ts";
+ import { keyHint, keyText } from "./keybinding-hints.ts";
++import { formatTranscriptClock, placeTranscriptClock } from "../transcript-clock.ts";
++import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
++import { formatToolDuration } from "../../../core/tools/render-utils.ts";
+ 
+ const FALLBACK_PREVIEW_LINES = 10;
+ 
+@@ -53,6 +54,7 @@
+ 	private ui: TUI;
+ 	private cwd: string;
+ 	private executionStarted = false;
++	private startedAt?: number;
+ 	private argsComplete = false;
+ 	/** `updateArgs()` ran since the last display update; the next render applies it. */
+ 	private argsPending = false;
+@@ -181,8 +183,9 @@
+ 		this.ui.requestRender();
+ 	}
+ 
+-	markExecutionStarted(): void {
++	markExecutionStarted(startedAt?: number): void {
+ 		this.executionStarted = true;
++		this.startedAt ??= startedAt;
+ 		this.updateDisplay();
+ 		this.ui.requestRender();
+ 	}
+@@ -200,9 +203,12 @@
+ 			isError: boolean;
+ 			/** Execution time of a final result. */
+ 			durationMs?: number;
++			/** Recorded tool-call start in Unix milliseconds. */
++			startedAt?: number;
+ 		},
+ 		isPartial = false,
+ 	): void {
++		this.startedAt ??= result.startedAt;
+ 		this.result = result;
+ 		this.isPartial = isPartial;
+ 		this.updateDisplay();
+@@ -254,5 +261,6 @@
+ 			}
++			this.placeClockInFooter(lines, width);
+ 			for (let i = 0; i < this.imageComponents.length; i++) {
+ 				const spacer = this.imageSpacers[i];
+ 				if (spacer) {
+ 					lines.push(...spacer.render(width));
+@@ -265,7 +273,31 @@
+ 			return lines;
+ 		}
+ 
+-		return super.render(width);
++		const lines = [...super.render(width)];
++		this.placeClockInFooter(lines, width);
++		return lines;
++	}
++
++	private placeClockInFooter(lines: string[], width: number): void {
++		const clock = formatTranscriptClock(this.startedAt);
++		if (!clock || lines.length === 0) return;
++
++		const last = lines.length - 1;
++		const contentEnd = lines.findLastIndex(line => stripTerminalSequences(line).trim().length > 0);
++		if (contentEnd < 0) return;
++		const duration = this.isPartial ? undefined : this.result?.durationMs;
++		const hasDurationFooter = duration !== undefined &&
++			stripTerminalSequences(lines[contentEnd]).trim() === `Took ${formatToolDuration(duration)}`;
++		const footer = hasDurationFooter ? contentEnd : last;
++		const label = theme.fg("dim", clock);
++		for (let index = footer; index > 0; index--) {
++			const row = lines[index];
++			if (index <= contentEnd && index !== (hasDurationFooter ? footer : -1) && !/^\x1b\[48;[\d;]+m/u.test(row)) continue;
++			const placed = placeTranscriptClock(row, label, width, visibleWidth, false, true);
++			if (placed === row) continue;
++			lines[index] = placed;
++			return;
++		}
+ 	}
+ 
+ 	override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {

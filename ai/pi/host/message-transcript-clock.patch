@@ -1,0 +1,108 @@
+--- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
++++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
+@@ -187,6 +188,7 @@
+ 	WorkingStatusIndicator,
+ } from "./components/status-indicator.ts";
+ import { ThemedText } from "./components/themed-text.ts";
++import { formatTranscriptClock, placeTranscriptClock } from "./transcript-clock.ts";
+ import { ThinkingSelectorComponent } from "./components/thinking-selector.ts";
+ import { ToolExecutionComponent } from "./components/tool-execution.ts";
+ import { TreeSelectorComponent } from "./components/tree-selector.ts";
+@@ -3733,6 +3734,7 @@
+ 						this.getMarkdownTransformers(),
+ 					);
+ 					this.streamingMessage = event.message;
++					this.attachMessageClock(this.streamingComponent, event.message.timestamp);
+ 					this.chatContainer.addChild(this.streamingComponent);
+ 					this.streamingComponent.updateContent(this.streamingMessage, true);
+ 					this.ui.requestRender();
+@@ -4098,6 +4100,25 @@
+ 		this.chatContainer.addChild(component);
+ 	}
+ 
++	private attachMessageClock(component: { render(width: number): readonly string[] }, timestamp: number, paintedFrame = false): void {
++		const clock = formatTranscriptClock(timestamp);
++		if (!clock) return;
++		const render = component.render.bind(component);
++		component.render = width => {
++			const lines = render(width);
++			if (!lines.some(line => visibleWidth(line.replace(/\s/gu, "")) > 0)) return lines;
++			const inset = width - visibleWidth(clock) - 1;
++			if (inset < 0) return lines;
++			const dimClock = theme.fg("dim", clock);
++			const top = lines[0];
++			if (paintedFrame && top !== undefined && visibleWidth(top.replace(/\s/gu, "")) === 0) {
++				return [placeTranscriptClock(top, dimClock, width, visibleWidth, false, true), ...lines.slice(1)];
++			}
++			const frame = " ".repeat(inset) + dimClock + " ";
++			return [paintedFrame ? theme.bg("userMessageBg", frame) : frame, ...lines];
++		};
++	}
++
+ 	private addMessageToChat(
+ 		message: AgentMessage,
+ 		options?: { populateHistory?: boolean; messageId?: string; timestamp?: string },
+@@ -4124,4 +4140,5 @@
++				this.attachMessageClock(component, message.timestamp);
+ 				this.chatContainer.addChild(component);
+ 				break;
+ 			}
+ 			case "custom": {
+@@ -4139,7 +4156,8 @@
+ 					component.setExpanded(this.toolOutputExpanded);
++					this.attachMessageClock(component, message.timestamp);
+ 					this.chatContainer.addChild(component);
+ 				}
+ 				break;
+ 			}
+ 			case "compactionSummary": {
+ 				this.chatContainer.addChild(new Spacer(1));
+@@ -4154,6 +4172,7 @@
+ 				component.setExpanded(this.toolOutputExpanded);
++				this.attachMessageClock(component, message.timestamp);
+ 				this.chatContainer.addChild(component);
+ 				break;
+ 			}
+ 			case "branchSummary": {
+ 				this.chatContainer.addChild(new Spacer(1));
+@@ -4168,6 +4187,7 @@
+ 				component.setExpanded(this.toolOutputExpanded);
++				this.attachMessageClock(component, message.timestamp);
+ 				this.chatContainer.addChild(component);
+ 				break;
+ 			}
+ 			case "system":
+ 				break;
+@@ -4189,6 +4209,7 @@
+ 							options?.timestamp,
+ 						);
+ 						component.setExpanded(this.toolOutputExpanded);
++						if (!skillBlock.userMessage) this.attachMessageClock(component, message.timestamp);
+ 						this.chatContainer.addChild(component);
+ 						// Render user message separately if present
+ 						if (skillBlock.userMessage) {
+@@ -4201,6 +4222,7 @@
+ 								options?.messageId,
+ 								options?.timestamp,
+ 							);
++							this.attachMessageClock(userComponent, message.timestamp, true);
+ 							this.chatContainer.addChild(userComponent);
+ 						}
+ 					} else {
+@@ -4212,6 +4234,7 @@
+ 							options?.messageId,
+ 							options?.timestamp,
+ 						);
++						this.attachMessageClock(userComponent, message.timestamp, true);
+ 						this.chatContainer.addChild(userComponent);
+ 					}
+ 					if (options?.populateHistory) {
+@@ -4231,6 +4254,7 @@
+ 					options?.messageId,
+ 					options?.timestamp,
+ 				);
++				this.attachMessageClock(assistantComponent, message.timestamp);
+ 				this.chatContainer.addChild(assistantComponent);
+ 				break;
+ 			}
+
