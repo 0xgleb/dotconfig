@@ -89,6 +89,29 @@ let
   system = pkgs.stdenv.hostPlatform.system;
   unstable = import inputs.nixpkgs-unstable {
     inherit system;
+    config.packageOverrides = previous: {
+      pi-coding-agent = previous.pi-coding-agent.overrideAttrs (
+        finalAttrs: attrs: {
+          # Keep the Pi upgrade independent of the shared nixpkgs input.
+          version = "1.10.0";
+          src = previous.fetchFromGitHub {
+            owner = "earendil-works";
+            repo = "pi";
+            tag = "v${finalAttrs.version}";
+            hash = "sha256-ip/MzyjVi29f2MoYCYYPIN3UpeUmAElD2U7D/h5A6KE=";
+          };
+          npmDeps = previous.fetchNpmDeps {
+            inherit (finalAttrs) src;
+            name = "${finalAttrs.pname}-${finalAttrs.version}-npm-deps";
+            hash = "sha256-Y9cQ9Ow4hC/nY7fxpDziEPU3BNVZXsWXYHvYQGI7X30=";
+          };
+          modelData = previous.fetchurl {
+            url = "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-${finalAttrs.version}.tgz";
+            hash = "sha256-9CBEAIPUAZ6VfrqoytZ9gYc8ZmIy8Ii5vE3UrlWNfBE=";
+          };
+        }
+      );
+    };
     config.allowUnfree = true;
   };
   piWithPrivateTraces = import ./ai/pi/host/managed-pi.nix unstable;
