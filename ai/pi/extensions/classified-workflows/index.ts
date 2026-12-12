@@ -1209,14 +1209,18 @@ const classifiedWorkflows = (
     )
   }
 
-  const showWorkflowMessage = (content: string, details?: unknown) => {
+  const showWorkflowMessage = (
+    content: string,
+    details?: unknown,
+    resumeParent = false,
+  ) => {
     if (!workflowLifecycleActive) return
-    pi.sendMessage({
-      customType: WORKFLOW_MESSAGE,
-      content,
-      display: true,
-      details,
-    })
+    pi.sendMessage(
+      { customType: WORKFLOW_MESSAGE, content, display: true, details },
+      resumeParent && !continuationPaused
+        ? { triggerTurn: true, deliverAs: "followUp" }
+        : { triggerTurn: false },
+    )
   }
 
   const workflowOutput = (result: unknown): string =>
@@ -1600,13 +1604,17 @@ const classifiedWorkflows = (
           outcome: sanitizeProcessDiagnostic(workflow.output).slice(0, 2_000),
         })
         const summary = `✓ ${workflow.label} (${id}) completed in ${formatDuration(workflow.startedAt)}.`
-        showWorkflowMessage(`${summary}\nResult:\n${workflow.output}`, {
-          id,
-          status: workflow.status,
-          label: workflow.label,
-          summary,
-          structuredResult: workflowStructuredResultValue(result),
-        })
+        showWorkflowMessage(
+          `${summary}\nResult:\n${workflow.output}`,
+          {
+            id,
+            status: workflow.status,
+            label: workflow.label,
+            summary,
+            structuredResult: workflowStructuredResultValue(result),
+          },
+          true,
+        )
       })
       .catch(error => {
         if (!workflowLifecycleActive) return
@@ -3423,15 +3431,19 @@ const classifiedWorkflows = (
               outcome: sanitizeProcessDiagnostic(message).slice(0, 2_000),
             })
             const summary = `${detachedWorkflow.status === "completed" ? "✓" : "✕"} ${auditLabel} (${auditId}) ${detachedWorkflow.status}.`
-            showWorkflowMessage(`${summary}\n${message}`, {
-              id: auditId,
-              status: detachedWorkflow.status,
-              label: auditLabel,
-              summary,
-              structuredResult: workflowStructuredResultValue(
-                detachedWorkflow.result,
-              ),
-            })
+            showWorkflowMessage(
+              `${summary}\n${message}`,
+              {
+                id: auditId,
+                status: detachedWorkflow.status,
+                label: auditLabel,
+                summary,
+                structuredResult: workflowStructuredResultValue(
+                  detachedWorkflow.result,
+                ),
+              },
+              detachedWorkflow.status === "completed",
+            )
             renderWorkflowPanel(ctx)
           })
           return {
