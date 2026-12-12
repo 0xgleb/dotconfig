@@ -13,6 +13,8 @@ export type GoalState =
       held?: boolean
       /** Whether the single automatic follow-up was reserved. */
       followUpReserved?: boolean
+      /** Native task completions already credited during this goal. */
+      creditedTasks?: readonly string[]
     }
   | {
       status: "achieved" | "cleared"
@@ -57,10 +59,17 @@ export function parseStoredGoal(value: unknown): GoalState | undefined {
     return undefined
   }
   if (value.status === "active") {
+    if (
+      value.creditedTasks !== undefined &&
+      (!Array.isArray(value.creditedTasks) ||
+        !value.creditedTasks.every(id => typeof id === "string"))
+    )
+      return undefined
     if (value.lastReason !== undefined && typeof value.lastReason !== "string")
       return undefined
     return {
       status: "active",
+      ...(value.creditedTasks ? { creditedTasks: value.creditedTasks } : {}),
       ...(value.held === true ? { held: true } : {}),
       ...(value.followUpReserved === true ? { followUpReserved: true } : {}),
       condition: value.condition,
@@ -374,6 +383,66 @@ export function assistantUsageTokens(messages: unknown[]): number {
   }, 0)
 }
 
+export const creditGoalProgress = (
+  state: Extract<GoalState, { status: "active" }>,
+  messages: readonly unknown[],
+): Extract<GoalState, { status: "active" }> => {
+  if (state.held) return state
+  const issues = new Set(state.condition.match(/[\w.-]+\/[\w.-]+#\d+\b/g))
+  if (!issues.size) return state
+  const credited = new Set(state.creditedTasks)
+  const before = credited.size
+  for (const message of messages) {
+    if (
+      !isRecord(message) ||
+      message.role !== "toolResult" ||
+      message.toolName !== "task" ||
+      message.isError !== false ||
+      !isRecord(message.details)
+    )
+      continue
+    const { outcome, displayTasks } = message.details
+    if (
+      !isRecord(outcome) ||
+      outcome.kind !== "saved" ||
+      !isRecord(outcome.result) ||
+      !Array.isArray(displayTasks)
+    )
+      continue
+    const { receipt, changed } = outcome.result
+    if (receipt !== "committed" || !Array.isArray(changed)) continue
+    for (const row of displayTasks) {
+      if (!isRecord(row) || !isRecord(row.issue) || !isRecord(row.task))
+        continue
+      const { repository, number } = row.issue
+      const { id, status } = row.task
+      if (
+        typeof repository !== "string" ||
+        !isNonNegativeInteger(number) ||
+        !issues.has(`${repository}#${number}`) ||
+        typeof id !== "string" ||
+        status !== "done"
+      )
+        continue
+      if (
+        changed.some(
+          change =>
+            isRecord(change) &&
+            change.id === id &&
+            isRecord(change.issue) &&
+            change.issue.repository === repository &&
+            change.issue.number === number &&
+            Array.isArray(change.fields) &&
+            change.fields.includes("status"),
+        )
+      )
+        credited.add(id)
+    }
+  }
+  if (credited.size === before) return state
+  return { ...state, creditedTasks: [...credited], followUpReserved: false }
+}
+
 export function applyGoalEvaluation(
   state: Extract<GoalState, { status: "active" }>,
   evaluation: GoalEvaluation,
@@ -425,7 +494,12 @@ export function applyGoalEvaluation(
 }
 
 export function restoreGoal(state: GoalState, now: number): GoalState {
-  if (state.status !== "active" || state.held || state.followUpReserved)
+  if (
+    state.status !== "active" ||
+    state.held ||
+    state.followUpReserved ||
+    state.creditedTasks
+  )
     return state
   return {
     status: "active",

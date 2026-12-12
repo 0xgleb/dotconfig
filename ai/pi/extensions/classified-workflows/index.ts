@@ -101,6 +101,7 @@ import {
   applyGoalEvaluation,
   assistantUsageTokens,
   buildGoalEvaluatorPrompt,
+  creditGoalProgress,
   formatGoalStatus,
   latestCompactionSummary,
   parseGoalCommand,
@@ -2568,9 +2569,11 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
 
   pi.on("agent_end", async (event, ctx) => {
     goalRunRevision += 1
-    settledCandidate = goalState
-    if (goalState?.status === "active")
+    if (goalState?.status === "active") {
       goalRunTokens += assistantUsageTokens(event.messages)
+      goalState = creditGoalProgress(goalState, event.messages)
+    }
+    settledCandidate = goalState
     if (wasRunAborted(event.messages) && !managedReloadPreemptPending)
       setContinuationPaused(true, ctx)
     if (skipNextCapabilityOutcome) {
@@ -2587,9 +2590,29 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     )
   })
 
+  const reconcileGoal = (ctx: ExtensionContext) => {
+    if (goalState?.status !== "active") return
+    const entry = ctx.sessionManager
+      .getBranch()
+      .findLast(row => row.type === "custom" && row.customType === GOAL_ENTRY)
+    if (entry?.type !== "custom") return
+    const stored = parseStoredGoal(entry.data)
+    if (
+      !stored ||
+      stored.condition !== goalState.condition ||
+      stored.startedAt !== goalState.startedAt ||
+      stored.turns < goalState.turns ||
+      (stored.status === "active" && !stored.held)
+    )
+      return
+    goalState = stored
+    updateGoalStatus(ctx)
+  }
+
   pi.on("agent_settled", async (_event, ctx) => {
     if (!workflowLifecycleActive || manualReloadPending) return
     if (continuationPaused || capabilityCircuit.open) return
+    reconcileGoal(ctx)
     if (goalState?.status !== "active" || goalState.held) return
     const revision = goalRunRevision
     const evaluating = goalState
@@ -2602,6 +2625,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       workflowSession.signal,
     )
 
+    reconcileGoal(ctx)
     if (
       !workflowLifecycleActive ||
       goalState !== evaluating ||
