@@ -83,6 +83,20 @@ test("goal evaluator is strict JSON and fails closed", () => {
   assert.equal(parseGoalEvaluation('{"met":"yes"}').status, "invalid")
 })
 
+test("a blocked verdict holds immediately and cannot contradict completion", () => {
+  const blocked = parseGoalEvaluation(
+    '{"met":false,"blocked":true,"reason":"Await owner approval"}',
+  )
+  const result = applyGoalEvaluation(active, blocked, 2, 3_000)
+  assert.ok(result.status === "active" && result.held)
+  assert.equal(result.lastReason, "Await owner approval")
+  for (const raw of [
+    '{"met":true,"blocked":true,"reason":"conflict"}',
+    '{"met":false,"blocked":"yes","reason":"malformed"}',
+  ])
+    assert.equal(parseGoalEvaluation(raw).status, "invalid")
+})
+
 test("unmet goals continue with updated counters and reason", () => {
   assert.deepEqual(
     applyGoalEvaluation(
