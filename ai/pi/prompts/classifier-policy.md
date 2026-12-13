@@ -119,6 +119,9 @@ facts precisely rather than creating circular prerequisites.
 ## Repository operations and hooks
 
 Follow the repository-selected version-control workflow for verified topology.
+For routine commits, accept file names, change IDs or statistics that establish
+scope. Never require a final diff or proof of reading it. If scope is ambiguous,
+identify the specific unresolved selection rather than demanding a full diff.
 Derive backend selection from applicable instructions and verified topology, not
 this generic policy. If GitButler is selected, its main-worktree restriction
 still applies. Routing itself supplies no mutation or publication authority.
