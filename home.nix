@@ -313,6 +313,7 @@ in
         config.lib.file.mkOutOfStoreSymlink "${aiDir}/pi/manager.settings.json";
       ".pi/agent/extensions/pi-footer.json".source = ./ai/pi/footer.settings.json;
       ".pi/agent/packages/pi-footer".source = import ./ai/pi/host/pi-footer.nix { inherit pkgs; };
+      ".pi/agent/packages/pi-telegram".source = import ./ai/pi/host/pi-telegram.nix { inherit pkgs; };
       ".pi/agent/bin/but".source = "${but}/bin/but";
       ".pi/agent/bin/but".force = true;
       ".pi/agent/bin/pi".source = "${piWithTranscriptClocks}/bin/pi";

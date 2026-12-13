@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -7,8 +7,45 @@ import { Effect } from "effect"
 import { makeRemoteBridgeStore } from "./sqlite-store.ts"
 import {
   createTelegramQuestionRelay,
+  loadTelegramQuestionTransport,
   type TelegramQuestionTransport,
 } from "./telegram-question-delivery.ts"
+
+test("delivery follows the npm installation until the managed package is activated", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pi-telegram-upgrade-"))
+  const previous = process.env.PI_CODING_AGENT_DIR
+  try {
+    process.env.PI_CODING_AGENT_DIR = root
+    for (const path of [
+      "npm/node_modules/@llblab/pi-telegram",
+      "packages/pi-telegram",
+    ]) {
+      const dir = join(root, path)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "@llblab/pi-telegram",
+          exports: { "./delivery": "./api.mjs", "./updates": "./api.mjs" },
+        }),
+      )
+      writeFileSync(
+        join(dir, "api.mjs"),
+        `export const sendTelegramView = () => ${JSON.stringify(path)}; export const registerTelegramUpdateHandler = () => {}`,
+      )
+      const transport = await loadTelegramQuestionTransport()
+      assert.ok(transport)
+      assert.equal(
+        Reflect.apply(transport.sendTelegramView, undefined, []),
+        path,
+      )
+    }
+  } finally {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR
+    else process.env.PI_CODING_AGENT_DIR = previous
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 type Handler = Parameters<
   TelegramQuestionTransport["registerTelegramUpdateHandler"]

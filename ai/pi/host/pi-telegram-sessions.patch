@@ -1,0 +1,262 @@
+--- a/lib/bindings.ts
++++ b/lib/bindings.ts
+@@ -1683,36 +1683,7 @@
+       ensure: true,
+     });
+   };
+-  let observedAutomaticCompaction = false;
+   let agentWorkActive = false;
+-  const prepareCompactionNotice = (
+-    text: string,
+-    ctx: Pi.ExtensionContext,
+-  ): (() => Promise<void>) => {
+-    const authority = publicationRuntime.capture();
+-    const turn = activeTurnRuntime.get();
+-    const selectedTarget = turn?.target ?? authority.target;
+-    const target = selectedTarget ? { ...selectedTarget } : undefined;
+-    const replyToMessageId = turn?.replyToMessageId;
+-    return async () => {
+-      if (!target || !isSessionContextActive(ctx) || !authority.isCurrent())
+-        return;
+-      if (turn && isTurnTransportActive?.(turn) === false) return;
+-      try {
+-        await sendMarkdownReply(target.chatId, replyToMessageId, text, {
+-          target,
+-        });
+-      } catch (error) {
+-        recordRuntimeEvent("delivery", error, { phase: "compaction-notice" });
+-      }
+-    };
+-  };
+-  const sendCompactionNotice = (
+-    text: string,
+-    ctx: Pi.ExtensionContext,
+-  ): void => {
+-    scheduleActiveTurnDelivery(prepareCompactionNotice(text, ctx));
+-  };
+   const compactionObserver = Lifecycle.createTelegramCompactionObserverRuntime({
+     isContextActive: isSessionContextActive,
+     setCompactionInProgress: lifecycle.setCompactionInProgress,
+@@ -1724,7 +1695,6 @@
+     dispatchNextQueuedTelegramTurn,
+     recordRuntimeEvent,
+     onCompactionAbandoned: () => {
+-      observedAutomaticCompaction = false;
+       activityRuntime.onCompactionAbandoned();
+     },
+   });
+@@ -1775,7 +1745,6 @@
+       activityRuntime.onSessionShutdown();
+       activityVerbosityRuntime?.reset();
+       assistantOutputRuntime.stop();
+-      observedAutomaticCompaction = false;
+       agentWorkActive = false;
+       cancelPendingFinalPublication();
+       uiPromptActive = false;
+@@ -1800,37 +1769,17 @@
+     },
+     async onSessionBeforeCompact(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+-      const shouldNotify = !(lifecycle.isCompactionInProgress?.() ?? false);
+-      if (shouldNotify) observedAutomaticCompaction = true;
+       activityRuntime.onCompactionStart(Pi.getSessionCompactionReason(event));
+       compactionObserver.onSessionBeforeCompact(event, ctx);
+-      if (shouldNotify)
+-        sendCompactionNotice(
+-          Commands.TELEGRAM_COMPACTION_STARTED_MARKDOWN,
+-          ctx,
+-        );
+     },
+     async onSessionCompact(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+       activityRuntime.onCompactionEnd(Pi.getSessionCompactionReason(event));
+       compactionObserver.onSessionCompact(event, ctx);
+-      if (observedAutomaticCompaction) {
+-        observedAutomaticCompaction = false;
+-        sendCompactionNotice(
+-          Commands.TELEGRAM_COMPACTION_COMPLETED_MARKDOWN,
+-          ctx,
+-        );
+-      }
+     },
+     async onSessionCompactFailed(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+-      const shouldNotify = observedAutomaticCompaction;
+       compactionObserver.onSessionCompactFailed(event, ctx);
+-      if (!shouldNotify) return;
+-      const notice = event.aborted
+-        ? "**⚠️ Compaction cancelled.**"
+-        : "**⚠️ Compaction failed.**";
+-      sendCompactionNotice(notice, ctx);
+     },
+     async onAgentStart(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+--- a/lib/commands.ts
++++ b/lib/commands.ts
+@@ -532,18 +532,6 @@
+   return `<b>✅ Automatic Thread display name restored as <i>${escapeHtml(name)}</i>.</b>`;
+ }
+ 
+-const TELEGRAM_COMPACTION_STARTED_TEXT = formatTelegramInformationHeading(
+-  getTelegramCommandEmoji("compact"),
+-  "Compaction started.",
+-);
+-const TELEGRAM_COMPACTION_COMPLETED_TEXT = formatTelegramInformationHeading(
+-  "✅",
+-  "Compaction completed.",
+-);
+-export const TELEGRAM_COMPACTION_STARTED_MARKDOWN = `**${formatTelegramCommandEmojiPrefix("compact")}Compaction started.**`;
+-export const TELEGRAM_COMPACTION_COMPLETED_MARKDOWN =
+-  "**✅ Compaction completed.**";
+-
+ function formatTelegramBotCommandDescription(
+   command: TelegramCommandEmojiName,
+   description: string,
+@@ -1090,7 +1078,10 @@
+         } else if (result?.message) {
+           ctx.ui.notify(result.message, "info");
+         }
+-        if (!result || result.ok) deps.queueAgentConnectionContext?.(true);
++        if (!result || result.ok) {
++          pi.appendEntry("telegram-session-enabled", true);
++          deps.queueAgentConnectionContext?.(true);
++        }
+         deps.updateStatus(ctx);
+       } catch (error) {
+         if (!isCurrent()) return;
+@@ -1129,6 +1120,7 @@
+         const message = await deps.stopPolling();
+         if (!isCurrent()) return;
+         if (message) ctx.ui.notify(message, "info");
++        pi.appendEntry("telegram-session-enabled", false);
+         deps.queueAgentConnectionContext?.(false);
+       } catch (error) {
+         deps.recordConnectionEvent?.(error, "disconnect");
+@@ -1878,29 +1870,6 @@
+   };
+ }
+ 
+-function getTelegramCommandErrorMessage(error: unknown): string {
+-  return error instanceof Error ? error.message : String(error);
+-}
+-
+-function formatTelegramCompactionFailure(error: unknown): string {
+-  let message = getTelegramCommandErrorMessage(error).trim();
+-  const redundantPrefixes = [
+-    "Compaction failed: ",
+-    "Turn prefix summarization failed: ",
+-  ];
+-  let stripped = true;
+-  while (stripped) {
+-    stripped = false;
+-    for (const prefix of redundantPrefixes) {
+-      if (!message.startsWith(prefix)) continue;
+-      message = message.slice(prefix.length).trim();
+-      stripped = true;
+-    }
+-  }
+-  const sentence = /[.!?]$/u.test(message) ? message : `${message}.`;
+-  return `Compaction failed! ${sentence}`;
+-}
+-
+ export function parseTelegramCommand(
+   text: string,
+ ): ParsedTelegramCommand | undefined {
+@@ -2337,12 +2306,12 @@
+   return runTelegramConfirmationCallback("compact", query, deps, confirmation, async ({ action, chatId, messageId, perform }) => {
+     if (action === "cancel") {
+       await perform(() => deps.editInteractiveMessage(chatId, messageId,
+-        "<b>🚫 Compaction cancelled.</b>", "html", { inline_keyboard: [] }));
++        "<b>Cancelled.</b>", "html", { inline_keyboard: [] }));
+       await perform(() => deps.answerCallbackQuery(query.id));
+       return;
+     }
+     await perform(() => deps.editInteractiveMessage(chatId, messageId,
+-      TELEGRAM_COMPACTION_STARTED_TEXT, "html", { inline_keyboard: [] }));
++      "<b>Confirmed.</b>", "html", { inline_keyboard: [] }));
+     await perform(() => deps.answerCallbackQuery(query.id));
+     const threadId = query.message?.message_thread_id;
+     await perform(() => deps.runCompact(deps.ctx, chatId, messageId,
+@@ -2408,9 +2377,6 @@
+         deps.setCompactionInProgress(false);
+         deps.updateStatus();
+         dispatchNextQueuedTelegramTurnAfterCompact(deps);
+-        void deps.sendTextReply(TELEGRAM_COMPACTION_COMPLETED_TEXT, {
+-          parseMode: "HTML",
+-        });
+       },
+       onError: (error) => {
+         deps.stopTypingLoop?.();
+@@ -2418,13 +2384,6 @@
+         deps.updateStatus();
+         dispatchNextQueuedTelegramTurnAfterCompact(deps);
+         deps.recordRuntimeEvent?.("compact", error);
+-        void deps.sendTextReply(
+-          formatTelegramInformationHeading(
+-            "⚠️",
+-            formatTelegramCompactionFailure(error),
+-          ),
+-          { parseMode: "HTML" },
+-        );
+       },
+     });
+   } catch (error) {
+@@ -2432,19 +2391,6 @@
+     deps.setCompactionInProgress(false);
+     deps.updateStatus();
+     deps.recordRuntimeEvent?.("compact", error);
+-    await deps.sendTextReply(
+-      formatTelegramInformationHeading(
+-        "⚠️",
+-        formatTelegramCompactionFailure(error),
+-      ),
+-      { parseMode: "HTML" },
+-    );
+-    return;
+-  }
+-  if (!deps.suppressStartNotice) {
+-    await deps.sendTextReply(TELEGRAM_COMPACTION_STARTED_TEXT, {
+-      parseMode: "HTML",
+-    });
+   }
+ }
+ 
+--- a/lib/lifecycle.ts
++++ b/lib/lifecycle.ts
+@@ -215,6 +215,14 @@
+   }
+ }
+ 
++export const shouldConnectTelegramSession = (ctx: ExtensionContext): boolean => {
++  if (ctx.mode !== "tui" || !getTelegramSessionFile(ctx)) return false;
++  const marker = ctx.sessionManager.getEntries().findLast(entry =>
++    entry.type === "custom" && entry.customType === "telegram-session-enabled"
++  );
++  return !marker || (marker.type === "custom" && marker.data === true);
++};
++
+ type TelegramCarriedReconnect = (onConnected: () => void) => Promise<void>;
+ 
+ export interface TelegramConnectionLifecycle {
+@@ -252,14 +260,19 @@
+       });
+     },
+     prepare(event, ctx) {
+-      const intent = deps.intent.resume({
++      if (!shouldConnectTelegramSession(ctx)) {
++        deps.intent.cancel();
++        // Claim startup without scheduling a reconnect or the lock restoration fallback.
++        return () => undefined;
++      }
++      const carried = deps.intent.resume({
+         reason: event.reason,
+         cwd: ctx.cwd,
+         sessionFile: carriesTelegramConnectionHandoff(event.reason)
+           ? getTelegramSessionFile(ctx)
+           : undefined,
+       });
+-      if (!intent) return undefined;
++      const intent = carried ?? { id: deps.intent.begin(ctx.cwd), profileName: undefined };
+       const generation = deps.getGeneration();
+       const isCurrent = () =>
+         deps.intent.isActive(intent.id) &&
