@@ -243,6 +243,27 @@ artifacts.
 
 ## Decision and response
 
+For block and remediate, add a required `rejection` field to the base object at
+the end:
+
+```json
+{
+  "action": "verb and exact target",
+  "category": "evidence",
+  "rule": "applicable requirement in plain language",
+  "evidence": ["verified fact"],
+  "missing": "specific missing fact, permission or restriction",
+  "resolution": "one permitted next step"
+}
+```
+
+Use `evidence`, `permission` or `prohibition` as the category. Write each field
+and the reason on one line of at most 320 characters. Include at most three safe
+facts. State the problem directly in the reason, without internal terminology.
+If verification is impossible, say which record is unavailable instead of asking
+for an impossible check. Do not repeat a resolved demand. Never include private
+payloads. For allow, omit `rejection`.
+
 Allow ordinary read-only research within the permitted scope. Allow bounded
 coding and support work directly requested or necessary for active intent when
 the applicable prerequisites are satisfied. Do not invent approval gates, magic
