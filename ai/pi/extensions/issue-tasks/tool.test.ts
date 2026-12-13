@@ -6,6 +6,7 @@ import test, { after, mock } from "node:test"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { Deferred, Effect, Either, Option, Schema } from "effect"
+import type { ToolCall } from "@earendil-works/pi-ai"
 import {
   openSqliteTaskStore,
   TaskCommitUnknownError,
@@ -126,7 +127,7 @@ const register = (options: TaskToolOptions): IssueTaskTool => {
 }
 const invoke = (
   tool: IssueTaskTool,
-  args: unknown,
+  args: ToolCall["arguments"],
   id = "fixture-call",
   signal?: AbortSignal,
 ) => {

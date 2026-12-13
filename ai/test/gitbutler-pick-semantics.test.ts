@@ -20,6 +20,7 @@ test("GitButler pick guidance describes explicit branch and relative placement",
   ]
 
   for (const section of sections) {
+    assert.ok(section !== undefined, "missing pick guidance section")
     const normalized = section.replace(/\s+/g, " ")
     assert.match(
       normalized,

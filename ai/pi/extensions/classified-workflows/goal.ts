@@ -185,7 +185,7 @@ const projectedTodoIdentity = (
 }
 
 export const todoWorkSnapshot: (
-  entries: unknown[],
+  entries: readonly unknown[],
 ) => TodoWorkSnapshot = entries => {
   const priority = readManagerPriorities(entries)
   if (Either.isLeft(priority))

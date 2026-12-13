@@ -85,7 +85,8 @@ const bufferedLineCount = (partialResult: unknown): number => {
   ) {
     return 0
   }
-  return partialResult.content.reduce((count, part) => {
+  const parts: readonly unknown[] = partialResult.content
+  return parts.reduce<number>((count, part) => {
     if (
       typeof part !== "object" ||
       part === null ||

@@ -12,7 +12,7 @@ import {
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent"
 import { Effect, Either } from "effect"
-import { InteractiveMode } from "/nix/store/nxskv7qzx13yi7a6q1fwwqiykhmjgjib-pi-coding-agent-1.3.0/lib/node_modules/pi-monorepo/dist/modes/interactive/interactive-mode.js"
+import { InteractiveMode } from "@earendil-works/pi-coding-agent"
 import { makeRemoteBridgeStore } from "./sqlite-store.ts"
 import { resumeWorkers, resumeOutcomeText } from "./resume.ts"
 import { registerOwnerAllowance } from "../classified-workflows/owner-allowance-extension.ts"

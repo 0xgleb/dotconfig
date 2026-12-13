@@ -244,6 +244,7 @@ test("only due jobs can be claimed and a lease has bounded positive lifetime", (
 
 test("a stale or expired lease cannot publish success or failure", () => {
   const leased = leasedJob()
+  assert.ok(leased.state === "leased")
   assert.equal(
     errorCode(completeJob(leased, "lease-stale", 2_000, "done")),
     "stale_lease",

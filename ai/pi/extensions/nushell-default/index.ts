@@ -1,5 +1,7 @@
+import type { AgentToolResult } from "@earendil-works/pi-agent-core"
 import {
   createBashToolDefinition,
+  type BashToolDetails,
   type BashToolInput,
   type ExtensionAPI,
   type Theme,
@@ -383,7 +385,19 @@ export default function nushellDefault(pi: ExtensionAPI): void {
       ...nushellPromptGuidelines,
     ],
 
-    async execute(toolCallId, params, signal, onUpdate, ctx) {
+    async execute(
+      toolCallId,
+      params,
+      signal,
+      onUpdate,
+      ctx,
+    ): Promise<
+      AgentToolResult<
+        | BashToolDetails
+        | { outcome: "cancelled" | "environment-error" }
+        | undefined
+      >
+    > {
       await new Promise<void>(resolve => setImmediate(resolve))
       const tableWidth = resolveNushellTableWidth(
         latestNushellTuiWidth,
@@ -432,12 +446,22 @@ export default function nushellDefault(pi: ExtensionAPI): void {
         context.invalidate,
       ),
     renderResult(result, options, theme, context) {
+      const details = result.details
+      const nativeDetails =
+        details && typeof details === "object" && "outcome" in details
+          ? undefined
+          : details
       const renderNative = () =>
         insetCardContent(
-          definition.renderResult?.(result, options, theme, {
-            ...context,
-            lastComponent: undefined,
-          }) ?? new Text("", 0, 0),
+          definition.renderResult?.(
+            { ...result, details: nativeDetails },
+            options,
+            theme,
+            {
+              ...context,
+              lastComponent: undefined,
+            },
+          ) ?? new Text("", 0, 0),
         )
       if (options.isPartial) return renderNative()
       const first = result.content[0]

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
-import childProcess, { type ChildProcess } from "node:child_process"
+import childProcess, {
+  type ChildProcess,
+  type SpawnOptions,
+} from "node:child_process"
 import { once } from "node:events"
 import { syncBuiltinESMExports } from "node:module"
 import test from "node:test"
@@ -124,7 +127,7 @@ test("production judge inherits the exact parent deadline", async t => {
   const mocked = t.mock.method(
     childProcess,
     "spawn",
-    (_command, _args, options) => {
+    (_command: string, _args: readonly string[], options?: SpawnOptions) => {
       inherited = options?.env?.[OWNER_PARENT_DEADLINE_ENV]
       return original(process.execPath, ["-e", "process.exit(0)"], {
         stdio: ["ignore", "pipe", "ignore"],

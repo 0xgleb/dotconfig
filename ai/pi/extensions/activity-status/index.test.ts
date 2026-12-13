@@ -63,13 +63,19 @@ for (const end of ["tool_execution_end", "agent_end", "session_shutdown"]) {
 
     emit(ACTIVITY_PHASE_EVENT, {
       active: true,
-      boundary: "tool",
+      boundary: "tool-result",
       subject: "bash",
     })
     const classifierPhase = phases.at(-1)
     t.mock.timers.tick(1_000)
     assert.equal(phases.at(-1), classifierPhase)
-    emit(ACTIVITY_PHASE_EVENT, { active: false })
+    emit(ACTIVITY_PHASE_EVENT, { active: "false" })
+    assert.equal(phases.at(-1), classifierPhase)
+    emit(ACTIVITY_PHASE_EVENT, {
+      active: false,
+      boundary: "tool-result",
+      subject: "bash",
+    })
     assert.match(phases.at(-1) ?? "", / · 2s · 0 updates · heartbeat$/u)
 
     emit(end, call)

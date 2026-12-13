@@ -73,7 +73,7 @@ const fixture = async () => {
   const extension = await loadHostExtension(
     fileURLToPath(new URL("./index.ts", import.meta.url)),
   )
-  assert.equal(typeof extension, "function")
+  assert.ok(typeof extension === "function")
   extension(pi)
   for (const handler of hooks.get("session_start") ?? []) await handler({}, ctx)
   return {
@@ -91,11 +91,13 @@ test("authenticated answer notification steers the active worker without model p
   const f = await fixture()
   f.answer()
   assert.equal(f.sent.length, 1)
-  assert.equal(f.sent[0].message.customType, "pi.questions.answered")
-  assert.equal(f.sent[0].options.triggerTurn, true)
-  assert.equal(f.sent[0].options.deliverAs, "steer")
+  const [delivery] = f.sent
+  assert.ok(delivery)
+  assert.equal(delivery.message.customType, "pi.questions.answered")
+  assert.equal(delivery.options.triggerTurn, true)
+  assert.equal(delivery.options.deliverAs, "steer")
   assert.match(
-    String(f.sent[0].message.content),
+    String(delivery.message.content),
     /One manager for all workers\./,
   )
 })

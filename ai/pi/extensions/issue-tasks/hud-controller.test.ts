@@ -8,7 +8,7 @@ import { Deferred, Effect, Exit, Option, Scope } from "effect"
 import { setImmediate } from "node:timers/promises"
 import { openSqliteTaskStore, type SqliteTaskStore } from "./sqlite-store.ts"
 import { nativeNextResult } from "./test-fixtures/next-result.ts"
-import type { NativeTaskHostOptions } from "./host.ts"
+import type { HudHostFixtureOptions } from "./test-fixtures/hud-host.ts"
 import type { TaskHudOptions } from "./hud-controller.ts"
 
 const executable = realpathSync(
@@ -65,8 +65,8 @@ const fixture = async (
     readonly session: InstanceType<typeof sdk.SessionManager>
     readonly store: SqliteTaskStore
     readonly bridge: {
-      register: (options: NativeTaskHostOptions) => void
-      registerWithObserverFailure: (options: NativeTaskHostOptions) => void
+      register: (options: HudHostFixtureOptions) => void
+      registerWithObserverFailure: (options: HudHostFixtureOptions) => void
       acquire: (
         options: Omit<TaskHudOptions, "pi">,
       ) => ReturnType<typeof import("./hud-controller.ts").acquireTaskHud>
