@@ -156,14 +156,14 @@ Keep only the paths — they become `docsPaths` for the engine.
 ## 6. Run the review engine
 
 Run every review, inspector, verifier, Markdown and synthesis lane through Pi's
-classified workflow with authenticated `openai-codex/gpt-6.2-sol`. Do not launch
+classified workflow using review-core's model assignments. Do not launch
 external model CLIs or substitute another provider/model. If required execution
 is unavailable, preserve incomplete evidence and the exact blocker, not a clean
 result.
 
 Run the shared engine in `~/.claude/skills/review-core/SKILL.md` (steps 1–7:
-available lanes → reviewer prompts → inspector prompts → the `review-panel`
-Workflow → after-workflow handling → print findings). Pass the contract inputs:
+scope → shared rules → reviewer assignments → the `review-panel` Workflow →
+after-workflow handling → print findings). Pass the contract inputs:
 
 | Contract input                                          | Value for review-pr                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
