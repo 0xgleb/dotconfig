@@ -158,6 +158,17 @@ branch-protection overrides, secret access, applying host configuration or
 deployments. Independent review may inspect the actual saved files; it does not
 replace implementation. Keep temporary task state out of standing-rule files.
 
+### Workspace cleanup
+
+Cleanup is a publication assignment. Batch by operation across the workspace:
+group changes by purpose, match or create issues, commit to separate branches,
+push, then open or update linked PRs. Preserve normal hooks and continue with
+independent scopes if one is blocked. During cleanup, fix only mechanical
+publication failures such as formatter rewrites. Leave implementation repairs to
+a separate assignment. Keep incomplete or failing work in draft. Finish with no
+pending project changes, all intended commits on their remote branches and every
+scope covered by a PR.
+
 ## Pi delegation scope and standing authorization
 
 Routine factual lookups, issue inventories, iteration comparisons and status
@@ -276,12 +287,11 @@ invoked again, continue the current authorized task.
   another, handing off, or voluntarily stopping. Verify the remote ref matches
   the intended commit. A read-only task or test run that changes no source needs
   no commit.
-- Mark a PR ready only when the requested work is complete and all
-  project-required checks pass for the published head, not unpublished local
-  changes. Follow the repository's verification workflow. Local verification is
-  sufficient when that workflow uses local checks instead of CI. Failing,
-  pending, or unverified required checks keep the PR draft; agent reviews do not
-  replace those checks.
+- Run required checks locally against the exact revision being published. Mark
+  completed work ready when those checks pass. Never wait for remote CI to
+  continue work or mark an otherwise eligible PR ready. Preserve merge
+  protections. Failed or unavailable required local checks keep the PR in draft;
+  agent reviews do not replace them.
 - Let installed Git hooks run automatically on commit. A successful commit with
   hooks enabled satisfies the commit-hook requirement. If a hook did not run,
   diagnose the installation and use the configured runner (for example, `prek`)
@@ -873,20 +883,20 @@ checklist example alone does not justify adding a layer or type.
   not itself a task. Do not bundle a delivery lifecycle such as "review, fix,
   test, publish, and merge" into one task. Separate independently completable
   work: a bounded review pass, one finding's disposition, a small repair with
-  its regression, a test run, publication, a published-head CI check, and an
-  authorized merge. A tightly coupled fix and regression may form one outcome;
-  do not split work into mechanical keystrokes. Examples: "Review the snapshot
-  recovery path; done when findings or none are recorded", "Fix duplicate
-  completion; done when its regression passes", and "Publish the tested repair;
-  done when its commit is on the PR branch". Keep product context and desired
-  outcomes in the issue, shared operating constraints in standing instructions,
-  and sequencing/blockers in task fields. Include only task-specific context or
-  evidence needed to execute or finish that action; do not paste a whole
-  handoff, global rules, or delivery history into every task. When splitting
-  current work, preserve requirements, authority, evidence, dependencies and
-  completed work without changing ranks. This is agent planning and authoring
-  guidance, not a harness validation or tool-admission rule; task shape alone
-  must not block authorized execution.
+  its regression, a test run, publication, a local check of the published
+  revision, and an authorized merge. A tightly coupled fix and regression may
+  form one outcome; do not split work into mechanical keystrokes. Examples:
+  "Review the snapshot recovery path; done when findings or none are recorded",
+  "Fix duplicate completion; done when its regression passes", and "Publish the
+  tested repair; done when its commit is on the PR branch". Keep product context
+  and desired outcomes in the issue, shared operating constraints in standing
+  instructions, and sequencing/blockers in task fields. Include only
+  task-specific context or evidence needed to execute or finish that action; do
+  not paste a whole handoff, global rules, or delivery history into every task.
+  When splitting current work, preserve requirements, authority, evidence,
+  dependencies and completed work without changing ranks. This is agent planning
+  and authoring guidance, not a harness validation or tool-admission rule; task
+  shape alone must not block authorized execution.
 - Create small, flat, independently deliverable GitHub issues. Each issue
   defines one concrete product problem with its own acceptance criteria. Split
   fixes that can be completed and accepted independently, even when they share a
