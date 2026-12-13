@@ -82,6 +82,136 @@ test("the production preview prepares native Nushell colors off redraw", async (
   )
 })
 
+test(
+  "a new owned card gets native colors ahead of restored history",
+  { timeout: 5000 },
+  async () => {
+    const { renderNushellCall } = await import("./index.ts")
+    const theme = { fg: (_color: string, text: string) => text, bold: String }
+    const width = 60
+    const repaintOrder: string[] = []
+    const syntaxStyles = (rows: readonly string[]) =>
+      new Set(
+        rows.flatMap(row =>
+          [...row.matchAll(/\u001b\[(?:[0-9]+;)*(3[1-7]|9[0-7])m/g)].map(
+            match => match[1],
+          ),
+        ),
+      )
+
+    const draw = (command: string, owner: object, ready: () => void) =>
+      renderNushellCall(
+        { command },
+        theme,
+        undefined,
+        undefined,
+        false,
+        owner,
+        true,
+        false,
+        ready,
+        true,
+      )
+
+    for (let index = 0; index < 18; index++) {
+      const restored = draw("let restored = " + index, {}, () =>
+        repaintOrder.push("history " + index),
+      )
+      restored.render(width)
+    }
+
+    let finish = () => {}
+    const painted = new Promise<void>(resolve => {
+      finish = resolve
+    })
+    const owner = {}
+    const command = "let current = 'fresh value'\n$current | str length"
+    // The host reconstructs render components as the same tool's result streams in.
+    draw(command, owner, () => repaintOrder.push("obsolete component")).render(
+      width,
+    )
+    const current = draw(command, owner, () => {
+      if (repaintOrder.includes("current")) return
+      repaintOrder.push("current")
+      finish()
+    })
+    assert.equal(syntaxStyles(current.render(width)).size, 0)
+    await painted
+    assert.ok(!repaintOrder.includes("obsolete component"))
+    assert.ok(new Set(repaintOrder).size <= 5, repaintOrder.join(", "))
+    const result = current.render(width)
+    assert.ok(syntaxStyles(result).size >= 3, JSON.stringify(result))
+    assert.equal(
+      result
+        .map(stripVTControlCharacters)
+        .find(row => row.includes("fresh value")),
+      "let current = 'fresh value'",
+    )
+  },
+)
+
+test(
+  "native syntax colors survive a restored tool result inside the managed frame",
+  { timeout: 5000 },
+  async () => {
+    const entry = import.meta.resolve("@earendil-works/pi-coding-agent")
+    const { ToolExecutionComponent } = await import(
+      new URL("./modes/interactive/components/tool-execution.js", entry).href
+    )
+    const { initTheme } = await import(
+      new URL("./modes/interactive/theme/theme.js", entry).href
+    )
+    const { default: register } = await import("./index.ts")
+    initTheme("dark")
+    let definition: unknown
+    register({
+      events: { on() {} },
+      registerTool(tool: unknown) {
+        definition = tool
+      },
+    } as unknown as Parameters<typeof register>[0])
+    assert.ok(definition)
+
+    const command = "let sample = 'native string'\n$sample | str length"
+    let ready = () => {}
+    const ui = { terminal: { columns: 70 }, requestRender: () => ready() }
+    const card = new ToolExecutionComponent(
+      "bash",
+      "restored",
+      { command },
+      {},
+      definition,
+      ui,
+      "/fixture",
+    )
+    card.updateResult({
+      content: [{ type: "text", text: "13" }],
+      isError: false,
+      startedAt: new Date(2026, 0, 2, 3, 4, 5).getTime(),
+      durationMs: 100,
+    })
+    const check = async (width: number) => {
+      const repaint = new Promise<void>(resolve => {
+        ready = resolve
+      })
+      card.render(width)
+      await repaint
+      card.setExpanded(true)
+      const rows: string[] = card.render(width)
+      const commandRow = rows.find(row => row.includes("'native string'"))
+      assert.ok(commandRow)
+      assert.match(commandRow, /\u001b\[(?:[0-9]+;)*32m'native string'/u)
+      assert.match(
+        stripVTControlCharacters(commandRow),
+        /^ │  let sample = 'native string' +│$/u,
+      )
+      assert.equal(rows.filter(row => row.includes("03:04:05")).length, 1)
+    }
+    await check(70)
+    await check(55)
+  },
+)
+
 test("the rendered Nushell header is separated from the unbolded script", async () => {
   const { renderNushellCall } = await import("./index.ts")
   const theme = {

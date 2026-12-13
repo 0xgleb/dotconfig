@@ -1,0 +1,81 @@
+--- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
++++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
+@@ -19,6 +19,8 @@
+ import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
+ import { theme } from "../theme/theme.ts";
+ import { keyHint, keyText } from "./keybinding-hints.ts";
++import { formatTranscriptClock, placeTranscriptClock } from "../transcript-clock.ts";
++import { visibleWidth } from "@earendil-works/pi-tui";
+ 
+ const FALLBACK_PREVIEW_LINES = 10;
+ 
+@@ -53,6 +54,7 @@
+ 	private ui: TUI;
+ 	private cwd: string;
+ 	private executionStarted = false;
++	private startedAt?: number;
+ 	private argsComplete = false;
+ 	/** `updateArgs()` ran since the last display update; the next render applies it. */
+ 	private argsPending = false;
+@@ -181,8 +183,9 @@
+ 		this.ui.requestRender();
+ 	}
+ 
+-	markExecutionStarted(): void {
++	markExecutionStarted(startedAt?: number): void {
+ 		this.executionStarted = true;
++		this.startedAt ??= startedAt;
+ 		this.updateDisplay();
+ 		this.ui.requestRender();
+ 	}
+@@ -200,9 +203,12 @@
+ 			isError: boolean;
+ 			/** Execution time of a final result. */
+ 			durationMs?: number;
++			/** Recorded tool-call start in Unix milliseconds. */
++			startedAt?: number;
+ 		},
+ 		isPartial = false,
+ 	): void {
++		this.startedAt ??= result.startedAt;
+ 		this.result = result;
+ 		this.isPartial = isPartial;
+ 		this.updateDisplay();
+@@ -249,7 +256,7 @@
+ 			const lines: string[] = [];
+ 			if (contentLines.length > 0) {
+ 				lines.push("");
+ 				// Append in a loop: spreading hundreds of thousands of wrapped lines exceeds V8's argument limit.
+-				for (const line of contentLines) lines.push(line);
++				for (const line of this.withStartClock(contentLines, width)) lines.push(line);
+ 			}
+ 			for (let i = 0; i < this.imageComponents.length; i++) {
+@@ -265,7 +272,27 @@
+ 			return lines;
+ 		}
+ 
+-		return super.render(width);
++		const lines = super.render(width);
++		if (this.imageComponents.length === 0) return this.withStartClock(lines, width);
++		const body = this.hasRendererDefinition() ? this.contentBox : this.contentTextRegion;
++		// The first child is the leading spacer, followed by the text body and then any images.
++		const end = 1 + body.render(width).length;
++		return [...this.withStartClock(lines.slice(0, end), width), ...lines.slice(end)];
++	}
++
++	private withStartClock(lines: string[], width: number): string[];
++	private withStartClock(lines: readonly string[], width: number): readonly string[];
++	private withStartClock(lines: readonly string[], width: number): readonly string[] {
++		const clock = formatTranscriptClock(this.startedAt);
++		if (!clock) return lines;
++		const dimClock = theme.fg("dim", clock);
++		for (let index = lines.length - 1; index >= 0; index--) {
++			const line = lines[index];
++			if (visibleWidth(line.replace(/\s/gu, "")) === 0) continue;
++			const placed = placeTranscriptClock(line, dimClock, width, visibleWidth, false, true);
++			if (placed !== line) return lines.map((row, i) => i === index ? placed : row);
++		}
++		return lines;
+ 	}
+ 
+ 	override handleMouse(event: TuiMouseEvent): ReturnType<Container["handleMouse"]> {

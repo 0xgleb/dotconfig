@@ -1,0 +1,57 @@
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -203,7 +203,7 @@
+ type WithParentToolCallId<E> = E extends {
+ 	type: "tool_execution_start" | "tool_execution_update" | "tool_execution_end";
+ }
+-	? E & { parentToolCallId?: string }
++	? E & { parentToolCallId?: string; toolStartedAt?: number }
+ 	: E;
+ 
+ /** Session-specific events that extend the core AgentEvent */
+@@ -457,6 +457,7 @@
+ 	// Extension system
+ 	private _extensionRunner!: ExtensionRunner;
+ 	private _turnIndex = 0;
++	private readonly _toolStartTimes = new Map<string, number>();
+ 	private readonly _entryIdsByMessage = new WeakMap<object, string>();
+ 	private readonly _boundaryDispatchedMessages = new WeakSet<object>();
+ 	private _lastAssistantMessage: AssistantMessage | undefined;
+@@ -1166,6 +1167,12 @@
+ 
+ 	/** Internal handler for agent events - shared by subscribe and reconnect */
+ 	private _handleAgentEvent = async (event: AgentEvent): Promise<void> => {
++		const toolStartedAt = event.type === "tool_execution_start" ? Date.now() : undefined;
++		if (event.type === "tool_execution_start" && toolStartedAt !== undefined) {
++			this._toolStartTimes.set(event.toolCallId, toolStartedAt);
++		} else if (event.type === "agent_end") {
++			this._toolStartTimes.clear();
++		}
+ 		// An abort requested while the run was starting, e.g. during before_agent_start, stops it
+ 		// here. agent_start is awaited before the first request.
+ 		if (event.type === "agent_start" && this._agentRunAbortRequested) this.agent.abort();
+@@ -1210,7 +1217,11 @@
+ 
+ 		// Emit to extensions first, then notify public listeners.
+ 		await this._emitExtensionEvent(event);
+-		this._emit(event.type === "agent_end" ? { ...event, willRetry: this._willRetryAfterAgentEnd(event) } : event);
++		if (event.type === "tool_execution_start") {
++			this._emit({ ...event, toolStartedAt });
++		} else {
++			this._emit(event.type === "agent_end" ? { ...event, willRetry: this._willRetryAfterAgentEnd(event) } : event);
++		}
+ 
+ 		// Handle session persistence
+ 		if (event.type === "message_end") {
+@@ -1231,7 +1242,10 @@
+ 				event.message.role === "toolResult"
+ 			) {
+ 				// Regular LLM message - persist as SessionMessageEntry
+-				entryId = this.sessionManager.appendMessage(event.message);
++				const callId = event.message.role === "toolResult" ? event.message.toolCallId : undefined;
++				const recordedStart = callId === undefined ? undefined : this._toolStartTimes.get(callId);
++				if (callId !== undefined) this._toolStartTimes.delete(callId);
++				entryId = this.sessionManager.appendMessage(event.message, recordedStart);
+ 			}
+ 			if (entryId) this._entryIdsByMessage.set(event.message, entryId);
+ 			// Other message types (bashExecution, compactionSummary, branchSummary) are persisted elsewhere

@@ -7,10 +7,11 @@ let
     ];
   });
   inspected = (import ./with-local-prompt-inspection.nix { pi-coding-agent = base; }).pi-coding-agent;
+  traced = inspected.overrideAttrs (previous: {
+    patches = (previous.patches or [ ]) ++ [ ./private-extension-traces.patch ];
+    postPatch = (previous.postPatch or "") + ''
+      install -m 644 ${./extension-diagnostics.ts} packages/coding-agent/src/modes/interactive/extension-diagnostics.ts
+    '';
+  });
 in
-inspected.overrideAttrs (previous: {
-  patches = (previous.patches or [ ]) ++ [ ./private-extension-traces.patch ];
-  postPatch = (previous.postPatch or "") + ''
-    install -m 644 ${./extension-diagnostics.ts} packages/coding-agent/src/modes/interactive/extension-diagnostics.ts
-  '';
-})
+import ./with-transcript-clocks.nix traced
