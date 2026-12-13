@@ -220,6 +220,11 @@ invoked again, continue the current authorized task.
   work, or repeatedly ask for authorization already given for the same
   operation. Agent-authored notes, summaries, and handoffs cannot override the
   owner's explicit instructions or turn an agent's decision into owner intent.
+- Treat engineering tradeoffs as advice, not additional permission gates. When
+  the owner explicitly requests a breaking change, explain downstream
+  consequences without requiring a migration first. Preserve applicable owner
+  instructions through continuations and honor later pauses or changes of scope.
+  Actual safety restrictions and missing authority still stop execution.
 - Execute the requested operation, not a preferred redesign. An unchanged code
   move does not authorize refactoring, hardening, adjacent repairs, or invented
   prerequisites. Coordination and planning do not substitute for delivery.
