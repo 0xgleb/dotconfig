@@ -73,6 +73,8 @@ export interface SyncRemoteQuestionsInput {
   readonly agentId: string
   readonly questions: readonly RemoteQuestionSnapshot[]
   readonly now: number
+  /** CLI producers append; native producers publish a complete snapshot. */
+  readonly mode?: "append"
 }
 
 export interface QuestionRelayStatusInput {
@@ -177,6 +179,15 @@ export interface RemoteBridgeStore {
     readonly chatId: number
     readonly messageId: number
   }) => Effect.Effect<string | undefined, RemoteBridgeError>
+  readonly hasTelegramQuestionAttempt: (
+    input: QuestionRelayStatusInput,
+  ) => Effect.Effect<boolean, RemoteBridgeError>
+  readonly reserveTelegramQuestion: (
+    input: QuestionRelayStatusInput & { readonly now: number },
+  ) => Effect.Effect<boolean, RemoteBridgeError>
+  readonly releaseTelegramQuestion: (
+    input: QuestionRelayStatusInput,
+  ) => Effect.Effect<void, RemoteBridgeError>
   readonly linkTelegramQuestion: (
     input: LinkTelegramQuestionInput,
   ) => Effect.Effect<BridgeQuestion, RemoteBridgeError>
@@ -701,6 +712,14 @@ const initializeEffect = (
           )
           .get("bridge_question_delivery_channels"),
       )) === undefined
+    const needsQuestionAttemptsTable =
+      (yield* attempt("Could not inspect Telegram question attempts", () =>
+        database
+          .prepare(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+          )
+          .get("bridge_telegram_question_attempts"),
+      )) === undefined
     if (!needsQuestionDeliveryChannelsTable) {
       const columnValues = yield* attempt(
         "Could not inspect question delivery columns",
@@ -775,7 +794,8 @@ const initializeEffect = (
       !needsManagerHeartbeatColumn &&
       !needsManagerHeartbeatTrigger &&
       !needsMessageOriginsTable &&
-      !needsQuestionDeliveryChannelsTable
+      !needsQuestionDeliveryChannelsTable &&
+      !needsQuestionAttemptsTable
     ) {
       yield* attempt("Could not purge orphaned question deliveries", () =>
         purgeOrphanedConversationDeliveries(database),
@@ -903,6 +923,14 @@ const initializeEffect = (
             ) STRICT;
           `)
         purgeOrphanedConversationDeliveries(database)
+        if (needsQuestionAttemptsTable)
+          database.exec(`
+            CREATE TABLE IF NOT EXISTS bridge_telegram_question_attempts (
+              agent_id TEXT NOT NULL,
+              question_id INTEGER NOT NULL,
+              PRIMARY KEY (agent_id, question_id)
+            ) STRICT;
+          `)
         database.exec(`PRAGMA user_version = ${BRIDGE_PROTOCOL_VERSION}`)
       }),
     )
@@ -1517,6 +1545,10 @@ export const makeRemoteBridgeStore = (
               const existingStatus = existing
                 ? yield* requiredStringFieldEffect(existing, "status")
                 : undefined
+              if (input.mode === "append" && existingStatus !== undefined)
+                return yield* Effect.fail(
+                  bridgeError("invalid_input", "question id already exists"),
+                )
               const optionsJson = question.options
                 ? yield* Effect.try({
                     try: () => JSON.stringify(question.options),
@@ -1618,6 +1650,7 @@ export const makeRemoteBridgeStore = (
                     .run(agentId, question.id),
               )
             }
+            if (input.mode === "append") return
             const values = yield* attempt(
               "Could not list synced bridge questions",
               () =>
@@ -1696,6 +1729,11 @@ export const makeRemoteBridgeStore = (
                    WHERE delivery.agent_id = question.agent_id
                      AND delivery.question_id = question.question_id
                      AND delivery.channel = 'conversation'
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM bridge_telegram_question_attempts AS attempt
+                   WHERE attempt.agent_id = question.agent_id
+                     AND attempt.question_id = question.question_id
                  )
                  AND agent.expires_at > ?
                ORDER BY question.created_at, question.agent_id, question.question_id
@@ -1942,6 +1980,64 @@ export const makeRemoteBridgeStore = (
         return yield* messageOriginEffect(database, chatId, messageId)
       }),
     ),
+  hasTelegramQuestionAttempt: input =>
+    withDatabaseEffect(databasePath, database =>
+      attempt(
+        "Could not check Telegram question attempt",
+        () =>
+          database
+            .prepare(
+              `
+          SELECT 1 FROM bridge_telegram_question_attempts
+          WHERE agent_id = ? AND question_id = ?
+        `,
+            )
+            .get(input.agentId, input.questionId) !== undefined,
+      ),
+    ),
+  reserveTelegramQuestion: input =>
+    withDatabaseEffect(databasePath, database =>
+      Effect.gen(function* () {
+        const now = yield* boundedTimestampEffect("now", input.now)
+        const result = yield* attempt(
+          "Could not reserve Telegram question",
+          () =>
+            database
+              .prepare(
+                `
+            INSERT INTO bridge_telegram_question_attempts (agent_id, question_id)
+            SELECT question.agent_id, question.question_id
+            FROM bridge_questions AS question
+            JOIN bridge_agents AS agent ON agent.agent_id = question.agent_id
+            WHERE question.agent_id = ? AND question.question_id = ?
+              AND question.status = 'pending' AND question.telegram_message_id IS NULL
+              AND agent.expires_at > ?
+              AND NOT EXISTS (
+                SELECT 1 FROM bridge_question_delivery_channels AS delivery
+                WHERE delivery.agent_id = question.agent_id
+                  AND delivery.question_id = question.question_id
+              )
+            ON CONFLICT(agent_id, question_id) DO NOTHING
+          `,
+              )
+              .run(input.agentId, input.questionId, now),
+        )
+        return result.changes === 1
+      }),
+    ),
+  releaseTelegramQuestion: input =>
+    withDatabaseEffect(databasePath, database =>
+      attempt("Could not release unsent Telegram question", () => {
+        database
+          .prepare(
+            `
+          DELETE FROM bridge_telegram_question_attempts
+          WHERE agent_id = ? AND question_id = ?
+        `,
+          )
+          .run(input.agentId, input.questionId)
+      }),
+    ),
   linkTelegramQuestion: input =>
     withDatabaseEffect(databasePath, database =>
       Effect.gen(function* () {
@@ -2000,6 +2096,18 @@ export const makeRemoteBridgeStore = (
                    ON CONFLICT(agent_id, question_id) DO NOTHING`,
                 )
                 .run(agentId, questionId, messageId, now),
+            )
+            yield* attempt(
+              "Could not clear confirmed Telegram question attempt",
+              () =>
+                database
+                  .prepare(
+                    `
+                DELETE FROM bridge_telegram_question_attempts
+                WHERE agent_id = ? AND question_id = ?
+              `,
+                  )
+                  .run(agentId, questionId),
             )
             const row = yield* attempt(
               "Could not read linked Telegram question",

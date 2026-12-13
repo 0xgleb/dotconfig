@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { randomInt } from "node:crypto"
+import { telegramQuestionDatabasePath } from "./paths.ts"
 import { homedir } from "node:os"
 import { Effect, Either } from "effect"
 import {
@@ -76,6 +78,12 @@ const heartbeatForever = (
       }
     }
   })
+
+const questionStore = makeRemoteBridgeStore(
+  telegramQuestionDatabasePath(process.env.XDG_STATE_HOME, homedir()),
+)
+const cliQuestionAgent = (id: string) => `cli:${id}`
+const CLI_QUESTION_PRESENCE_MS = 60 * 60_000
 
 const option = (args: readonly string[], name: string): string | undefined => {
   const index = args.indexOf(name)
@@ -274,12 +282,8 @@ const command = (
       }
     })
   }
-  // `ask_user` is a Pi tool, so until now only a native Pi session could put a
-  // question in front of the owner. Every other lane - Claude Code, cursor -
-  // had to guess or relay a report and hope, which is the opposite of what the
-  // question cards are for. These two verbs are the missing entry point: `ask`
-  // publishes into the same store the relay already drains, and `answer` is
-  // how a lane with no push inbox collects the reply.
+  // The stock Pi Telegram relay drains the question store, not the retired
+  // Piece of Pi work queue. Namespace CLI producers away from native snapshots.
   if (action === "ask") {
     return Effect.gen(function* () {
       const agentId = yield* requiredOption(args, "--agent")
@@ -290,17 +294,26 @@ const command = (
         .map(label => label.trim())
         .filter(label => label.length > 0)
         .map(label => ({ label }))
-      // Telegram binds its card to (agent_id, question_id), so the id has to
-      // be unique per agent and stable once relayed. Seconds since epoch is
-      // both, and stays inside the integer the card round-trips.
-      const questionId = Math.floor(Date.now() / 1_000)
+      const questionId = randomInt(1, 2 ** 48 - 1)
+      const now = Date.now()
+      const questionAgent = cliQuestionAgent(agentId)
       const boundedQuestion = yield* boundedBridgeTextEffect(
         "question",
         question,
         MAX_REMOTE_MESSAGE_CHARACTERS,
       )
-      yield* store.syncQuestions({
-        agentId,
+      yield* questionStore.heartbeatAgent({
+        id: questionAgent,
+        label: agentId,
+        cwd: process.cwd(),
+        accepting: false,
+        workDelivery: "monitor-only",
+        now,
+        ttlMs: CLI_QUESTION_PRESENCE_MS,
+      })
+      yield* questionStore.syncQuestions({
+        agentId: questionAgent,
+        mode: "append",
         questions: [
           {
             id: questionId,
@@ -310,7 +323,7 @@ const command = (
             ...(options.length > 0 ? { options } : {}),
           },
         ],
-        now: Date.now(),
+        now,
       })
       return { agentId, questionId, status: "pending" }
     })
@@ -318,11 +331,13 @@ const command = (
   if (action === "answer") {
     return Effect.gen(function* () {
       const agentId = yield* requiredOption(args, "--agent")
-      const resolution = yield* store.takeQuestionResolution({
-        agentId,
+      const resolution = yield* questionStore.takeQuestionResolution({
+        agentId: cliQuestionAgent(agentId),
         now: Date.now(),
       })
-      return resolution ?? { agentId, status: "pending" }
+      return resolution
+        ? { ...resolution, agentId }
+        : { agentId, status: "pending" }
     })
   }
   // The skill tells agents not to stall on a question, so answers routinely
@@ -340,13 +355,13 @@ const command = (
           }),
         )
       }
-      const question = yield* store.dismissQuestion({
-        agentId,
+      const question = yield* questionStore.dismissQuestion({
+        agentId: cliQuestionAgent(agentId),
         questionId: parsedQuestionId,
         now: Date.now(),
       })
       return {
-        agentId: question.agentId,
+        agentId,
         questionId: question.questionId,
         status: "dismissed",
       }

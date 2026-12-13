@@ -25,3 +25,15 @@ export const pieceOfPiStatePath = (
   home: string,
 ): string =>
   join(userStateRoot(xdgStateHome, home), "pi", "piece-of-pi-telegram.json")
+
+/** Keep stock Telegram question state outside the retired Piece of Pi daemon. */
+export const telegramQuestionDatabasePath = (
+  xdgStateHome: string | undefined,
+  home: string,
+): string =>
+  join(
+    userStateRoot(xdgStateHome, home),
+    "pi",
+    "telegram-questions",
+    "bridge.sqlite",
+  )
