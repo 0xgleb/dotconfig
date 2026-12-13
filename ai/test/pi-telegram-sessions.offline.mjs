@@ -9,6 +9,46 @@ const commands = await load("commands")
 const polling = await load("lifecycle")
 const delivery = await load("delivery")
 const bindings = await load("bindings")
+const { createTelegramThreadAwarePollingPorts } = await load("polling")
+
+test("startup identifies the public bot and topic mode without logging the API response", async () => {
+  for (const [username, enabled, expected] of [
+    ["Test_pi_bot", false, "Test_pi_bot"],
+    ["Test_pi_bot", true, "Test_pi_bot"],
+    ["invalid:private", undefined, undefined],
+  ]) {
+    const events = []
+    const calls = []
+    const ports = createTelegramThreadAwarePollingPorts({
+      callApi: async method => {
+        calls.push(method)
+        return { username, has_topics_enabled: enabled, first_name: "private" }
+      },
+      topicTargetStore: {
+        load() {},
+        persist() {},
+        getBotState: () => ({}),
+        setBotState() {},
+      },
+      recordEvent: (...args) => events.push(args),
+      setTopicModeUnavailable() {},
+      isBusRuntimeEnabled: () => enabled === true,
+      setPollingStartedWithTelegramBus() {},
+      setForceFreshLeaderThreadOnNextStart() {},
+      startBusLeaderPolling() {},
+      startLeaderHealth() {},
+      startClassicPolling() {},
+    })
+    await ports.startPolling({})
+    assert.deepEqual(calls, ["getMe"])
+    assert.deepEqual(events[0]?.[2], {
+      phase: "startup-bot-capability",
+      ...(expected ? { botUsername: expected } : {}),
+      topics: enabled === undefined ? "unknown" : enabled,
+    })
+    assert.doesNotMatch(JSON.stringify(events), /private/)
+  }
+})
 
 for (const outcome of ["success", "failure", "cancelled"]) {
   test(`automatic ${outcome} updates local observers without publishing`, async () => {
