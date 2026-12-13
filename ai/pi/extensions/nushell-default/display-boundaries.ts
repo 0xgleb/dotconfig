@@ -94,13 +94,19 @@ export const breakAtNushellBoundaries = (
           visibleWidth(text.slice(0, text.length - text.trimStart().length))
         // The formatter can produce a hanging pipeline before this pass runs.
         let firstStage = index - 1
-        while (firstStage > 0 && /^\s*\|(?=\s|$)/u.test(lines[firstStage]))
+        let stage = previous
+        while (firstStage > 0 && /^\s*\|(?=\s|$)/u.test(stage)) {
+          const preceding = lines[firstStage - 1]
+          if (preceding === undefined) return line
+          stage = preceding
           firstStage--
+        }
+
         const afterPipeline =
           firstStage < index - 1 &&
           !literalRows.has(firstStage) &&
-          Boolean(lines[firstStage].trim()) &&
-          indentation(current) <= indentation(lines[firstStage])
+          Boolean(stage.trim()) &&
+          indentation(current) <= indentation(stage)
         if (afterPipeline || (sameIndent && previousReflowed))
           return `\n${line}`
         const precedingStatement = previous.trimEnd()
