@@ -24,6 +24,11 @@ it without explicit approval of that revision.
 
 ## Owner communication boundaries
 
+- Never end a turn by announcing "next" or promising future work when an
+  authorized step is executable. Do it immediately, without waiting for another
+  prompt. Continue through intermediate successes. If only the owner can unblock
+  progress, state the exact blocker and the action needed instead of a teaser.
+
 - Address the owner only in a final response that ends the turn or via Telegram.
   Never rely on an interim TUI message while continuing work. When `/goal`,
   `/loop`, task continuation, or another mechanism will keep work going after
