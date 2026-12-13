@@ -1,21 +1,13 @@
 ---
 name: but
-version: 0.23.2
-description: "Commit, push, branch, and manage version control with GitButler. Use for commits, selective dirty-file or hunk commits, branches, diffs, PRs, history edits, squashes, amends, undo, merge, fetching, pulling and syncing a branch with its remote, apply, unapply, and linked worktrees. For selected dirty files or hunks, inspect with `but diff`; use compact `but status` for commit order, branch/stack placement, or conflict overview; use `but status -fv` when file IDs or per-commit file details matter. Replaces git writes in verified GitButler-managed main worktrees. In linked or non-main worktrees, use plain Git: the installed wrapper rejects GitButler there."
+version: 0.23.5
+description: "Commit, push, branch, and manage version control with GitButler. Use for commits, selective dirty-file or hunk commits, branches, diffs, PRs, history edits, squashes, amends, undo, merge, fetching, pulling and syncing a branch with its remote, apply, unapply, and linked worktrees. For selected dirty files or hunks, inspect with `but diff`; use compact `but status` for commit order, branch/stack placement, or conflict overview; use `but status -fv` when file IDs or per-commit file details matter. Replaces git write commands, including fetch and pull. Applies in every checkout of the repository, even when a plain branch is checked out, including linked worktrees such as `.claude/worktrees/*`, and to git writes made while testing or cleaning up (stash, checkout -- <file>, restore, reset)."
 author: GitButler Team
 ---
 
 # GitButler CLI Skill
 
-Use GitButler CLI (`but`) in verified GitButler-managed main worktrees. The
-installed wrapper rejects all invocations from linked worktrees; use plain Git
-in linked/non-main worktrees and unmanaged repositories. Native CLI worktree
-capabilities described below are reference information, not permission to bypass
-this local routing policy.
-
-Before any history edit or conflict resolution, compare `but --version` with
-this skill's declared version. Do not translate syntax from a stale version
-report; consult the installed CLI's help when versions differ.
+Use GitButler CLI (`but`) as the default version-control interface.
 
 ## Start Here
 
@@ -71,9 +63,11 @@ invent one. ID lifetimes differ by entity:
   the part after the colon is the hunk's ID, **not** a line range (`uvw:16-40`
   is invalid). Do not invent flags like `--changes` / `--hunk` / `--ids`, pass a
   line range, or comma-separate IDs — `uvw,qyo` is parsed as one ID and fails.
-- `but diff` is the exception: it accepts at most **one** target. Bare
-  `but diff` shows all uncommitted files; inspect committed files or other
-  entities one target at a time — never `but diff <id> <id>`.
+- `but diff` is the same for files and hunks, committed or not:
+  `but diff <id> <id>` shows each in turn. Bare `but diff` shows all uncommitted
+  files. A commit or branch must be its only target, because it doesn't compare
+  two of them; `git diff <a> <b>` does. `--stat` lists changed files and line
+  counts instead of patches.
 - A committed file is `<commit-id>:<file-id>` (e.g. `mzm:uvw`, shown under each
   commit). A committed hunk is `<commit-id>:<file-id>:<hunk-id>` and is shown by
   `but diff <commit-id>`. `@` means the uncommitted area.
@@ -153,9 +147,8 @@ when the mutation failed.
   stack oldest-first)
 - Never pass `-s` to `commit`, `move`, or `pick`: it is `--switch`, not git's
   `--signoff`, and it unapplies every other stack.
-- The branch is never positional (`but commit <branch>` fails; use `-b`),
-  `but amend` always needs `-t`, and `but diff` takes one target (use a shared
-  `dir/` or one call each).
+- The branch is never positional (`but commit <branch>` fails; use `-b`), and
+  `but amend` needs `-t` when several branches are applied.
 - Commit at a specific history position: `--above <commit-or-branch>` or
   `--below <commit-or-branch>` (mutually exclusive). With a branch target, add
   `-b <new-name>` to name the new branch; otherwise its name is generated. The
@@ -176,7 +169,10 @@ when the mutation failed.
   changes reuse the target's message and need no flag; squashing into `@`
   rejects message flags outright.
 - Amend: `but amend -t <commit-or-branch> <file-or-hunk-id> <file-or-hunk-id>` —
-  a branch target resolves to its newest commit
+  a branch target resolves to its newest commit; a branch with no commits takes
+  `but commit` instead. Without `-t` the changes go to the newest commit of the
+  branch checked out where they are, also in a linked worktree; with
+  `gitbutler/workspace` checked out that takes exactly one applied branch
 - Uncommit: `but uncommit <commit-id>` (whole commit), `but uncommit <branch>`
   (all commits and remove branch), `but uncommit <commit-id>:<file-id>`
   (committed file), or `but uncommit <commit-id>:<file-id>:<hunk-id>` (committed
@@ -203,6 +199,11 @@ when the mutation failed.
 - `but split` and a `but move` of committed changes name their new commit with
   `-m` or `-F` too; without either the commit gets an empty message. `but move`
   rejects `-m`/`-F` for whole-commit and branch sources.
+- Change a commit's message: `but reword <commit-id> -m "<msg>"`, or for a long
+  message `-F -` with a heredoc or `-F <file>` with a file outside the
+  repository; an empty `-F` input is refused.
+  `but reword <branch> -m <new-name>` renames a branch. Without `-m` or `-F` an
+  agent run fails and a terminal opens an editor.
 - Move commit to branch top: `but move <commit-id> -b <branch>`
 - Move commits or committed changes onto a new named branch:
   `but move <source> --above <branch> -b <new-name>` (`--below` also works); use
@@ -275,9 +276,10 @@ branch's own commits; if status may be stale, run `but pull --check` to fetch.
    plain `but status` first.
 2. Use file IDs when whole files belong in the commit; use hunk IDs
    (`<file-id>:<hunk-id>`) when only part of a file belongs. Omit IDs you don't
-   want committed. For whole files, repo-root paths or a `dir/` prefix work too
-   (`but commit -b feat -m "msg" src/ui/ README.md`; no `./` or globs), so don't
-   build ID lists by piping `but diff` through grep.
+   want committed. For whole files or directories, paths work too, from the repo
+   root or the current directory
+   (`but commit -b feat -m "msg" src/ui README.md`; no globs), so don't build ID
+   lists by piping `but diff` through grep.
 3. `but commit -b <branch> -m "<msg>" <id1> <id2>` — the branch is created if it
    does not exist, so no prior `but branch new` is needed.
 4. When the task requires knowing which changes remain, add `--status-after`;
@@ -318,7 +320,10 @@ workflow below when rebuilding the entire commit:
 1. `but status -fv` when you need the source commit, branch name, or placement
    anchor.
 2. `but uncommit <source-commit-id> && but diff` in one shell call exposes the
-   commit's changes and prints the resulting file and hunk IDs.
+   commit's changes and prints the resulting file and hunk IDs. If
+   `but uncommit` refuses because later commits depend on the source, its hint
+   names them, and following it uncommits those commits too. To keep them
+   committed, repeat `but split` instead.
 3. Pick replacement contents from that dirty diff, not from the old committed
    diff.
 4. Determine the requested chronological order from the user's wording, then
@@ -389,7 +394,11 @@ not use `but undo` to unstack.
    instead of the workspace base; it takes any Git revision, like a SHA or
    `origin/main`. Worktrees made by other tools must sit outside the repository
    directory or be listed in `.git/info/exclude`; otherwise a bare `but commit`
-   in the main checkout records them in the branch.
+   in the main checkout records them in the branch. To start from the local
+   target branch, such as `main`, instead, `but worktree recycle` reuses a clean
+   archived worktree whose branch has landed, keeping its build output and
+   installed dependencies, on a new branch with a generated name, or creates a
+   new worktree there; it prints the directory and the branch.
 2. Run `but` from that directory, or with `but -C <path>`. There, a bare
    `but commit -m "<msg>"` or `but diff` takes that worktree's changes, a bare
    path names a file there, and the commit goes on the worktree's branch. Do the
@@ -397,21 +406,18 @@ not use `but undo` to unstack.
    refused there, except in a worktree with a detached HEAD, where it names the
    worktree's branch; stack a new branch on it only when the user asks for a
    separate branch. `but undo` doesn't restore a branch a worktree has checked
-   out. It refuses, or it reports success and leaves that branch as it is, so
-   undoing a `move` out of the branch leaves the commit on neither branch.
-   Reverse a command that changed the worktree's branch with its inverse
-   (`uncommit`, `reword`, or `move` the commit back), also when you ran it from
-   another checkout.
+   out: after a command that changed that branch, it refuses and changes
+   nothing. Reverse such a command with its inverse (`uncommit`, `reword`, or
+   `move` the commit back), also when you ran it from another checkout. After
+   `but pull`, `but undo` reverts the rest and leaves that branch rebased.
 3. `but status` from any checkout shows the worktree as a lane of its own, with
    the same IDs everywhere. `@` always means the main worktree's uncommitted
    changes; `<worktree>:@` names a linked worktree's changes from anywhere.
 4. Push and open PRs as for any branch (`but pr new <branch-name>`). `but pull`
    also rebases worktree branches. If that leaves a worktree commit
-   `{conflicted}`, the branch name doesn't find it: take its commit ID from
-   `but status` and run `but resolve conflicts <commit-id>`, then
-   `but resolve apply <path>:<N> --commit <commit-id>`. Each apply rewrites the
-   commit: refresh SHA-based or `#N`-suffixed IDs from `but status -fv` before
-   the next conflict query or apply; do not reuse a stale target.
+   `{conflicted}`, use the `but resolve conflicts <branch>` and
+   `but resolve apply` loop in Resolve conflicted commits;
+   `but resolve <commit-id>` can't check it out.
 5. When done, `but worktree remove <name>` deletes the directory and keeps the
    branch. It refuses while the worktree has uncommitted changes; `-f` discards
    them. To delete the branch as well, run `but branch delete <name>`
@@ -537,22 +543,6 @@ single branch is checked out, `but resolve <commit-id>` refuses, so use `apply`.
 4. Repeat for remaining conflicted commits, oldest first — finishing a lower
    commit rebases the ones above it.
 
-### A conflicted applied stack can block unrelated mutations
-
-If a mutation reports `Failed to merge bases while cherry picking commit` while
-another applied commit is conflicted, inspect the workspace-wide graph before
-blaming the selected changes. Do not retry unrelated mutations while that
-conflict remains unresolved. Preserve the conflicted commit and its order.
-
-Recovery must be independently authorized. Use the existing conflict-resolution
-workflow, and consider a retry only after recovery and verification of a clean
-graph. Do not use raw Git to bypass the failure in a managed main worktree.
-
-If the unrelated task already authorizes an existing linked/non-main worktree
-from a verified clean live head, use plain Git there and leave the affected
-GitButler workspace untouched. This does not authorize creating a worktree for
-isolation or resolving unrelated work.
-
 ### Conflicts in uncommitted files
 
 `but status` marks uncommitted files with unresolved merge conflicts
@@ -592,7 +582,7 @@ with that state; it then shows as an ordinary uncommitted change.
   creates `main` to track it if missing. Never `git branch --set-upstream-to` on
   your own branch, which makes that branch the target.
 - `but undo` restores the whole snapshot, so uncommitted edits made after the
-  undone operation are lost (`but redo` brings them back).
+  undone operation are lost (`but redo` brings them back). Commit them first.
 - Read-only git inspection (`git log`, `git blame`, `git show --stat`) is
   allowed.
 - If `but` prints an `AGENT ACTION REQUIRED` skill warning, run the suggested
