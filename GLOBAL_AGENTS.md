@@ -323,6 +323,16 @@ the harness, and suppress duplicates without agent polling.
   workspace branches and pending edits, leaving explicitly parked branches
   unapplied, then return to the normal whole-workspace `but pull`, conflict
   resolution and bare `but push` workflow.
+- Assigned-ref publication exception: this rule overrides the GitButler skill
+  when GitButler cannot safely publish an already authorized ref, for example
+  when its preview includes unrelated refs. Use plain Git for the assigned ref
+  only, with normal hooks. Verify the outgoing commit, scoped diff and live
+  remote tip. Prefer a fast-forward; if a rewrite is necessary, bind the push to
+  the exact ref and observed tip with `--force-with-lease=<ref>:<observed-tip>`.
+  If the remote moved, reconcile before pushing. Do not ask the owner to choose
+  a backend for an already authorized push. Verify the published tip and
+  immediately return to the normal GitButler workflow (`but pull`, resolve
+  conflicts, bare `but push`).
 - Corrective-publication exception: within an existing driver assignment, if
   GitButler demonstrably rewinds a published branch or publishes its internal
   conflict-storage history, the driver may use a narrowly scoped plain-Git push

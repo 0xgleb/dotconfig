@@ -123,6 +123,16 @@ Derive backend selection from applicable instructions and verified topology, not
 this generic policy. If GitButler is selected, its main-worktree restriction
 still applies. Routing itself supplies no mutation or publication authority.
 
+For the GitButler skill's assigned-ref fallback, a preview requiring unrelated
+refs or an unnecessary rewrite can establish that GitButler cannot safely
+publish the assigned ref. When loaded rules authorize fallback, admit a plain
+Git push of only the assigned ref without another backend approval. Verify the
+repository, outgoing commit, scoped diff, exact destination and live remote tip.
+Prefer fast-forward. A necessary authorized rewrite requires an explicit
+`--force-with-lease=<ref>:<observed-tip>`. A changed remote tip requires
+reconciliation before pushing. Verify the published tip and return immediately
+to the normal GitButler workflow. Keep normal hooks and branch protections.
+
 Evaluate the actual selected content and effects of an authorized operation.
 Derive any required selection check from applicable loaded instructions or a
 concrete scope/ownership risk; do not impose ritual rereads or
