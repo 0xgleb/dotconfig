@@ -53,13 +53,14 @@ export const deliverReviewedReport = async (
       }
     return {
       outcome: "undelivered",
-      reason: [
-        "runtime-unavailable",
-        "target-unavailable",
-        "target-unauthorized",
-      ].includes(result.reason)
-        ? "Paired Telegram destination unavailable."
-        : "Telegram rejected the report.",
+      reason:
+        result.reason === "runtime-unavailable"
+          ? "Telegram runtime-unavailable: no active delivery runtime in this Pi session."
+          : result.reason === "target-unavailable"
+            ? "Telegram target-unavailable: this Pi instance has no current delivery target."
+            : result.reason === "target-unauthorized"
+              ? "Telegram target-unauthorized: the runtime denied this destination."
+              : "Telegram rejected the report.",
     }
   }
   const { target, messageIds } = result.value
