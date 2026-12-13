@@ -21,7 +21,8 @@ pkgs.stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
     mkdir -p node_modules/@sinclair/typebox
-    tar -xzf ${typebox} --strip-components=1 -C node_modules/@sinclair/typebox
+    tar -xzf ${typebox} --strip-components=1 -C node_modules/@sinclair/typebox \
+      --exclude='*.d.ts' --exclude='*.d.mts'
     tsc --noCheck --target es2024 --module nodenext --rewriteRelativeImportExtensions \
       --outDir dist --rootDir . lib/bindings.ts lib/commands.ts lib/lifecycle.ts
     runHook postBuild
@@ -33,7 +34,14 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     mkdir -p "$out"
-    cp -R package.json dist native node_modules LICENSE "$out/"
+    cp -R package.json dist node_modules LICENSE "$out/"
+    ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isx86_64 ''
+      mkdir -p "$out/native/prebuilds"
+      cp native/catalog.json "$out/native/"
+      cp -R native/prebuilds/${
+        if pkgs.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
+      }-x64 "$out/native/prebuilds/"
+    ''}
     runHook postInstall
   '';
 }
