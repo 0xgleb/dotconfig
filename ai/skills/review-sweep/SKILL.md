@@ -9,6 +9,9 @@ argument-hint: "[--start BRANCH] [--end BRANCH]"
 Sweep an entire stack with the native review panel, **parallelized**, and
 dispatching per **authorship**.
 
+Set `thinking: "low"` on every agent call, including delta re-reviews. Do not
+inherit reasoning effort from the parent session.
+
 **Default scope is the WHOLE stack.** Invoked with no arguments, the sweep
 covers every branch in the applied GitButler series, across all applied stacks.
 That is the default and it is unambiguous: **never ask the user to confirm the

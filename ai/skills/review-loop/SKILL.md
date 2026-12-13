@@ -10,6 +10,9 @@ Run a full self-review loop on the current branch: review → auto-fix → CI �
 re-review → repeat until clean. Use this right before you push something you
 wrote yourself, to catch issues before reviewers do.
 
+Set `thinking: "low"` on every agent call, including delta re-reviews. Do not
+inherit reasoning effort from the parent session.
+
 The **review engine** (panel, probes, prompts, the `review-panel` Workflow,
 finding output) is shared with `/review-pr` and `/review-sweep` and lives in
 `../review-core/SKILL.md`. This skill **scopes the diff to the current branch**
