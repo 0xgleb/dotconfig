@@ -128,7 +128,7 @@ out any applied series. Resolve names and order from current metadata.
 
 Common: confirm the review tooling is available exactly as `/review-loop` step 1
 requires, then resolve review-core step 1 once for the whole sweep. Use the
-native `openai-codex/gpt-6.2-sol` lanes for every branch, including inspection,
+native lanes assigned by review-core for every branch, including inspection,
 verification, Markdown review and synthesis. Do not probe or launch external
 model CLIs or substitute providers mid-sweep; preserve a concrete unavailable
 execution blocker instead.

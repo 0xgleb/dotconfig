@@ -365,6 +365,8 @@ read-only, apply valid repairs centrally under the existing fix authority, and
 re-review the updated set until complete. No extra opt-in or prose draft is
 required. Unread Markdown prevents a clean completion claim.
 
+Use review-core's model assignments for the full panel.
+
 Run the shared engine in `~/.claude/skills/review-core/SKILL.md` (steps 1–7:
 scope → shared rules → reviewer assignments → the `review-panel` Workflow →
 after-workflow handling → print findings). Pass the contract inputs:
