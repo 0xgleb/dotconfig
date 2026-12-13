@@ -713,6 +713,8 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
               candidate =>
                 candidate.project === lease.project &&
                 candidate.role === lease.role &&
+                (candidate.targetLeaseId === undefined ||
+                  candidate.targetLeaseId === lease.id) &&
                 candidate.status === "queued" &&
                 !notifiedRequests.has(candidate.id),
             )
@@ -732,6 +734,8 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
             { deliverAs: "followUp" },
           )
           for (const request of requests) {
+            if (request.targetLeaseId !== undefined && request.id !== newest.id)
+              continue
             await run(
               store
                 .receiveRequest({

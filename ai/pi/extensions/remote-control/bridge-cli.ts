@@ -8,14 +8,19 @@ import {
 } from "./owner-telegram.ts"
 import { remoteBridgeDatabasePath } from "./paths.ts"
 import {
+  selectBridgeWorkerLease,
+  targetedReceiptWorkerIds,
+} from "../agent-registry/bridge-workers.ts"
+import { registryStateRoot } from "../agent-registry/paths.ts"
+import type { RegistryError } from "../agent-registry/registry.ts"
+import { makeSqliteRegistryStore } from "../agent-registry/sqlite-store.ts"
+import {
   BRIDGE_AGENT_TTL_MS,
-  BRIDGE_MESSAGE_TTL_MS,
   MAX_REMOTE_MESSAGE_CHARACTERS,
   MAX_ROSTER_LABEL_CHARACTERS,
   RemoteBridgeError,
   boundedBridgeTextEffect,
   isBridgeWorkDelivery,
-  workDeliveryAcceptsInbox,
   type BridgeWorkDelivery,
   type RemoteMessage,
 } from "./protocol.ts"
@@ -24,6 +29,16 @@ import { makeRemoteBridgeStore } from "./sqlite-store.ts"
 const store = makeRemoteBridgeStore(
   remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
 )
+
+const registry = makeSqliteRegistryStore(
+  registryStateRoot(process.env.XDG_STATE_HOME, homedir()),
+)
+
+const registryError = (error: RegistryError): RemoteBridgeError =>
+  new RemoteBridgeError({
+    code: error.code === "stale_lease" ? "stale_agent" : error.code,
+    message: error.message,
+  })
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 5_000
 
@@ -156,30 +171,38 @@ const command = (
 ): Effect.Effect<unknown, RemoteBridgeError> => {
   const [action] = args
   if (action === "agents") {
-    return Effect.map(store.listAgents(Date.now()), agents =>
-      agents.map(
-        ({
-          id,
-          label,
-          accepting,
-          expiresAt,
-          workDelivery,
-          queuedMessages,
-        }) => ({
-          id,
-          label,
-          accepting,
-          expiresAt,
-          workDelivery,
-          queuedMessages,
-          queueState:
-            queuedMessages > 0 && !workDeliveryAcceptsInbox(workDelivery)
-              ? "queued-undrainable"
-              : workDeliveryAcceptsInbox(workDelivery)
-                ? "drainable"
-                : "no-inbox",
-        }),
-      ),
+    const now = Date.now()
+    return registry.snapshot(now).pipe(
+      Effect.mapError(registryError),
+      Effect.map(snapshot => {
+        const agents = snapshot.agents ?? []
+        const liveIds = targetedReceiptWorkerIds(agents)
+        return agents.flatMap(agent => {
+          const id = agent.identity.id
+          const lease = selectBridgeWorkerLease(
+            snapshot.leases,
+            liveIds,
+            id,
+            now,
+          )
+          if (!lease) return []
+          return [
+            {
+              id,
+              label: agent.label,
+              accepting: true,
+              expiresAt: Math.min(agent.expiresAt, lease.expiresAt),
+              workDelivery: "native-pi",
+              queuedMessages: snapshot.requests.filter(
+                request =>
+                  request.targetLeaseId === lease.id &&
+                  request.status === "queued",
+              ).length,
+              queueState: "drainable",
+            },
+          ]
+        })
+      }),
     )
   }
   if (action === "send") {
@@ -200,15 +223,37 @@ const command = (
         )
       }
       const text = yield* readStdin()
-      const message = yield* store.enqueue({
+      const now = Date.now()
+      const snapshot = yield* registry
+        .snapshot(now)
+        .pipe(Effect.mapError(registryError))
+      const liveIds = targetedReceiptWorkerIds(snapshot.agents ?? [])
+      const lease = selectBridgeWorkerLease(
+        snapshot.leases,
+        liveIds,
         targetAgentId,
-        requesterId,
-        dedupeKey,
-        text,
-        now: Date.now(),
-        ttlMs: BRIDGE_MESSAGE_TTL_MS,
-      })
-      return publicMessage(message)
+        now,
+      )
+      if (!lease)
+        return yield* Effect.fail(
+          new RemoteBridgeError({
+            code: "undrainable_agent",
+            message:
+              "target session needs targeted-receipt support and exactly one live, active worker lease",
+          }),
+        )
+      return yield* registry
+        .enqueue({
+          project: lease.project,
+          role: lease.role,
+          targetLeaseId: lease.id,
+          requesterId,
+          requesterLabel: requesterId,
+          dedupeKey,
+          text,
+          now: Date.now(),
+        })
+        .pipe(Effect.mapError(registryError))
     })
   }
   // Outbound reports are transport, not inbox messages. The old relay frame
@@ -394,7 +439,22 @@ const command = (
   if (action === "result") {
     return Effect.gen(function* () {
       const id = yield* requiredOption(args, "--id")
-      return publicMessage(yield* store.get(id, Date.now()))
+      const request = yield* registry.getRequest(id).pipe(
+        Effect.mapError(registryError),
+        Effect.filterOrFail(
+          request => request.targetLeaseId !== undefined,
+          () =>
+            new RemoteBridgeError({
+              code: "not_found",
+              message: "Not a bridge request",
+            }),
+        ),
+        Effect.catchIf(
+          error => error.code === "not_found",
+          () => Effect.succeed(undefined),
+        ),
+      )
+      return request ?? publicMessage(yield* store.get(id, Date.now()))
     })
   }
   if (action === "register") {
