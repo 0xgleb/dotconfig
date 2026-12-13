@@ -535,6 +535,12 @@ the harness, and suppress duplicates without agent polling.
 
 ## Shared development and communication requirements
 
+Before designing or editing code, read
+`~/.config/ai/skills/review-core/rules.md` and apply only the matching rule
+files. Recheck scope when behavior changes. Use the same rules for review.
+Prefer the smallest change that meets the contract. A checklist example alone
+does not justify adding a layer or type.
+
 - Use `deno fmt` for Markdown, not Prettier. Follow the project's configured
   formatters for other file types.
 - Before extension work, inspect existing maintained extensions, pinned
