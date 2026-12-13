@@ -1,9 +1,27 @@
 --- a/lib/polling.ts
 +++ b/lib/polling.ts
-@@ -982,17 +982,29 @@
+@@ -854,6 +854,8 @@
+   extends
+     TelegramStartupThreadCapabilityProbeDeps,
+     TelegramThreadAwarePollingControls<TContext, TOwner> {
++  /** Whether this session currently owns the polling lock. */
++  ownsLock?: (ctx: TContext) => boolean;
+   lifecycle?: TelegramThreadCapabilityLifecycle;
+   getPollingStartedWithTelegramBus: () => boolean;
+   setPollingStartedWithTelegramBus: (started: boolean) => void;
+@@ -954,6 +956,7 @@
+     observeTarget: createTelegramThreadTargetObservationHandler(capabilityDeps),
+     pollingPorts: createTelegramThreadAwarePollingPorts({
+       lifecycle,
++      ownsLock: deps.ownsLock,
+       getAllowedUserId: deps.getAllowedUserId,
+       callApi: deps.callApi,
+       topicTargetStore: deps.topicTargetStore,
+@@ -981,20 +984,52 @@
+ 
  async function readTelegramThreadCapability(
    deps: TelegramThreadCapabilityReaderDeps,
-+  observe?: (username: unknown, topics: boolean | undefined) => void,
++  observe?: (username: unknown, topics: boolean | undefined, botId?: number) => void,
  ): Promise<boolean | undefined> {
 -  const bot = await deps.callApi<{ has_topics_enabled?: boolean }>("getMe", {});
 -  if (bot.has_topics_enabled === true) return true;
@@ -11,20 +29,27 @@
 -  return undefined;
 +  const bot = await deps.callApi<{
 +    username?: unknown;
++    id?: unknown;
++    is_bot?: unknown;
 +    has_topics_enabled?: unknown;
 +  }>("getMe", {});
 +  const topics = typeof bot.has_topics_enabled === "boolean" ? bot.has_topics_enabled : undefined;
-+  observe?.(bot.username, topics);
++  const id = bot.is_bot === true && typeof bot.id === "number" && Number.isSafeInteger(bot.id) && bot.id > 0 ? bot.id : undefined;
++  observe?.(bot.username, topics, id);
 +  return topics;
  }
  
  async function probeTelegramStartupThreadCapability(
    deps: TelegramStartupThreadCapabilityProbeDeps,
-   isCurrent: () => boolean = () => true,
+-  isCurrent: () => boolean = () => true,
++  isCurrent: () => boolean,
++  ownsLock: () => boolean,
  ): Promise<boolean | undefined> {
    if (!isCurrent()) return;
 -  const threadModeEnabled = await readTelegramThreadCapability(deps);
-+  const threadModeEnabled = await readTelegramThreadCapability(deps, (username, topics) => {
++  let targetId: number | undefined;
++  const probe = () => readTelegramThreadCapability(deps, (username, topics, id) => {
++    targetId = username === "zeroxglebot" ? id : undefined;
 +    if (!isCurrent()) return;
 +    const valid = typeof username === "string" && /^[A-Za-z0-9_]{5,32}$/.test(username);
 +    deps.recordEvent("bus", "Telegram startup topic capability", {
@@ -33,8 +58,32 @@
 +      topics: topics ?? "unknown",
 +    });
 +  });
++  let threadModeEnabled = await probe();
    if (!isCurrent()) return;
++  const owner = deps.getAllowedUserId?.();
++  if (threadModeEnabled === false && targetId !== undefined && typeof owner === "number" &&
++      Number.isSafeInteger(owner) && owner > 0 && ownsLock()) {
++    const expectedId = targetId;
++    const acknowledged = await deps.callApi<unknown>("setMySettings", { has_topics_enabled: true });
++    if (!isCurrent() || !ownsLock() || owner !== deps.getAllowedUserId()) return;
++    const verified = await probe();
++    if (!isCurrent() || !ownsLock() || owner !== deps.getAllowedUserId()) return;
++    threadModeEnabled = acknowledged === true && targetId === expectedId && verified === true;
++    deps.recordEvent("bus", "Telegram topic setting verification", {
++      phase: "startup-topic-setting", verified: threadModeEnabled,
++    });
++  }
    const nowMs = (deps.getNowMs ?? Date.now)();
+   if (threadModeEnabled === false) {
+     deps.topicTargetStore.setBotState({
+@@ -1184,6 +1219,7 @@
+       startupThreadCapability = await probeTelegramStartupThreadCapability(
+         deps,
+         isCurrent,
++        () => deps.ownsLock?.(ctx) === true,
+       );
+     } catch (error) {
+       if (!isCurrent()) return;
 --- a/lib/bindings.ts
 +++ b/lib/bindings.ts
 @@ -1683,36 +1683,7 @@

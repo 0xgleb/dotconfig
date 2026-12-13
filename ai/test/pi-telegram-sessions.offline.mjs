@@ -50,6 +50,67 @@ test("startup identifies the public bot and topic mode without logging the API r
   }
 })
 
+test("only the paired leader enables topics for zeroxglebot and verifies the same bot", async () => {
+  const bot = {
+    id: 17,
+    username: "zeroxglebot",
+    is_bot: true,
+    has_topics_enabled: false,
+  }
+  for (const [initial, leader, paired, verified, expectedCalls, bus] of [
+    [bot, true, true, 17, 3, true],
+    [bot, true, true, 18, 3, false],
+    [bot, false, true, 17, 1, false],
+    [bot, true, false, 17, 1, false],
+    [{ ...bot, username: "otherbot" }, true, true, 17, 1, false],
+    [{ ...bot, has_topics_enabled: true }, true, true, 17, 1, true],
+    [{ ...bot, has_topics_enabled: null }, true, true, 17, 1, false],
+  ]) {
+    const calls = []
+    let enabled = false
+    let started = false
+    const ports = createTelegramThreadAwarePollingPorts({
+      ownsLock: () => leader,
+      getAllowedUserId: () => (paired ? 42 : undefined),
+      callApi: async (method, body) => {
+        calls.push([method, body])
+        if (method === "setMySettings") return true
+        return calls.length === 1
+          ? initial
+          : { ...bot, id: verified, has_topics_enabled: true }
+      },
+      topicTargetStore: {
+        load() {},
+        persist() {},
+        getBotState: () => ({}),
+        setBotState() {},
+      },
+      recordEvent() {},
+      setTopicModeUnavailable(value) {
+        enabled = !value
+      },
+      isBusRuntimeEnabled: () => enabled,
+      setPollingStartedWithTelegramBus() {},
+      setForceFreshLeaderThreadOnNextStart() {},
+      startBusLeaderPolling() {
+        started = true
+      },
+      startLeaderHealth() {},
+      startClassicPolling() {},
+    })
+    await ports.startPolling({})
+    assert.deepEqual(
+      calls,
+      [
+        ["getMe", {}],
+        ["setMySettings", { has_topics_enabled: true }],
+        ["getMe", {}],
+      ].slice(0, expectedCalls),
+    )
+    assert.equal(started, bus)
+  }
+})
+
 for (const outcome of ["success", "failure", "cancelled"]) {
   test(`automatic ${outcome} updates local observers without publishing`, async () => {
     const hooks = new Map()
