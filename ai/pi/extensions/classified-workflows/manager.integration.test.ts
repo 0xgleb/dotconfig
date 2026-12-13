@@ -17,7 +17,6 @@ import { Either } from "effect"
 import { ManagerChatPanel, openManagerChat } from "./manager-chat.ts"
 import { MANAGER_CHAT_ENTRY } from "./manager-core.ts"
 import { registerWorkManager, type ManagerModel } from "./manager.ts"
-import { createOwnerAllowance } from "./owner-allowance.ts"
 
 const nextTick = () => new Promise<void>(resolve => setImmediate(resolve))
 
@@ -130,15 +129,7 @@ const fixture = (model: ManagerModel) => {
         }),
     },
   } as unknown as ExtensionContext
-  const guard = createOwnerAllowance({
-    now: () => 1000,
-    schedule: () => 0,
-    clear: () => {},
-    persist: () => {},
-    cancel: () => {},
-  })
-  guard.ownerInput(1000)
-  registerWorkManager(pi, guard, model, openManagerChat)
+  registerWorkManager(pi, model, openManagerChat)
 
   const emit = async (name: string) => {
     for (const callback of hooks.get(name) ?? []) await callback({}, ctx)
@@ -174,7 +165,6 @@ const fixture = (model: ManagerModel) => {
     cleanup: () => {
       panel?.dispose()
       tui.stop()
-      guard.dispose()
     },
   }
 }
