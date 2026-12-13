@@ -188,9 +188,8 @@ Verify prerequisites before doing anything:
    ```
    If dirty, tell the user and stop.
 
-The review engine uses native Pi `openai-codex/gpt-6.2-sol` lanes throughout. Do
-not probe or launch external model CLIs, subscription wrappers or other
-providers.
+Delta re-reviews use native Pi `openai-codex/gpt-6.3-astra`. Do not probe or
+launch external model CLIs, subscription wrappers or other providers.
 
 ## 2. Resolve scope & prepare workspace
 
