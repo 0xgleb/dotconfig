@@ -9,6 +9,39 @@ export const formatTranscriptClock = (
     .join(":")
 }
 
+export const clockContentRow = (
+  lines: readonly string[],
+  clock: string,
+  width: number,
+  measure: (text: string) => number,
+  preferred?: number,
+): string[] | undefined => {
+  const content = lines.flatMap((line, index) =>
+    measure(line.replace(/\s/gu, "")) > 0 ? [index] : [],
+  )
+  const first = content[0]
+  const last = content.at(-1)
+  for (const index of new Set([preferred, first, last])) {
+    if (index === undefined) continue
+    const line = lines[index]
+    if (!line || line.includes("\x1b_G")) continue
+    const placed = placeTranscriptClock(
+      line,
+      clock,
+      width,
+      measure,
+      index === first,
+      true,
+    )
+    if (placed !== line) {
+      const result = [...lines]
+      result[index] = placed
+      return result
+    }
+  }
+  return undefined
+}
+
 export const placeTranscriptClock = (
   line: string,
   clock: string,
@@ -23,6 +56,11 @@ export const placeTranscriptClock = (
       )
     : null
   const clockWidth = measure(clock)
+  if (gap && rightAlign) {
+    const space = width - measure(gap[1]) - measure(gap[3]) - clockWidth - 1
+    if (space >= 2) return `${gap[1]}${" ".repeat(space)}${clock} ${gap[3]}`
+    return line
+  }
   if (gap && gap[2].length >= clockWidth + 2) {
     return `${gap[1]}${" ".repeat(gap[2].length - clockWidth - 1)}${clock} ${gap[3]}`
   }
