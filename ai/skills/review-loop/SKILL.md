@@ -761,6 +761,7 @@ const [verifications, sweep, markdown] = await parallel([
           label: `verify-fix:${finding.title}`,
           phase: "Verify fixes",
           model: lightModel,
+          thinking: "low",
           schema: VERIFY_FIX_SCHEMA,
         },
       ).then((result) => result && ({ finding, ...result }))
@@ -783,6 +784,7 @@ const [verifications, sweep, markdown] = await parallel([
         label: "delta-sweep",
         phase: "Sweep",
         model: lightModel,
+        thinking: "low",
         schema: SWEEP_SCHEMA,
       },
     ),
@@ -802,6 +804,7 @@ const [verifications, sweep, markdown] = await parallel([
           label: "markdown-consistency",
           phase: "Sweep",
           model: lightModel,
+          thinking: "low",
           tools: ["read"],
           schema: MARKDOWN_SCHEMA,
         },

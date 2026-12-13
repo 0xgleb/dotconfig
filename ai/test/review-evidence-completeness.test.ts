@@ -1254,6 +1254,7 @@ test("delta review binds every child to the checkout rather than exported source
       runAgent: async request => {
         requests.push(request)
         assert.equal(request.cwd, input.repoRoot)
+        assert.equal(request.thinking, "low")
 
         if (request.task.includes(input.markdownPromptPath)) {
           return completed({
