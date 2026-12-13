@@ -22,22 +22,30 @@ the recurring instruction. Never pass `args: "/register 30m"`; that makes
 `/register 30m` the instruction under the loop's unrelated default interval and
 falsely reports a 1h schedule.
 
-**Native Pi path.** The remote-control extension registers, polls, claims, and
-completes bridge messages using the session UUID, not the display label or the
-registry's runtime agent ID. Use `agent_registry` for routed requests. The
-registry and remote bridge have separate stores and identities; a live registry
-role is not proof of bridge readiness.
+**Native Pi path.** The loaded agent-registry extension advertises the session
+automatically. Use `agent_registry action=list includeSelection=true` to find
+the exact runtime ID and project, or `/agents` for the complete overview. A
+heartbeat is not a receiving role. In an execution-capable worker with an
+explicit assignment, invoke
+`agent_registry { action: "claim", project: "<absolute project path>", role: "driver-worker", mode: "operational" }`
+with the assigned project and role (use `review-worker` for a review
+assignment). Verify the result is `claimed` and the role is active. If there is
+no assigned role, report the session as visible but not routable. A
+read/report-only native manager observes workers and does not claim roles or
+drain old `manager` requests.
 
-Do not run `pi-bridge register`, `pi-bridge inbox`, or `pi-bridge respond` for
-native Pi, even with its UUID: manual claiming competes with the extension and
-bypasses its remote-turn handling. CLI heartbeat and re-arm procedures below
-apply only to external lanes. If native bridge delivery fails, diagnose the
-extension's registration and read-only bridge roster separately; never create a
-replacement CLI registration. Record the failure and continue independently
-authorized typed registry work.
+`pi-bridge agents` lists only sessions that support targeted receipts and hold
+exactly one live worker lease. It is not a list of all running Pi sessions.
+Native delivery uses that worker's typed registry lease, not
+`pi-bridge register`, `inbox`, or `respond`. A queued result is not a receipt:
+compare `pi-bridge result --id <request-id>` with the recipient shown in
+`/agents`. Receipt means the notice reached the session, not that a worker
+claimed the request or started a new model turn. Continue with **Loop** and
+**Drain one iteration** below; the legacy external roster steps do not apply to
+native Pi.
 
-**Roster.** Join the dispatch roster so work can be routed to this session by
-name:
+**Legacy external roster.** For lanes explicitly using the legacy inbox
+transport, join that roster:
 
 ```
 pi-bridge register --agent-id <stable-id> --label "<harness> - <project>" --cwd <absolute project path> --work-delivery cli-poll
@@ -65,19 +73,8 @@ names the signal on stderr when it does stop. That last part matters: the shell
 loop it replaced died on SIGTERM with nothing logged, so an agent simply
 vanished from the roster with no trace of why.
 
-`pi-bridge agents` lists the roster, and it is the same list the owner sees from
-`/agents` in Telegram (`piece-of-pi.ts` serves it straight from
-`bridge.listAgents`). An agent missing there while its pane is plainly alive is
-a lapsed registration, not a display bug — and a session cannot tell from the
-inside, because it keeps working while unreachable. Verify at the start of every
-drain and re-arm when missing:
-
-```
-pi-bridge agents | grep <stable-id>      # empty output means re-arm the heartbeat
-```
-
-Kill the old loop before starting a replacement; two heartbeats for one id
-refresh the same row and just hide which one is actually alive.
+The native `pi-bridge agents` command does not list that legacy inbox roster. Do
+not use an empty result to start a second legacy heartbeat.
 
 **A healthy registration is not evidence the heartbeat is the right one.** A
 lane still running the retired shell loop looks perfect from the roster, so it
