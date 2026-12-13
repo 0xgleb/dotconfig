@@ -151,7 +151,7 @@ export const registerTelegramReports = (
       const queued = jobs.submit({
         kind: "owner-report",
         text: params.text,
-        goal: params.goal,
+        ...(params.goal === undefined ? {} : { goal: params.goal }),
         sender,
         signal,
         context: { cwd: ctx.cwd, getModel: () => ctx.model },
