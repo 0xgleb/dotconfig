@@ -140,17 +140,12 @@ execution blocker instead.
 `PATH`, invoke it as `direnv exec "$repo_root" but …` for every `but` call
 below. GitButler only operates in workspace mode:
 
-```bash
-but status >/dev/null 2>&1 || echo "not in workspace mode"
-```
-
-If `but status` fails with "Setup required" (or similar), **stop and tell the
-user to enter GitButler workspace mode first**. Never run
-`but setup`/`but
-teardown` or otherwise change GitButler mode yourself.
-Uncommitted, un-absorbed changes that are not part of any branch are the
-GitButler equivalent of a dirty tree; if `but status` shows them, stop and tell
-the user.
+Run `but status --json` once after confirming workspace mode from the branch. If
+it fails, preserve its diagnostic and stop. If it reports "Setup required" (or
+similar), tell the user to enter GitButler workspace mode first. Never run
+`but setup`/`but teardown` or otherwise change GitButler mode yourself. Inspect
+the returned status for uncommitted changes; if present, stop and tell the user.
+Keep the JSON for step 4.
 
 ## 4. Resolve the sweep range and parent links
 
