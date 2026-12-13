@@ -110,7 +110,7 @@ test("reflows a parenthesized condition and a closure within authored nesting", 
     'for p in [one two] {\n  if ($p == "one") { print "long message"; print $p }\n  ls | where {|row| $row.name =~ "long-pattern" }\n}'
   assert.equal(
     breakAtNushellBoundaries(script, 36),
-    'for p in [one two] {\n  if ($p == "one") {\n    print "long message";\n    print $p\n  }\n  ls | where {|row|\n    $row.name =~ "long-pattern"\n  }\n}',
+    'for p in [one two] {\n  if ($p == "one") {\n    print "long message";\n    print $p\n  }\n\n  ls | where {|row|\n    $row.name =~ "long-pattern"\n  }\n}',
   )
 })
 
@@ -326,4 +326,20 @@ test("unchanged formatter output uses Nushell boundaries when it does not fit", 
   const wide = nushellToolPreviewLines(raw, undefined, 140)
   assert.equal(wide.header, "󰆍 Nushell")
   assert.deepEqual(wide.commandLines, [raw])
+})
+
+test("puts a blank line after a reflowed pipeline before the next statement", () => {
+  const script = 'echo "a long fixture" | str length | into string\nprint done'
+  assert.equal(
+    breakAtNushellBoundaries(script, 26),
+    'echo "a long fixture"\n  | str length\n  | into string\n\nprint done',
+  )
+})
+
+test("separates an already wrapped pipeline but not its stages", () => {
+  const script = "[a b]\n  | str join\n  | str length\nprint done"
+  assert.equal(
+    breakAtNushellBoundaries(script, 80),
+    "[a b]\n  | str join\n  | str length\n\nprint done",
+  )
 })

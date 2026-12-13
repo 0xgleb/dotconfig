@@ -88,8 +88,27 @@ export const breakAtNushellBoundaries = (
         const sameIndent =
           previous.match(/^ */u)?.[0] === current.match(/^ */u)?.[0]
         const startsEnvBlock = /^with-env\s+\{(?:.*\{)?\s*$/u.test(command)
-        const reflowed =
-          line.includes("\n") || rendered[index - 1]?.includes("\n")
+        const previousReflowed = rendered[index - 1]?.includes("\n")
+        const reflowed = line.includes("\n") || previousReflowed
+        const indentation = (text: string) =>
+          visibleWidth(text.slice(0, text.length - text.trimStart().length))
+        // The formatter can produce a hanging pipeline before this pass runs.
+        let firstStage = index - 1
+        let stage = previous
+        while (firstStage > 0 && /^\s*\|(?=\s|$)/u.test(stage)) {
+          const preceding = lines[firstStage - 1]
+          if (preceding === undefined) return line
+          stage = preceding
+          firstStage--
+        }
+
+        const afterPipeline =
+          firstStage < index - 1 &&
+          !literalRows.has(firstStage) &&
+          Boolean(stage.trim()) &&
+          indentation(current) <= indentation(stage)
+        if (afterPipeline || (sameIndent && previousReflowed))
+          return `\n${line}`
         const precedingStatement = previous.trimEnd()
         const endsValue = /[\w"'`]$/u.test(precedingStatement)
         const followsAssignment = /^\s*let\s+.*\)$/u.test(precedingStatement)
