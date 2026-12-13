@@ -200,6 +200,55 @@ export const registryWidgetLines: (
   ]
 }
 
+// The command uses the whole snapshot, unlike the paginated registry tool.
+export const registryOverviewText = (
+  snapshot: RegistrySnapshot,
+  currentAgentId: string,
+  now: number,
+): string => {
+  const text = registryListText(snapshot, currentAgentId, now)
+  const liveAgents = (snapshot.agents ?? []).filter(
+    agent => agent.expiresAt > now,
+  )
+  const liveIds = new Set(liveAgents.map(agent => agent.identity.id))
+  const activeLeases = snapshot.leases.filter(
+    lease =>
+      lease.status === "active" &&
+      lease.expiresAt > now &&
+      liveIds.has(lease.owner.id),
+  )
+  const owners = new Set(activeLeases.map(lease => lease.owner.id))
+  const withoutLease = liveAgents
+    .filter(agent => !owners.has(agent.identity.id))
+    .map(agent => boundedRegistryLine(`◦ ${agent.label} · ${agent.cwd}`))
+  const waiting = snapshot.requests
+    .filter(
+      request =>
+        request.status === "queued" &&
+        !activeLeases.some(
+          lease =>
+            lease.project === request.project &&
+            lease.role === request.role &&
+            (request.targetLeaseId === undefined ||
+              request.targetLeaseId === lease.id),
+        ),
+    )
+    .map(request =>
+      boundedRegistryLine(
+        `? ${request.id} · ${request.project}/${request.role}`,
+      ),
+    )
+  return [
+    text,
+    ...(withoutLease.length > 0
+      ? ["", "Live sessions without an active receiving role:", ...withoutLease]
+      : []),
+    ...(waiting.length > 0
+      ? ["", "Queued requests with no live recipient:", ...waiting]
+      : []),
+  ].join("\n")
+}
+
 export const registryListText: (
   snapshot: RegistrySnapshot,
   currentAgentId: string,
