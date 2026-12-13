@@ -14,6 +14,7 @@ import {
   telegramQuestionDatabasePath,
 } from "../remote-control/paths.ts"
 import { registerTelegramQuestionSession } from "./telegram-questions.ts"
+import { registerTelegramReports } from "./telegram-reports.ts"
 import classifiedWorkflows from "./index.ts"
 
 // A review can run two 20s critiques and two 20s revisions. Bound the job
@@ -37,6 +38,7 @@ export default (pi: ExtensionAPI): void => {
       telegramQuestionDatabasePath(process.env.XDG_STATE_HOME, homedir()),
     )
     registerTelegramQuestionSession(pi, questionStore)
+    registerTelegramReports(pi, guard)
     const legacyStore = makeRemoteBridgeStore(
       remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
     )
