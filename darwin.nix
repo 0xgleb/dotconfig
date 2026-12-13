@@ -1,5 +1,6 @@
 {
   pkgs,
+  lib,
   self,
   inputs,
   userConfig,
@@ -9,6 +10,10 @@
   system = {
     primaryUser = "0xgleb";
     stateVersion = 4;
+    # Disable idle system sleep on AC only; leave battery and lid-close behavior alone.
+    activationScripts.postActivation.text = lib.mkAfter ''
+      /usr/bin/pmset -c sleep 0
+    '';
     configurationRevision = self.rev or self.dirtyRev or null;
   };
 
