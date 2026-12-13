@@ -248,12 +248,13 @@ test("legacy external-command metadata stays native and its blocked lane remains
   assert.equal(report.report, null)
 })
 
-test("review, verification and synthesis keep GPT-6.2-sol despite caller tier overrides", async () => {
+test("council calls pin GPT-6.3-astra to low despite caller tier overrides", async () => {
   const models: (string | undefined)[] = []
   const { report, calls } = await runReview({}, [], [], {
     tierModels: { light: "foreign/light", mid: "foreign/mid" },
     inspectRequest: request => {
-      assert.equal(request.model, "openai-codex/gpt-6.2-sol")
+      assert.equal(request.model, "openai-codex/gpt-6.3-astra")
+      assert.equal(request.thinking, "low")
       models.push(request.model)
     },
   })
@@ -806,6 +807,57 @@ test("mixed reviewer evidence retains successful justifications and incomplete r
       findings: [],
     },
   ])
+})
+
+test("inspector skills use GPT-6.1 Sol while Markdown and other stages stay on GPT-6.3 Astra", async () => {
+  const index = readFileSync(
+    new URL("../skills/review-core/rules.md", import.meta.url),
+    "utf8",
+  )
+  const inspectors = [
+    ...index.matchAll(/^\| ([\w-]+) +\| `[\w-]+-inspector`/gm),
+  ].map(match => match[1]!)
+  assert.ok(inspectors.includes("code-style") && inspectors.includes("test"))
+  for (const key of inspectors) {
+    const models = new Map<string, string | undefined>()
+    const { report } = await runReview(
+      { review: markdownResponse(completeCoverage) },
+      [],
+      [
+        {
+          key,
+          promptPath: "/fixture/inspector.txt",
+          diffPath: "/fixture/diff.patch",
+        },
+        markdownLane,
+      ],
+      {
+        workflowLimits: { ...limits, maxAgents: 5 },
+        inspectRequest: request => {
+          const stage = stageOf(request)
+          const lane =
+            stage === "review"
+              ? request.task.match(/instructions at \/fixture\/(\w+)\.txt/)?.[1]
+              : stage
+          assert.ok(lane)
+          models.set(lane, request.model)
+        },
+      },
+    )
+    assert.deepEqual(
+      models,
+      new Map([
+        ["review", "openai-codex/gpt-6.3-astra"],
+        ["inspector", "openai-codex/gpt-6.1-sol"],
+        ["markdown", "openai-codex/gpt-6.3-astra"],
+        ["verify", "openai-codex/gpt-6.3-astra"],
+        ["synthesis", "openai-codex/gpt-6.3-astra"],
+      ]),
+      key,
+    )
+    assert.ok("status" in report)
+    assert.equal(report.status, "completed", key)
+  }
 })
 
 test("explained non-applicable dimensions remain explicit coverage", async () => {

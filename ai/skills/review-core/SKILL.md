@@ -10,12 +10,15 @@ allowed-tools: Read, Write, Agent, Workflow
 ## Native Pi execution
 
 Run all review, inspection, verification, Markdown criticism and synthesis lanes
-through the classified Pi `workflow` tool with authenticated
-`openai-codex/gpt-6.2-sol`. `{LIGHT_MODEL}` and `{MID_MODEL}` are compatibility
-placeholders for that same current model, not permission to choose another tier.
-Do not probe or launch external model CLIs, subscription wrappers or alternative
-providers. If the model/authentication is unavailable, preserve incomplete
-status and the exact blocker rather than silently substituting a model.
+through the classified Pi `workflow` tool with explicit `thinking: "low"` on
+every agent call. Dedicated inspector lanes use `openai-codex/gpt-6.1-sol`;
+focus reviewers, verifiers, Markdown critics and synthesis retain
+`openai-codex/gpt-6.3-astra`. Do not inherit reasoning effort from the parent
+session. `{LIGHT_MODEL}` and `{MID_MODEL}` are compatibility placeholders for
+GPT-6.3 Astra, not permission to choose another tier. Do not probe or launch
+external model CLIs, subscription wrappers or alternative providers. If the
+model/authentication is unavailable, preserve incomplete status and the exact
+blocker rather than silently substituting a model.
 
 This is the shared engine for review-loop, review-pr, review-sweep and audit. It
 turns an explicitly scoped diff into independently checked, deduplicated and
@@ -144,97 +147,38 @@ declarations. These are self-reports bound to the caller list, not proof of
 reading or comprehension. Do not manufacture a coverage receipt from a model
 claim.
 
-The lane itself is the independent critic: return findings without nested
-critics, file edits or a separate approval ceremony. Incomplete Markdown
+The Markdown lane itself is the independent critic: return findings without
+nested critics, file edits or a separate approval ceremony. Incomplete Markdown
 coverage is an incomplete required lane, not clean prose. Require the critic to
 set `reviewer_error` with the unread paths and reasons whenever required
 coverage is incomplete, so the existing lane-error gate retains that failure.
 Keep any partial findings alongside the error; `clean_reason` alone does not
 carry an incomplete result through the engine.
 
-Select `code-style-inspector` for every source-code scope, including small
-changes and full-codebase audits. Its shared conventions are an explicit review
-requirement, not excluded by the general reviewers' ban on personal style nits.
-Select `strong-typing-inspector` whenever identifiers cross configuration,
-application or persistence boundaries, even if no domain wrapper exists yet.
-When both lanes are present, tell the style lane that strong-typing owns
-detailed identifier findings so the two lanes do not report the same issue.
-
-Higher-level trigger checks are explicit:
-
-- Stateful persistence, recovery, aggregate, accounting, or multi-view changes
-  with a conservation/reconciliation identity select
-  `defensive-programming-inspector`.
-- New capabilities or substantive architecture/spec proposals select
-  `architecture-direction-inspector`, including docs-only proposals. Dependency,
-  source-of-truth, subsystem/public-boundary, lifecycle, migration,
-  persistence/transport and deployment direction changes also select it. Size
-  and lack of source-code changes do not exempt a proposal from approach-level
-  criticism.
-- New or changed retained behavior selects `test-inspector` even without test
-  changes. It must inspect relevant existing coverage, not infer a gap from the
-  changed-file list alone. Prose-only proposals need acceptance-criteria review,
-  not runnable tests.
-- Forecast, signal, strategy, backtest, optimizer, allocation, or pacing-model
-  changes select `quantitative-research-inspector`.
-
-Every inspector lane uses authenticated `openai-codex/gpt-6.2-sol`, including
-Markdown critics. Inspector lanes never invoke an external model harness.
-
-For each **selected** inspector, write `$out_dir/prompt-<key>.txt` from the
-relevant sections of `ai/rules/<key>.md` + the shared context block below + its
-scope entry from `ai/rules/index.md`. Only language-specific inspectors may
-return an empty findings list with `clean_reason` because their language is
-absent. Domain, architecture, test-acceptance and Markdown inspectors assess
-their content triggers; docs-only changes are not a language-absence exemption.
-
-Shared context block (append to every inspector prompt):
-
-```
-The diff is at: {DIFF_PATH}
-Repo root: {REPO_ROOT}
-{SOURCE_ACCESS}
-ENGINE MODE: You are already the independent, read-only critic. Apply the
-skill's inspection criteria, not its author-side revision or delegation steps.
-Do not spawn reviewers, edit, publish, offer remediation or continue a dialogue.
-Return only the supplied findings schema. This engine contract supersedes
-standalone report templates, NO_FINDINGS tokens and conversational instructions.
-An empty result requires findings: [] and clean_reason, not a standalone token.
-If required coverage or evidence is incomplete, set reviewer_error to a
-non-empty explanation naming unread paths and reasons, and return any partial
-findings alongside it. Do not report incomplete coverage only in clean_reason.
-```
-
 ## 4. Assemble the lanes
 
-Build native reviewer lanes using the shared prompt from step 2
-(`$out_dir/prompt-{key}.txt`) plus every selected inspector from step 3. Each
-native lane object is `{key, model, promptPath, diffPath}` and sets `model` to
-`openai-codex/gpt-6.2-sol`. The `markdown` inspector additionally requires
-`coverageFiles` as defined above; other full-document lanes may opt into the
-same coverage contract. Keep this inspector on the complete Markdown scope when
-code-focus lanes are chunked. Normally all lanes share `{DIFF_PATH}`; chunked
-runs differ as described below.
+- Default to **one** independent `review` lane (GPT-6.3 Astra) for code or
+  non-Markdown changes. Combine goal, correctness, error handling, ordering,
+  tests and applicable rules in that pass. File count and languages alone never
+  multiply reviewers.
+- For a distinct high-impact failure path (effective privilege changes, money
+  movement, live risk limits, irreversible migration or concurrency that can
+  corrupt state), add one focused inspector. Give it the relevant rules and an
+  independent question, e.g. "Can replay credit a deposit twice?" Use the
+  primary matching index key and GPT-6.1 Sol. Group overlapping checks there.
+  The main reviewer still traces the end-to-end contract.
+- For Markdown use the required `markdown` lane above (GPT-6.3 Astra) with
+  `power-unslop` and any proposal rules. It suffices alone for ordinary prose.
+  For mixed changes check cross-file consistency against the code.
+- Each lane is `{key, model, promptPath, diffPath}` plus required Markdown
+  coverage. Use `openai-codex/` model prefixes and low thinking. Keep
+  independent verification and synthesis in step 5. Do not start another panel
+  inside a reviewer.
 
-Assemble only native Pi lanes using the current authenticated model. Do not add
-external-command model lanes.
-
-### Adaptive panel sizing (by diff size)
-
-Size the native panel to the diff so each pass stays affordable. Inspectors
-selected in step 3 are always included.
-
-- **< 50 changed lines:** one shared `review` lane
-  (`$out_dir/prompt-review.txt`, covering goal evaluation, error handling, and
-  correctness) plus all selected inspectors from step 3.
-- **50-500 changed lines:** the shared `review` lane (covering goal evaluation,
-  error handling, correctness, ordering, and tests) plus all selected inspectors
-  from step 3.
-- **> 500 lines or security-sensitive paths:** the shared `review` lane plus
-  every applicable inspector from `ai/rules/index.md`.
-
-Security-sensitive paths force the full panel regardless of size. Drop lanes by
-omitting their objects from the `lanes` array.
+For example, a TypeScript parser fix gets one reviewer with TypeScript, style
+and test rules plus any relevant boundary checks. A balance replay change adds a
+financial-programming inspector to reconcile the ledger. A README correction
+gets the Markdown critic alone.
 
 ### Chunk splitting for large diffs
 
@@ -309,9 +253,9 @@ reject the invocation; recover its completed child evidence through
 ```
 
 `tierModels` is retained only for caller compatibility: both fields name
-`openai-codex/gpt-6.2-sol`. The workflow pins that model for review,
-verification and synthesis; neither caller-supplied tier fields nor the
-session's model can select a different model.
+`openai-codex/gpt-6.3-astra`. The workflow pins review models by lane key and
+keeps verification and synthesis on GPT-6.3 Astra. Caller-supplied model fields
+and the session model cannot override this split.
 
 Working-tree and revision-based lanes share the same credential exclusions and
 path-scoped source boundary. When `{SOURCE_REVISION}` is present, Bash is
@@ -462,8 +406,33 @@ const {
   tierModels,
 } = parsedArgs;
 // Compatibility tier fields do not select a model.
-const lightModel = "openai-codex/gpt-6.2-sol";
+const lightModel = "openai-codex/gpt-6.3-astra";
 const midModel = lightModel;
+const inspectorModel = "openai-codex/gpt-6.1-sol";
+// Shared index keys for *-inspector skills. Markdown uses power-unslop.
+const inspectorKeys = new Set([
+  "code-style",
+  "test",
+  "rust",
+  "typescript",
+  "effect",
+  "nushell",
+  "nix",
+  "solidjs",
+  "svelte",
+  "github-actions",
+  "terraform",
+  "infra-access",
+  "functional-programming",
+  "strong-typing",
+  "external-contract",
+  "defensive-programming",
+  "architecture-direction",
+  "financial-programming",
+  "quantitative-research",
+  "quantitative-trading",
+  "risk-management",
+]);
 
 const gitObjectSource = typeof sourceRevision === "string" &&
   /^[0-9a-f]{40,64}$/.test(sourceRevision);
@@ -616,7 +585,8 @@ const reviewLane = (lane) => {
     phase: "Review",
     cwd: repoRoot,
     tools: sourceTools,
-    model: lightModel,
+    model: inspectorKeys.has(lane.key) ? inspectorModel : lightModel,
+    thinking: "low",
     schema: REVIEW_SCHEMA,
   }).then((result) => {
     const empty = {
