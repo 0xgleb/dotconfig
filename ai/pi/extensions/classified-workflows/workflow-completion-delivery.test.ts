@@ -78,6 +78,9 @@ for (const [name, code, status] of [
                 ? { status: "completed" }
                 : {
                     id: "wf-1",
+                    ...(!continuationPaused && status === "completed"
+                      ? { parentDelivery: "followUp" }
+                      : {}),
                     status,
                     label: "review",
                     summary: "done",

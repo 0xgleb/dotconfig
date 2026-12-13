@@ -1216,7 +1216,18 @@ const classifiedWorkflows = (
   ) => {
     if (!workflowLifecycleActive) return
     pi.sendMessage(
-      { customType: WORKFLOW_MESSAGE, content, display: true, details },
+      {
+        customType: WORKFLOW_MESSAGE,
+        content,
+        display: true,
+        details:
+          resumeParent &&
+          !continuationPaused &&
+          typeof details === "object" &&
+          details !== null
+            ? { ...details, parentDelivery: "followUp" }
+            : details,
+      },
       resumeParent && !continuationPaused
         ? { triggerTurn: true, deliverAs: "followUp" }
         : { triggerTurn: false },
@@ -1657,7 +1668,12 @@ const classifiedWorkflows = (
 
   const showGoalMessage = (content: string, triggerTurn = false) => {
     pi.sendMessage(
-      { customType: GOAL_MESSAGE, content, display: true },
+      {
+        customType: GOAL_MESSAGE,
+        content,
+        display: true,
+        ...(triggerTurn ? { details: { parentDelivery: "followUp" } } : {}),
+      },
       triggerTurn ? { triggerTurn: true, deliverAs: "followUp" } : undefined,
     )
   }
