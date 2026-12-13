@@ -366,21 +366,20 @@ re-review the updated set until complete. No extra opt-in or prose draft is
 required. Unread Markdown prevents a clean completion claim.
 
 Run the shared engine in `~/.claude/skills/review-core/SKILL.md` (steps 1–7:
-available lanes → reviewer prompts → inspector prompts → the `review-panel`
-Workflow → after-workflow handling → print findings). Pass the contract inputs:
+scope → shared rules → reviewer assignments → the `review-panel` Workflow →
+after-workflow handling → print findings). Pass the contract inputs:
 
-| Contract input                                          | Value for review-loop                                                                                                                                                                                                                                      |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `out_dir`, `{DIFF_PATH}`, `{FILES_PATH}`, `{REPO_ROOT}` | from step 2 (`$out_dir/diff.patch`, `$out_dir/files.txt`)                                                                                                                                                                                                  |
-| `{PROJECT_DOCS_PATHS}`                                  | the docs paths from step 3                                                                                                                                                                                                                                 |
-| `{PR_DESCRIPTION}`                                      | `pr_body` from step 3 (or "No description available")                                                                                                                                                                                                      |
-| `{SOURCE_ACCESS}`                                       | `Read source files directly from the working tree, which already reflects the change under review.`                                                                                                                                                        |
-| `{SCOPE_NOTE}`                                          | `The diff is scoped to exactly the changes under review (the current branch against its parent).`                                                                                                                                                          |
-| `{INSPECTOR_ARG}`                                       | empty string (the inspectors review the current branch)                                                                                                                                                                                                    |
-| `{REPORT_HEADER}`                                       | `# Review — <branch>\n**Commit:** <head_sha>\n**Parent:** <parent_sha> (<parent branch>)\n**Files changed:** <N>\n**Diff size:** <LOC> lines\n**Panel:** native gpt-6.2-sol focus lanes and applicable inspectors; independent verification and synthesis` |
-| `{TERMINAL_HEADER}`                                     | `Review — <branch>\n<N> files, <LOC> lines changed`                                                                                                                                                                                                        |
-| `{SYNTHESIS_EXTRA}`                                     | empty string                                                                                                                                                                                                                                               |
-| `{INCLUDE_ATTRIBUTION}`                                 | `true`                                                                                                                                                                                                                                                     |
+| Contract input                                          | Value for review-loop                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `out_dir`, `{DIFF_PATH}`, `{FILES_PATH}`, `{REPO_ROOT}` | from step 2 (`$out_dir/diff.patch`, `$out_dir/files.txt`)                                                                                                                                                                                        |
+| `{PROJECT_DOCS_PATHS}`                                  | the docs paths from step 3                                                                                                                                                                                                                       |
+| `{PR_DESCRIPTION}`                                      | `pr_body` from step 3 (or "No description available")                                                                                                                                                                                            |
+| `{SOURCE_ACCESS}`                                       | `Read source files directly from the working tree, which already reflects the change under review.`                                                                                                                                              |
+| `{SCOPE_NOTE}`                                          | `The diff is scoped to exactly the changes under review (the current branch against its parent).`                                                                                                                                                |
+| `{REPORT_HEADER}`                                       | `# Review — <branch>\n**Commit:** <head_sha>\n**Parent:** <parent_sha> (<parent branch>)\n**Files changed:** <N>\n**Diff size:** <LOC> lines\n**Panel:** risk-based review with applicable shared rules; independent verification and synthesis` |
+| `{TERMINAL_HEADER}`                                     | `Review — <branch>\n<N> files, <LOC> lines changed`                                                                                                                                                                                              |
+| `{SYNTHESIS_EXTRA}`                                     | empty string                                                                                                                                                                                                                                     |
+| `{INCLUDE_ATTRIBUTION}`                                 | `true`                                                                                                                                                                                                                                           |
 
 **Stack-mode contract override, for every initial, delta and escalated pass:**
 `{SOURCE_ACCESS}` names committed source at the selected branch head plus the
@@ -585,8 +584,8 @@ not carry an old prose hash or cross-document verdict forward as if it covered
 the new text.
 
 **Escalate to a full panel pass** (re-run the review engine — review-core steps
-1–7 — with the updated full diff, applying review-core's adaptive sizing; reuse
-the workflow `scriptPath` from step 4) when any of:
+1–7 — with the updated full diff, using review-core’s risk-based assignments and
+inline workflow from step 4) when any of:
 
 - the fix delta exceeds ~200 changed lines, OR
 - the fixes touched files that no fixed finding implicated (scope grew), OR
