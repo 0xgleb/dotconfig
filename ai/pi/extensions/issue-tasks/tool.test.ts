@@ -1669,13 +1669,16 @@ test("installed SDK shell renders task names and expands the retained native rec
     component.markExecutionStarted()
     component.updateResult({ ...result, isError: result.isError === true })
     const compact = component.render(80).join("\n")
-    assert.match(compact, /Task · read/)
+    assert.match(compact, /Tasks.*0xgleb\/dotconfig#1/)
     assert.match(compact, /Requirement/)
-    assert.match(compact, /todo/)
+    assert.match(compact, /pending/)
+    assert.doesNotMatch(compact, /Task · read/)
     assert.doesNotMatch(compact, new RegExp(created.id))
     component.setExpanded(true)
     const expanded = component.render(80).join("\n")
     assert.match(expanded, /Requirement/)
+    assert.match(expanded, /Arguments/)
+    assert.match(expanded, /Invocation/)
     assert.match(expanded, new RegExp(created.id))
     assert.match(expanded, /fixture-reader/)
     assert.match(expanded, /sdk-render-read/)
@@ -1684,6 +1687,84 @@ test("installed SDK shell renders task names and expands the retained native rec
         .render(24)
         .every((line: string) => bridge.visibleWidth(line) <= 24),
     )
+  }))
+
+test("installed SDK shell replaces write preview on completion and preserves result across disclosure and resize", async () =>
+  fixture(async store => {
+    const tool = register(ordinaryOptions(store))
+    const args = {
+      action: "apply" as const,
+      issues: [rawIssue],
+      operations: [
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "a",
+          text: "Validate imported records",
+        },
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "b",
+          text: "Preserve ordering on restart",
+        },
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "c",
+          text: "Report duplicate entries",
+        },
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "d",
+          text: "Archive stale snapshots",
+        },
+      ],
+    }
+    sdk.initTheme("dark")
+    const component = new sdk.ToolExecutionComponent(
+      "task",
+      "sdk-render-write",
+      args,
+      { outputPad: 1 },
+      tool,
+      { requestRender: () => {} },
+      process.cwd(),
+    )
+    component.setArgsComplete()
+    component.markExecutionStarted()
+    const preview = component.render(80).join("\n")
+    assert.match(preview, /applying 4 operations/)
+    assert.match(preview, /Validate imported records/)
+
+    const result = await invoke(tool, args, "sdk-render-write")
+    const resultSnapshot = JSON.stringify(result)
+    component.updateResult({ ...result, isError: result.isError === true })
+
+    const compact = component.render(80).join("\n")
+    assert.doesNotMatch(compact, /applying 4 operations/)
+    assert.match(compact, /4 added/)
+    assert.equal(compact.match(/Validate imported records/g)?.length, 1)
+    assert.match(compact, /1 more/)
+    assert.doesNotMatch(compact, /do not resubmit/i)
+
+    component.setExpanded(true)
+    const expanded = component.render(80).join("\n")
+    assert.match(expanded, /Arguments/)
+    assert.match(expanded, /Retained output/)
+    assert.match(expanded, /Receipt/)
+    assert.match(expanded, /sdk-render-write/)
+
+    component.setExpanded(false)
+    for (const width of [24, 40, 80]) {
+      assert.ok(
+        component
+          .render(width)
+          .every((line: string) => bridge.visibleWidth(line) <= width),
+      )
+    }
+    assert.equal(JSON.stringify(result), resultSnapshot)
   }))
 
 test("actual SDK validates and executes an unwired registered issue task read offline", async () =>

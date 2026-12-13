@@ -1,11 +1,22 @@
-import { Text } from "@earendil-works/pi-tui"
+import type { Theme } from "@earendil-works/pi-coding-agent"
+import {
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+  type Component,
+} from "@earendil-works/pi-tui"
 import { Either, Schema } from "effect"
 import {
   decodeIssueReference,
   issueKey,
   type IssueReference,
 } from "./identity.ts"
-import { TaskIdSchema, StatusSchema, RevisionSchema } from "./model.ts"
+import {
+  TaskIdSchema,
+  StatusSchema,
+  RevisionSchema,
+  MutationBatchIdSchema,
+} from "./model.ts"
 import type { IssueTaskTool } from "./tool.ts"
 import { GitHubUserSchema } from "./github-user.ts"
 import {
@@ -13,6 +24,8 @@ import {
   GitHubIssueNodeIdSchema,
   ProjectItemIdSchema,
 } from "./github-project-read.ts"
+
+const MAX_COMPACT_ROWS = 3
 
 const IssueSchema = Schema.declare<IssueReference>(
   (input): input is IssueReference => {
@@ -173,6 +186,27 @@ const PlacementSchema = Schema.Union(
     reason: Schema.String,
   }),
 )
+const ChangedFieldSchema = Schema.Literal(
+  "text",
+  "dependsOn",
+  "status",
+  "issue",
+)
+const ChangedTaskSchema = Schema.Struct({
+  issue: IssueSchema,
+  id: TaskIdSchema,
+  revision: RevisionSchema,
+  fields: Schema.Array(ChangedFieldSchema),
+})
+const CreatedTaskSchema = Schema.Struct({
+  issue: IssueSchema,
+  key: Schema.String,
+  id: TaskIdSchema,
+})
+const InvocationSchema = Schema.Struct({
+  toolCallId: Schema.String,
+  sessionId: Schema.String,
+})
 const OutcomeSchema = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("page"), page: PageSchema }),
   Schema.Struct({
@@ -183,7 +217,11 @@ const OutcomeSchema = Schema.Union(
   }),
   Schema.Struct({
     kind: Schema.Literal("task"),
-    detail: Schema.Struct({ issue: IssueSchema, task: TaskSchema }),
+    detail: Schema.Struct({
+      issue: IssueSchema,
+      revision: Schema.optional(RevisionSchema),
+      task: TaskSchema,
+    }),
   }),
   Schema.Struct({
     kind: Schema.Literal("issue_detail"),
@@ -214,12 +252,14 @@ const OutcomeSchema = Schema.Union(
   Schema.Struct({
     kind: Schema.Literal("saved"),
     result: Schema.Struct({
-      changed: Schema.Array(Schema.Unknown),
-      created: Schema.Array(Schema.Unknown),
+      batchId: Schema.optional(MutationBatchIdSchema),
+      changed: Schema.Array(ChangedTaskSchema),
+      created: Schema.Array(CreatedTaskSchema),
       receipt: Schema.Literal("committed", "replayed", "recovered"),
       issues: Schema.Array(
         Schema.Struct({ issue: IssueSchema, revision: RevisionSchema }),
       ),
+      eventCount: Schema.optional(Schema.Number),
     }),
     projectPlacement: Schema.optional(Schema.Array(PlacementSchema)),
     projectPlacementFailure: Schema.optional(
@@ -231,9 +271,15 @@ const OutcomeSchema = Schema.Union(
     code: Schema.String,
     message: Schema.String,
   }),
-  Schema.Struct({ kind: Schema.Literal("unknown"), message: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("unknown"),
+    batchId: Schema.optional(MutationBatchIdSchema),
+    requestId: Schema.optional(Schema.String),
+    message: Schema.String,
+  }),
   Schema.Struct({
     kind: Schema.Literal("unconfirmed"),
+    invocation: Schema.optional(InvocationSchema),
     stop: Schema.Literal("interrupted", "execution_defect"),
     message: Schema.String,
   }),
@@ -250,10 +296,21 @@ const OutcomeSchema = Schema.Union(
 const DetailsSchema = Schema.Struct({
   outcome: OutcomeSchema,
   output: Schema.Literal("complete", "unavailable"),
+  invocation: Schema.optional(InvocationSchema),
   displayTasks: Schema.optional(
     Schema.Array(Schema.Struct({ issue: IssueSchema, task: TaskSchema })),
   ),
 })
+
+type DecodedTask = typeof TaskSchema.Type
+type DecodedPage = typeof PageSchema.Type
+type DecodedOutcome = typeof OutcomeSchema.Type
+type DecodedDetails = typeof DetailsSchema.Type
+type SavedOutcome = Extract<DecodedOutcome, { readonly kind: "saved" }>
+
+interface TaskCardState {
+  suppressCall?: boolean
+}
 
 const safeText = (text: string): string =>
   text.replace(
@@ -272,6 +329,49 @@ const record = (
 ): Readonly<Record<string, unknown>> | undefined =>
   isRecord(value) ? value : undefined
 
+const cardState = (context: unknown): TaskCardState | undefined => {
+  const state = record(context)?.state
+  return isRecord(state) ? (state as TaskCardState) : undefined
+}
+
+const clampLine = (line: string, width: number): string => {
+  const maxWidth = Math.max(1, width)
+  return visibleWidth(line) <= maxWidth
+    ? line
+    : truncateToWidth(line, maxWidth, "…")
+}
+
+const wrapBlock = (text: string, width: number): string[] => {
+  const maxWidth = Math.max(1, width)
+  const out: string[] = []
+  for (const raw of text.split("\n")) {
+    const wrapped = wrapTextWithAnsi(raw, maxWidth)
+    if (wrapped.length === 0) out.push("")
+    else for (const line of wrapped) out.push(clampLine(line, maxWidth))
+  }
+  return out
+}
+
+const createComponent = (renderFn: (width: number) => string[]): Component => {
+  let cachedWidth: number | undefined
+  let cachedLines: string[] | undefined
+  return {
+    render(width: number): string[] {
+      const safeWidth = Math.max(1, width)
+      if (cachedWidth === safeWidth && cachedLines !== undefined)
+        return cachedLines
+      const lines = renderFn(safeWidth)
+      cachedWidth = safeWidth
+      cachedLines = lines
+      return lines
+    },
+    invalidate(): void {
+      cachedWidth = undefined
+      cachedLines = undefined
+    },
+  }
+}
+
 const issueLabel = (value: unknown): string => {
   const issue = record(value)
   return typeof issue?.repository === "string" &&
@@ -287,7 +387,7 @@ const operationLabel = (value: unknown): string => {
   const task = record(target?.task)
   const name =
     typeof operation.text === "string"
-      ? label(operation.text).slice(0, 160)
+      ? label(operation.text)
       : typeof task?.id === "string"
         ? `task ${task.id.slice(0, 8)}`
         : typeof task?.key === "string"
@@ -296,151 +396,1207 @@ const operationLabel = (value: unknown): string => {
   if (operation.op === "status" && !Schema.is(StatusSchema)(operation.status))
     return `status · incomplete operation · ${issueLabel(target?.issue)}`
   const change =
-    operation.op === "status" && typeof operation.status === "string"
-      ? ` → ${operation.status}`
+    operation.op === "status"
+      ? typeof operation.status === "string"
+        ? ` → ${operation.status}`
+        : " → blocked"
       : ""
   return `${label(operation.op)} ${name}${change} · ${issueLabel(operation.issue ?? target?.issue)}`
 }
 
-const callLines = (args: unknown): readonly string[] => {
-  const input = record(args)
-  if (typeof input?.action !== "string") return ["Task · receiving arguments"]
-  const query = record(input.query)
-  if (input.action === "apply" && Array.isArray(input.operations))
-    return [
-      `Task · apply ${input.operations.length} operations`,
-      ...input.operations.slice(0, 3).map(operationLabel),
-      ...(input.operations.length > 3
-        ? ["More operations in expanded arguments"]
-        : []),
-    ]
-  if (input.action === "next")
-    return [
-      `Task · select ${label(typeof query?.mode === "string" ? query.mode : "implementation")} issue · ${label(typeof query?.repository === "string" ? query.repository : "repository not yet specified")}`,
-    ]
-  if (input.action === "listIssues")
-    return [
-      `Task · list issues · ${label(typeof query?.repository === "string" ? query.repository : "repository not yet specified")}`,
-    ]
-  if (input.action === "readMany")
-    return [
-      `Task · read ${Array.isArray(input.queries) ? input.queries.length : "pending"} issue pages`,
-    ]
-  return [
-    `Task · ${label(input.action)} · ${issueLabel(input.issue ?? query?.issue)}`,
-  ]
+const renderHeader = (
+  theme: Theme,
+  summary: string,
+  summaryColor:
+    "toolTitle" | "muted" | "success" | "warning" | "error" = "toolTitle",
+  suffix?: string,
+): string => {
+  const base =
+    `${theme.fg("toolTitle", "Tasks")}` +
+    `${theme.fg("muted", " · ")}` +
+    `${theme.fg(summaryColor, summary)}`
+  return suffix === undefined
+    ? base
+    : `${base}${theme.fg("muted", ` · ${suffix}`)}`
 }
 
-const taskLine = (task: typeof TaskSchema.Type): string =>
-  `${typeof task.status === "string" ? task.status : "blocked"} · ${label(task.text).slice(0, 200)}${typeof task.status === "string" ? "" : ` · Blocked: ${label(task.status.reason).slice(0, 160)}${task.status.reason.length > 160 ? "… (expand for full reason)" : ""}`}`
-
-const pageLines = (page: typeof PageSchema.Type): readonly string[] => [
-  `${issueKey(page.issue)} · ${page.tasks.length} tasks on this page${page.next === null ? "" : " · more available"}`,
-  ...page.tasks.slice(0, 3).map(taskLine),
-  ...(page.tasks.length > 3
-    ? [`${page.tasks.length - 3} more tasks in expanded details`]
-    : []),
-  ...(page.tasks.slice(3).some(task => typeof task.status !== "string")
-    ? [
-        `${page.tasks.slice(3).filter(task => typeof task.status !== "string").length} additional blocked tasks · expand for blockers`,
-      ]
-    : []),
-]
-
-const outcomeLines = (
-  outcome: typeof OutcomeSchema.Type,
-): readonly string[] => {
-  switch (outcome.kind) {
-    case "page":
-      return pageLines(outcome.page)
-    case "pages":
-      return outcome.pages.flatMap(row =>
-        row.page === null
-          ? [`${issueKey(row.issue)} · no local task state`]
-          : pageLines(row.page),
+const renderCallLines = (
+  args: unknown,
+  theme: Theme,
+  expanded: boolean,
+  width: number,
+): string[] => {
+  const input = record(args)
+  const lines: string[] = []
+  if (typeof input?.action !== "string") {
+    lines.push(
+      clampLine(renderHeader(theme, "receiving arguments", "muted"), width),
+    )
+  } else {
+    const query = record(input.query)
+    if (input.action === "apply" && Array.isArray(input.operations)) {
+      const count = input.operations.length
+      lines.push(
+        clampLine(
+          renderHeader(
+            theme,
+            `applying ${count} ${count === 1 ? "operation" : "operations"}`,
+          ),
+          width,
+        ),
       )
-    case "task":
-      return [issueKey(outcome.detail.issue), taskLine(outcome.detail.task)]
-    case "issue_detail":
+      for (const op of input.operations.slice(0, MAX_COMPACT_ROWS)) {
+        lines.push(clampLine(theme.fg("toolOutput", operationLabel(op)), width))
+      }
+      if (count > MAX_COMPACT_ROWS) {
+        lines.push(
+          clampLine(
+            theme.fg("muted", `  ${count - MAX_COMPACT_ROWS} more`),
+            width,
+          ),
+        )
+      }
+    } else if (input.action === "next") {
+      const mode = label(
+        typeof query?.mode === "string" ? query.mode : "implementation",
+      )
+      const repo = label(
+        typeof query?.repository === "string"
+          ? query.repository
+          : "repository not yet specified",
+      )
+      lines.push(
+        clampLine(
+          renderHeader(theme, `select ${mode} issue`, "toolTitle", repo),
+          width,
+        ),
+      )
+    } else if (input.action === "listIssues") {
+      const repo = label(
+        typeof query?.repository === "string"
+          ? query.repository
+          : "repository not yet specified",
+      )
+      lines.push(
+        clampLine(renderHeader(theme, "list issues", "toolTitle", repo), width),
+      )
+    } else if (input.action === "readMany") {
+      const count = Array.isArray(input.queries)
+        ? input.queries.length
+        : "pending"
+      lines.push(
+        clampLine(renderHeader(theme, `read ${count} issue pages`), width),
+      )
+    } else {
+      lines.push(
+        clampLine(
+          renderHeader(
+            theme,
+            label(input.action),
+            "toolTitle",
+            issueLabel(input.issue ?? query?.issue),
+          ),
+          width,
+        ),
+      )
+    }
+  }
+  if (expanded) {
+    lines.push("")
+    lines.push(clampLine(theme.fg("muted", "Arguments"), width))
+    lines.push(...wrapBlock(safeText(serialize(args)), width))
+  }
+  return lines
+}
+
+const formatBlockedCompactLine = (
+  theme: Theme,
+  symbol: string,
+  title: string,
+  reason: string,
+  width: number,
+): { readonly line: string; readonly truncatedBlocker: boolean } => {
+  const cleanTitle = label(title)
+  const cleanReason = label(reason)
+  const prefix = `${theme.fg("warning", symbol)} `
+  const blockerSep = " · blocked: "
+  const fullPlain = `${symbol} ${cleanTitle}${blockerSep}${cleanReason}`
+  if (visibleWidth(fullPlain) <= width) {
+    return {
+      line:
+        prefix +
+        theme.fg("toolOutput", cleanTitle) +
+        theme.fg("warning", `${blockerSep}${cleanReason}`),
+      truncatedBlocker: false,
+    }
+  }
+  const fixedWidth = visibleWidth(`${symbol} `) + visibleWidth(blockerSep)
+  if (width >= fixedWidth + 12) {
+    const available = width - fixedWidth
+    const titleBudget = Math.max(6, Math.floor(available * 0.55))
+    const shownTitle =
+      visibleWidth(cleanTitle) <= titleBudget
+        ? cleanTitle
+        : truncateToWidth(cleanTitle, titleBudget, "…")
+    const reasonBudget = Math.max(4, available - visibleWidth(shownTitle))
+    const shownReason =
+      visibleWidth(cleanReason) <= reasonBudget
+        ? cleanReason
+        : truncateToWidth(cleanReason, reasonBudget, "…")
+    return {
+      line: clampLine(
+        prefix +
+          theme.fg("toolOutput", shownTitle) +
+          theme.fg("warning", `${blockerSep}${shownReason}`),
+        width,
+      ),
+      truncatedBlocker: shownReason !== cleanReason,
+    }
+  }
+  return {
+    line: clampLine(
+      prefix +
+        theme.fg("toolOutput", cleanTitle) +
+        theme.fg("warning", `${blockerSep}${cleanReason}`),
+      width,
+    ),
+    truncatedBlocker: true,
+  }
+}
+
+const formatTaskCompactLine = (
+  task: DecodedTask,
+  theme: Theme,
+  width: number,
+): { readonly line: string; readonly truncatedBlocker: boolean } => {
+  if (typeof task.status !== "string") {
+    return formatBlockedCompactLine(
+      theme,
+      "!",
+      task.text,
+      task.status.reason,
+      width,
+    )
+  }
+  const cleanTitle = label(task.text)
+  switch (task.status) {
+    case "doing":
+      return {
+        line: clampLine(
+          `${theme.fg("accent", "●")} ${theme.fg("toolOutput", cleanTitle)}`,
+          width,
+        ),
+        truncatedBlocker: false,
+      }
+    case "todo":
+      return {
+        line: clampLine(
+          `${theme.fg("muted", "○")} ${theme.fg("toolOutput", cleanTitle)}`,
+          width,
+        ),
+        truncatedBlocker: false,
+      }
+    case "done":
+      return {
+        line: clampLine(
+          `${theme.fg("success", "✓")} ${theme.fg("toolOutput", cleanTitle)}`,
+          width,
+        ),
+        truncatedBlocker: false,
+      }
+    case "cancelled":
+      return {
+        line: clampLine(
+          `${theme.fg("muted", "×")} ${theme.fg("muted", cleanTitle)}`,
+          width,
+        ),
+        truncatedBlocker: false,
+      }
+  }
+}
+
+const formatTaskExpandedLines = (
+  task: DecodedTask,
+  theme: Theme,
+  width: number,
+  extraMeta?: string,
+): string[] => {
+  const statusTag =
+    typeof task.status === "string"
+      ? task.status === "doing"
+        ? "active"
+        : task.status === "todo"
+          ? "pending"
+          : task.status
+      : "blocked"
+  const symbol =
+    typeof task.status !== "string"
+      ? theme.fg("warning", "!")
+      : task.status === "doing"
+        ? theme.fg("accent", "●")
+        : task.status === "todo"
+          ? theme.fg("muted", "○")
+          : task.status === "done"
+            ? theme.fg("success", "✓")
+            : theme.fg("muted", "×")
+  const metaParts = [statusTag, task.id, ...(extraMeta ? [extraMeta] : [])]
+  const lines = wrapBlock(
+    `${symbol} ${theme.fg("toolOutput", safeText(task.text))}`,
+    width,
+  )
+  lines.push(
+    ...wrapBlock(theme.fg("muted", `  ${metaParts.join(" · ")}`), width),
+  )
+  if (typeof task.status !== "string") {
+    lines.push(
+      ...wrapBlock(
+        theme.fg("warning", `  Blocked: ${safeText(task.status.reason)}`),
+        width,
+      ),
+    )
+  }
+  return lines
+}
+
+const countPageStatuses = (tasks: readonly DecodedTask[]) => {
+  let done = 0
+  let doing = 0
+  let blocked = 0
+  let todo = 0
+  let cancelled = 0
+  for (const task of tasks) {
+    if (typeof task.status !== "string") blocked += 1
+    else if (task.status === "done") done += 1
+    else if (task.status === "doing") doing += 1
+    else if (task.status === "todo") todo += 1
+    else cancelled += 1
+  }
+  return { done, doing, blocked, todo, cancelled }
+}
+
+const formatCountsSummary = (
+  tasks: readonly DecodedTask[],
+  hasNext: boolean,
+): string => {
+  if (tasks.length === 0) return hasNext ? "0 tasks on this page" : "No tasks"
+  const c = countPageStatuses(tasks)
+  const parts: string[] = []
+  if (c.done > 0) parts.push(`${c.done} done`)
+  if (c.doing > 0) parts.push(`${c.doing} active`)
+  if (c.blocked > 0) parts.push(`${c.blocked} blocked`)
+  if (c.todo > 0) parts.push(`${c.todo} pending`)
+  if (c.cancelled > 0) parts.push(`${c.cancelled} cancelled`)
+  const joined = parts.join(" · ")
+  return hasNext ? `${joined} (this page)` : joined
+}
+
+const prioritizePageTasks = (tasks: readonly DecodedTask[]) => {
+  const doing: DecodedTask[] = []
+  const blocked: DecodedTask[] = []
+  const todo: DecodedTask[] = []
+  const done: DecodedTask[] = []
+  const cancelled: DecodedTask[] = []
+  for (const task of tasks) {
+    if (typeof task.status !== "string") blocked.push(task)
+    else if (task.status === "doing") doing.push(task)
+    else if (task.status === "todo") todo.push(task)
+    else if (task.status === "done") done.push(task)
+    else cancelled.push(task)
+  }
+  const unfinished = [...doing, ...blocked, ...todo]
+  const settled = [...done, ...cancelled]
+  if (unfinished.length > 0) {
+    return {
+      visible: unfinished.slice(0, MAX_COMPACT_ROWS),
+      hiddenUnfinished: unfinished.slice(MAX_COMPACT_ROWS),
+      hiddenSettled: settled,
+    }
+  }
+  return {
+    visible: settled.slice(0, MAX_COMPACT_ROWS),
+    hiddenUnfinished: [] as DecodedTask[],
+    hiddenSettled: settled.slice(MAX_COMPACT_ROWS),
+  }
+}
+
+const formatHiddenSettled = (hiddenSettled: readonly DecodedTask[]): string => {
+  const n = hiddenSettled.length
+  const allDone = hiddenSettled.every(task => task.status === "done")
+  const allCancelled = hiddenSettled.every(task => task.status === "cancelled")
+  if (allDone) return `${n} completed ${n === 1 ? "task" : "tasks"} hidden`
+  if (allCancelled) return `${n} cancelled ${n === 1 ? "task" : "tasks"} hidden`
+  return `${n} settled ${n === 1 ? "task" : "tasks"} hidden`
+}
+
+const renderPageBodyCompact = (
+  page: DecodedPage,
+  theme: Theme,
+  width: number,
+  expandHint?: string,
+): string[] => {
+  const lines: string[] = []
+  const hasNext = page.next !== null
+  lines.push(
+    clampLine(
+      theme.fg("muted", formatCountsSummary(page.tasks, hasNext)),
+      width,
+    ),
+  )
+  const { visible, hiddenUnfinished, hiddenSettled } = prioritizePageTasks(
+    page.tasks,
+  )
+  let truncatedBlocker = false
+  for (const task of visible) {
+    const rendered = formatTaskCompactLine(task, theme, width)
+    lines.push(rendered.line)
+    if (rendered.truncatedBlocker) truncatedBlocker = true
+  }
+  const hiddenBlocked = hiddenUnfinished.filter(
+    task => typeof task.status !== "string",
+  ).length
+  const footerParts: string[] = []
+  if (hiddenUnfinished.length > 0) {
+    const labelPart =
+      hiddenSettled.length > 0
+        ? `${hiddenUnfinished.length} more unfinished`
+        : `${hiddenUnfinished.length} more`
+    footerParts.push(
+      hiddenBlocked > 0 ? `${labelPart} (${hiddenBlocked} blocked)` : labelPart,
+    )
+  }
+  if (hiddenSettled.length > 0) {
+    footerParts.push(formatHiddenSettled(hiddenSettled))
+  }
+  if (hasNext) {
+    footerParts.push("more pages not fetched")
+  }
+  if (expandHint !== undefined && (hiddenBlocked > 0 || truncatedBlocker)) {
+    footerParts.push(expandHint)
+  }
+  if (footerParts.length > 0) {
+    lines.push(
+      clampLine(theme.fg("muted", `  ${footerParts.join(" · ")}`), width),
+    )
+  }
+  return lines
+}
+
+const renderPageExpanded = (
+  page: DecodedPage,
+  theme: Theme,
+  width: number,
+): string[] => {
+  const lines: string[] = []
+  lines.push(
+    clampLine(
+      theme.fg(
+        "muted",
+        `${issueKey(page.issue)} · revision ${page.revision} · ${formatCountsSummary(page.tasks, page.next !== null)}`,
+      ),
+      width,
+    ),
+  )
+  if (page.tasks.length === 0) {
+    lines.push(clampLine(theme.fg("muted", "  No tasks"), width))
+  } else {
+    for (const task of page.tasks) {
+      lines.push(...formatTaskExpandedLines(task, theme, width))
+    }
+  }
+  if (page.next !== null) {
+    lines.push(
+      clampLine(
+        theme.fg("muted", `  More pages not fetched (cursor: ${page.next})`),
+        width,
+      ),
+    )
+  }
+  return lines
+}
+
+type SavedChangeKind =
+  | "added"
+  | "completed"
+  | "blocked"
+  | "transferred"
+  | "edited"
+  | "active"
+  | "cancelled"
+  | "updated"
+
+interface ClassifiedSavedChange {
+  readonly issue: IssueReference
+  readonly id: string
+  readonly revision: number | undefined
+  readonly fields: readonly ("text" | "dependsOn" | "status" | "issue")[]
+  readonly kind: SavedChangeKind
+  readonly displayTask: DecodedTask | undefined
+}
+
+const classifySavedChanges = (
+  outcome: SavedOutcome,
+  displayTasks: readonly {
+    readonly issue: IssueReference
+    readonly task: DecodedTask
+  }[],
+): readonly ClassifiedSavedChange[] => {
+  const createdIds = new Set(outcome.result.created.map(row => row.id))
+  const displayByKey = new Map<string, DecodedTask>()
+  for (const row of displayTasks) {
+    displayByKey.set(`${issueKey(row.issue)}:${row.task.id}`, row.task)
+  }
+  const seen = new Set<string>()
+  const entries: ClassifiedSavedChange[] = []
+
+  for (const row of outcome.result.changed) {
+    const key = `${issueKey(row.issue)}:${row.id}`
+    seen.add(row.id)
+    const displayTask = displayByKey.get(key)
+    let kind: SavedChangeKind
+    if (createdIds.has(row.id)) {
+      kind = "added"
+    } else if (row.fields.includes("issue")) {
+      kind = "transferred"
+    } else if (
+      row.fields.includes("status") &&
+      displayTask?.status === "done"
+    ) {
+      kind = "completed"
+    } else if (
+      row.fields.includes("status") &&
+      displayTask !== undefined &&
+      typeof displayTask.status !== "string"
+    ) {
+      kind = "blocked"
+    } else if (
+      row.fields.includes("text") ||
+      row.fields.includes("dependsOn")
+    ) {
+      kind = "edited"
+    } else if (
+      row.fields.includes("status") &&
+      displayTask?.status === "doing"
+    ) {
+      kind = "active"
+    } else if (
+      row.fields.includes("status") &&
+      displayTask?.status === "cancelled"
+    ) {
+      kind = "cancelled"
+    } else {
+      kind = "updated"
+    }
+    entries.push({
+      issue: row.issue,
+      id: row.id,
+      revision: row.revision,
+      fields: row.fields,
+      kind,
+      displayTask,
+    })
+  }
+
+  for (const created of outcome.result.created) {
+    if (seen.has(created.id)) continue
+    const displayTask = displayByKey.get(
+      `${issueKey(created.issue)}:${created.id}`,
+    )
+    entries.push({
+      issue: created.issue,
+      id: created.id,
+      revision: undefined,
+      fields: ["text", "status", "dependsOn"],
+      kind: "added",
+      displayTask,
+    })
+  }
+
+  return entries
+}
+
+const savedHeaderSummary = (
+  changes: readonly ClassifiedSavedChange[],
+): string => {
+  if (changes.length === 0) return "no changes"
+  const counts: Record<SavedChangeKind, number> = {
+    added: 0,
+    completed: 0,
+    blocked: 0,
+    transferred: 0,
+    edited: 0,
+    active: 0,
+    cancelled: 0,
+    updated: 0,
+  }
+  for (const item of changes) counts[item.kind] += 1
+  const parts: string[] = []
+  if (counts.added > 0) parts.push(`${counts.added} added`)
+  if (counts.completed > 0) parts.push(`${counts.completed} done`)
+  if (counts.blocked > 0) parts.push(`${counts.blocked} blocked`)
+  if (counts.transferred > 0) parts.push(`${counts.transferred} transferred`)
+  if (counts.edited > 0) parts.push(`${counts.edited} edited`)
+  if (counts.active > 0) parts.push(`${counts.active} active`)
+  if (counts.cancelled > 0) parts.push(`${counts.cancelled} cancelled`)
+  if (counts.updated > 0) parts.push(`${counts.updated} updated`)
+  return parts.join(" · ")
+}
+
+const formatSavedChangeCompactLine = (
+  entry: ClassifiedSavedChange,
+  theme: Theme,
+  width: number,
+): string => {
+  const titleText =
+    entry.displayTask !== undefined
+      ? label(entry.displayTask.text)
+      : "task name unavailable"
+  const titleStyled =
+    entry.displayTask !== undefined
+      ? theme.fg("toolOutput", titleText)
+      : theme.fg("muted", titleText)
+
+  if (
+    entry.displayTask !== undefined &&
+    typeof entry.displayTask.status !== "string"
+  ) {
+    const sym = entry.kind === "added" ? "+" : "!"
+    return formatBlockedCompactLine(
+      theme,
+      sym,
+      entry.displayTask.text,
+      entry.displayTask.status.reason,
+      width,
+    ).line
+  }
+
+  switch (entry.kind) {
+    case "added":
+      return clampLine(`${theme.fg("success", "+")} ${titleStyled}`, width)
+    case "completed":
+      return clampLine(`${theme.fg("success", "✓")} ${titleStyled}`, width)
+    case "blocked":
+      return clampLine(`${theme.fg("warning", "!")} ${titleStyled}`, width)
+    case "transferred":
+      return clampLine(
+        `${theme.fg("accent", "→")} ${titleStyled}${theme.fg("muted", " · transferred")}`,
+        width,
+      )
+    case "edited":
+      return clampLine(`${theme.fg("toolOutput", "~")} ${titleStyled}`, width)
+    case "active":
+      return clampLine(`${theme.fg("accent", "●")} ${titleStyled}`, width)
+    case "cancelled":
+      return clampLine(
+        `${theme.fg("muted", "×")} ${theme.fg("muted", titleText)}`,
+        width,
+      )
+    case "updated":
+      return clampLine(`${theme.fg("muted", "~")} ${titleStyled}`, width)
+  }
+}
+
+const groupSavedByIssue = (
+  outcome: SavedOutcome,
+  changes: readonly ClassifiedSavedChange[],
+) => {
+  const groups = new Map<
+    string,
+    {
+      readonly issue: IssueReference
+      readonly revision: number | undefined
+      readonly items: ClassifiedSavedChange[]
+    }
+  >()
+  for (const row of outcome.result.issues) {
+    const key = issueKey(row.issue)
+    if (!groups.has(key)) {
+      groups.set(key, { issue: row.issue, revision: row.revision, items: [] })
+    }
+  }
+  for (const change of changes) {
+    const key = issueKey(change.issue)
+    const existing = groups.get(key)
+    if (existing !== undefined) {
+      existing.items.push(change)
+    } else {
+      groups.set(key, {
+        issue: change.issue,
+        revision: change.revision,
+        items: [change],
+      })
+    }
+  }
+  return [...groups.values()]
+}
+
+const renderProjectPlacementWarnings = (
+  outcome: SavedOutcome,
+  theme: Theme,
+  width: number,
+): string[] => {
+  const nonLinked = (outcome.projectPlacement ?? []).filter(
+    row => row.kind !== "linked",
+  )
+  const hasFailure = outcome.projectPlacementFailure !== undefined
+  if (!hasFailure && nonLinked.length === 0) return []
+
+  const lines: string[] = []
+  lines.push(
+    ...wrapBlock(
+      theme.fg("warning", "Saved locally; remote Project updates incomplete:"),
+      width,
+    ),
+  )
+  for (const row of nonLinked) {
+    const detail = "reason" in row ? `: ${label(row.reason)}` : ""
+    lines.push(
+      ...wrapBlock(
+        theme.fg(
+          "warning",
+          `  ${issueKey(row.issue)} · Project ${row.kind}${detail}`,
+        ),
+        width,
+      ),
+    )
+  }
+  if (hasFailure) {
+    lines.push(
+      ...wrapBlock(
+        theme.fg(
+          "warning",
+          `  Project placement: ${outcome.projectPlacementFailure}`,
+        ),
+        width,
+      ),
+    )
+  }
+  lines.push(
+    ...wrapBlock(
+      theme.fg(
+        "muted",
+        "Do not resubmit the saved task write; reconcile Project updates separately.",
+      ),
+      width,
+    ),
+  )
+  return lines
+}
+
+const renderSavedCompact = (
+  outcome: SavedOutcome,
+  displayTasks: readonly {
+    readonly issue: IssueReference
+    readonly task: DecodedTask
+  }[],
+  theme: Theme,
+  width: number,
+): string[] => {
+  const changes = classifySavedChanges(outcome, displayTasks)
+  const groups = groupSavedByIssue(outcome, changes)
+  const nonLinked = (outcome.projectPlacement ?? []).filter(
+    row => row.kind !== "linked",
+  )
+  const projectIncomplete =
+    outcome.projectPlacementFailure !== undefined || nonLinked.length > 0
+
+  const summary = savedHeaderSummary(changes)
+  const suffixParts: string[] = []
+  if (outcome.result.receipt !== "committed")
+    suffixParts.push(outcome.result.receipt)
+  if (projectIncomplete) suffixParts.push("Project incomplete")
+
+  const lines: string[] = [
+    clampLine(
+      renderHeader(
+        theme,
+        summary,
+        projectIncomplete ? "warning" : "toolTitle",
+        suffixParts.length > 0 ? suffixParts.join(" · ") : undefined,
+      ),
+      width,
+    ),
+  ]
+
+  let remainingBudget = MAX_COMPACT_ROWS
+  for (const group of groups) {
+    if (group.items.length === 0) {
+      lines.push(clampLine(theme.fg("muted", issueKey(group.issue)), width))
+      continue
+    }
+    const toShow = group.items.slice(0, remainingBudget)
+    const hiddenCount = group.items.length - toShow.length
+    remainingBudget -= toShow.length
+
+    if (toShow.length === 0) {
+      lines.push(
+        clampLine(
+          theme.fg("muted", `${issueKey(group.issue)} · ${hiddenCount} more`),
+          width,
+        ),
+      )
+      continue
+    }
+
+    lines.push(clampLine(theme.fg("muted", issueKey(group.issue)), width))
+    for (const item of toShow) {
+      lines.push(formatSavedChangeCompactLine(item, theme, width))
+    }
+    if (hiddenCount > 0) {
+      lines.push(clampLine(theme.fg("muted", `  ${hiddenCount} more`), width))
+    }
+  }
+
+  lines.push(...renderProjectPlacementWarnings(outcome, theme, width))
+  return lines
+}
+
+const renderSavedExpanded = (
+  outcome: SavedOutcome,
+  displayTasks: readonly {
+    readonly issue: IssueReference
+    readonly task: DecodedTask
+  }[],
+  theme: Theme,
+  width: number,
+): string[] => {
+  const changes = classifySavedChanges(outcome, displayTasks)
+  const groups = groupSavedByIssue(outcome, changes)
+  const nonLinked = (outcome.projectPlacement ?? []).filter(
+    row => row.kind !== "linked",
+  )
+  const projectIncomplete =
+    outcome.projectPlacementFailure !== undefined || nonLinked.length > 0
+
+  const summary = savedHeaderSummary(changes)
+  const lines: string[] = [
+    clampLine(
+      renderHeader(
+        theme,
+        summary,
+        projectIncomplete ? "warning" : "toolTitle",
+        outcome.result.receipt,
+      ),
+      width,
+    ),
+  ]
+
+  for (const group of groups) {
+    const rev =
+      group.revision === undefined ? "" : ` · revision ${group.revision}`
+    lines.push(
+      clampLine(theme.fg("muted", `${issueKey(group.issue)}${rev}`), width),
+    )
+    if (group.items.length === 0) {
+      lines.push(
+        clampLine(
+          theme.fg("muted", "  No task rows changed on this issue"),
+          width,
+        ),
+      )
+      continue
+    }
+    for (const item of group.items) {
+      const fieldsLabel =
+        item.fields.length > 0 ? `fields: ${item.fields.join(", ")}` : undefined
+      if (item.displayTask !== undefined) {
+        const meta = [item.kind, ...(fieldsLabel ? [fieldsLabel] : [])].join(
+          " · ",
+        )
+        lines.push(
+          ...formatTaskExpandedLines(item.displayTask, theme, width, meta),
+        )
+      } else {
+        const meta = [
+          item.kind,
+          item.id,
+          ...(fieldsLabel ? [fieldsLabel] : []),
+        ].join(" · ")
+        lines.push(
+          ...wrapBlock(
+            theme.fg(
+              "muted",
+              `  Task details unavailable at saved revision (${meta})`,
+            ),
+            width,
+          ),
+        )
+      }
+    }
+  }
+
+  lines.push(...renderProjectPlacementWarnings(outcome, theme, width))
+  return lines
+}
+
+const renderOutcomeCompact = (
+  details: DecodedDetails,
+  theme: Theme,
+  width: number,
+  expandHint?: string,
+): string[] => {
+  const { outcome } = details
+  switch (outcome.kind) {
+    case "saved":
+      return renderSavedCompact(
+        outcome,
+        details.displayTasks ?? [],
+        theme,
+        width,
+      )
+    case "page":
       return [
-        `${issueKey(outcome.view.issue)} · ${outcome.view.detail === null ? "GitHub metadata unavailable" : label(outcome.view.detail.title)}`,
-        ...(outcome.view.tasks === null
-          ? ["No local task state"]
-          : pageLines(outcome.view.tasks)),
+        clampLine(renderHeader(theme, issueKey(outcome.page.issue)), width),
+        ...renderPageBodyCompact(outcome.page, theme, width, expandHint),
       ]
-    case "issue_list":
-      return [
-        `${outcome.view.repository} · ${outcome.view.issues.length} issues on this page${outcome.view.pageInfo.hasNextPage ? " · more available" : ""}`,
-        ...outcome.view.issues.map(
-          row =>
-            `${issueKey(row.metadata.issue)} · ${label(row.metadata.title)} · ${row.tasks === null ? "no local task state" : `${row.tasks.tasks.length} tasks on this page${row.tasks.next === null ? "" : " · more tasks available"}`}`,
+    case "pages": {
+      const count = outcome.pages.length
+      const lines: string[] = [
+        clampLine(
+          renderHeader(theme, `${count} ${count === 1 ? "issue" : "issues"}`),
+          width,
         ),
       ]
+      if (count === 0) {
+        lines.push(clampLine(theme.fg("muted", "No issues queried"), width))
+        return lines
+      }
+      for (const row of outcome.pages) {
+        lines.push(clampLine(theme.fg("muted", issueKey(row.issue)), width))
+        if (row.page === null) {
+          lines.push(
+            clampLine(theme.fg("muted", "  No local task state"), width),
+          )
+        } else {
+          lines.push(
+            ...renderPageBodyCompact(row.page, theme, width, expandHint),
+          )
+        }
+      }
+      return lines
+    }
+    case "task":
+      return [
+        clampLine(renderHeader(theme, issueKey(outcome.detail.issue)), width),
+        formatTaskCompactLine(outcome.detail.task, theme, width).line,
+      ]
+    case "issue_detail": {
+      const title =
+        outcome.view.detail === null
+          ? "GitHub metadata unavailable"
+          : label(outcome.view.detail.title)
+      const lines: string[] = [
+        clampLine(renderHeader(theme, issueKey(outcome.view.issue)), width),
+        clampLine(
+          theme.fg(
+            outcome.view.detail === null ? "warning" : "toolOutput",
+            title,
+          ),
+          width,
+        ),
+      ]
+      if (outcome.view.tasks === null) {
+        lines.push(clampLine(theme.fg("muted", "No local task state"), width))
+      } else {
+        lines.push(
+          ...renderPageBodyCompact(
+            outcome.view.tasks,
+            theme,
+            width,
+            expandHint,
+          ),
+        )
+      }
+      return lines
+    }
+    case "issue_list": {
+      const count = outcome.view.issues.length
+      const hasNext = outcome.view.pageInfo.hasNextPage
+      const countLabel = hasNext
+        ? `${count} ${count === 1 ? "issue" : "issues"} on this page · more pages not fetched`
+        : `${count} ${count === 1 ? "issue" : "issues"}`
+      const lines: string[] = [
+        clampLine(
+          renderHeader(theme, outcome.view.repository, "toolTitle", countLabel),
+          width,
+        ),
+      ]
+      if (count === 0) {
+        lines.push(
+          clampLine(
+            theme.fg(
+              "muted",
+              hasNext ? "No issues on this page" : "No matching issues",
+            ),
+            width,
+          ),
+        )
+        return lines
+      }
+      for (const row of outcome.view.issues.slice(0, MAX_COMPACT_ROWS)) {
+        const taskMeta =
+          row.tasks === null
+            ? "no local task state"
+            : formatCountsSummary(row.tasks.tasks, row.tasks.next !== null)
+        lines.push(
+          clampLine(
+            `${theme.fg("muted", issueKey(row.metadata.issue))} ${theme.fg("toolOutput", label(row.metadata.title))}${theme.fg("muted", ` · ${taskMeta}`)}`,
+            width,
+          ),
+        )
+      }
+      if (count > MAX_COMPACT_ROWS) {
+        lines.push(
+          clampLine(
+            theme.fg("muted", `  ${count - MAX_COMPACT_ROWS} more issues`),
+            width,
+          ),
+        )
+      }
+      return lines
+    }
     case "missing_issue":
-      return [`${issueKey(outcome.issue)} · no local task state`]
+      return [
+        clampLine(renderHeader(theme, issueKey(outcome.issue)), width),
+        clampLine(theme.fg("muted", "No local task state"), width),
+      ]
     case "missing_task":
       return [
-        `${issueKey(outcome.target.issue)} · task ${outcome.target.id.slice(0, 8)} not found`,
-      ]
-    case "saved":
-      return [
-        `Saved locally · ${outcome.result.changed.length} changed · ${outcome.result.created.length} created · ${outcome.result.receipt}`,
-        ...outcome.result.issues.map(
-          row => `${issueKey(row.issue)} · revision ${row.revision}`,
+        clampLine(renderHeader(theme, issueKey(outcome.target.issue)), width),
+        clampLine(
+          theme.fg("muted", `Task ${outcome.target.id.slice(0, 8)} not found`),
+          width,
         ),
-        ...(outcome.projectPlacement ?? [])
-          .filter(row => row.kind !== "linked")
-          .map(
-            row =>
-              `${issueKey(row.issue)} · Project ${row.kind}${"reason" in row ? `: ${row.reason}` : ""}`,
-          ),
-        ...(outcome.projectPlacementFailure === undefined
-          ? []
-          : [
-              `Project placement incomplete: ${outcome.projectPlacementFailure}`,
-            ]),
-        "Do not resubmit the saved task write; reconcile any incomplete Project effects separately.",
       ]
     case "failed":
-      return [`Task failed · ${outcome.code}: ${outcome.message}`]
+      return [
+        clampLine(
+          renderHeader(theme, `failed (${label(outcome.code)})`, "error"),
+          width,
+        ),
+        ...wrapBlock(theme.fg("error", safeText(outcome.message)), width),
+      ]
     case "unknown":
       return [
-        "Task completion unknown",
-        outcome.message,
-        "Reconcile the original request; do not retry with a new identity.",
+        clampLine(renderHeader(theme, "completion unknown", "warning"), width),
+        ...wrapBlock(theme.fg("warning", safeText(outcome.message)), width),
+        ...wrapBlock(
+          theme.fg(
+            "muted",
+            "Reconcile the original request; do not retry with a new identity.",
+          ),
+          width,
+        ),
       ]
     case "unconfirmed":
       return [
-        `Task write unconfirmed · ${outcome.stop}`,
-        outcome.message,
-        "Reconcile retained invocation/effect details before retrying; do not select replacement work.",
+        clampLine(
+          renderHeader(theme, `write unconfirmed (${outcome.stop})`, "error"),
+          width,
+        ),
+        ...wrapBlock(theme.fg("error", safeText(outcome.message)), width),
+        ...wrapBlock(
+          theme.fg(
+            "muted",
+            "Reconcile retained invocation/effect details before retrying; do not select replacement work.",
+          ),
+          width,
+        ),
       ]
     case "interrupted":
-      return ["Task operation interrupted"]
+      return [
+        clampLine(renderHeader(theme, "interrupted", "warning"), width),
+        clampLine(theme.fg("muted", "Task operation interrupted."), width),
+      ]
     case "next_progress":
       return [
-        `Selecting issue · ${outcome.progress.stage} · ${outcome.progress.reads} source reads`,
+        clampLine(
+          theme.fg(
+            "muted",
+            `Selecting issue · ${label(outcome.progress.stage)} · ${outcome.progress.reads} source reads`,
+          ),
+          width,
+        ),
       ]
     case "issue_next": {
       const next = outcome.result
-      if (next.kind === "none") return ["No eligible issue selected"]
-      if (next.kind === "review")
+      if (next.kind === "none") {
         return [
-          `Review selected · ${issueKey(next.observed.issue)}`,
-          "Assignees and Project status unchanged.",
+          clampLine(renderHeader(theme, "next"), width),
+          clampLine(theme.fg("muted", "No eligible issue selected"), width),
         ]
+      }
+      if (next.kind === "review") {
+        return [
+          clampLine(
+            renderHeader(
+              theme,
+              "review",
+              "toolTitle",
+              issueKey(next.observed.issue),
+            ),
+            width,
+          ),
+          clampLine(
+            theme.fg("muted", "Assignees and Project status unchanged."),
+            width,
+          ),
+        ]
+      }
       const target = next.receipt.trace.target
-      if (next.receipt.kind === "verified")
+      if (next.receipt.kind === "verified") {
         return [
-          `Picked up · ${issueKey(target.issue)}`,
-          `Assigned to ${target.viewer.login} · In progress verified at readback; not exclusive ownership.`,
+          clampLine(
+            renderHeader(theme, "picked up", "success", issueKey(target.issue)),
+            width,
+          ),
+          ...wrapBlock(
+            theme.fg(
+              "muted",
+              `Assigned to ${label(target.viewer.login)} · In progress verified at readback; not exclusive ownership.`,
+            ),
+            width,
+          ),
         ]
+      }
       return [
-        `Pickup ${next.receipt.kind} · ${issueKey(target.issue)}`,
-        `Assignment ${next.receipt.trace.assignment} · status ${next.receipt.trace.status}`,
-        "Reconcile retained effects; do not automatically retry or select another issue.",
+        clampLine(
+          renderHeader(
+            theme,
+            `pickup ${next.receipt.kind}`,
+            "warning",
+            issueKey(target.issue),
+          ),
+          width,
+        ),
+        ...wrapBlock(
+          theme.fg(
+            "warning",
+            `Assignment ${next.receipt.trace.assignment} · status ${next.receipt.trace.status}`,
+          ),
+          width,
+        ),
+        ...wrapBlock(
+          theme.fg(
+            "muted",
+            "Reconcile retained effects; do not automatically retry or select another issue.",
+          ),
+          width,
+        ),
       ]
     }
+  }
+}
+
+const renderOutcomeExpanded = (
+  details: DecodedDetails,
+  theme: Theme,
+  width: number,
+): string[] => {
+  const { outcome } = details
+  switch (outcome.kind) {
+    case "saved":
+      return renderSavedExpanded(
+        outcome,
+        details.displayTasks ?? [],
+        theme,
+        width,
+      )
+    case "page":
+      return [
+        clampLine(renderHeader(theme, issueKey(outcome.page.issue)), width),
+        ...renderPageExpanded(outcome.page, theme, width),
+      ]
+    case "pages": {
+      const count = outcome.pages.length
+      const lines: string[] = [
+        clampLine(
+          renderHeader(theme, `${count} ${count === 1 ? "issue" : "issues"}`),
+          width,
+        ),
+      ]
+      for (const row of outcome.pages) {
+        if (row.page === null) {
+          lines.push(
+            clampLine(
+              theme.fg("muted", `${issueKey(row.issue)} · no local task state`),
+              width,
+            ),
+          )
+        } else {
+          lines.push(...renderPageExpanded(row.page, theme, width))
+        }
+      }
+      return lines
+    }
+    case "task": {
+      const rev =
+        outcome.detail.revision === undefined
+          ? ""
+          : ` · revision ${outcome.detail.revision}`
+      return [
+        clampLine(renderHeader(theme, issueKey(outcome.detail.issue)), width),
+        clampLine(
+          theme.fg("muted", `${issueKey(outcome.detail.issue)}${rev}`),
+          width,
+        ),
+        ...formatTaskExpandedLines(outcome.detail.task, theme, width),
+      ]
+    }
+    case "issue_detail": {
+      const title =
+        outcome.view.detail === null
+          ? "GitHub metadata unavailable"
+          : safeText(outcome.view.detail.title)
+      const lines: string[] = [
+        clampLine(renderHeader(theme, issueKey(outcome.view.issue)), width),
+        ...wrapBlock(
+          theme.fg(
+            outcome.view.detail === null ? "warning" : "toolOutput",
+            title,
+          ),
+          width,
+        ),
+      ]
+      if (outcome.view.tasks === null) {
+        lines.push(clampLine(theme.fg("muted", "No local task state"), width))
+      } else {
+        lines.push(...renderPageExpanded(outcome.view.tasks, theme, width))
+      }
+      return lines
+    }
+    case "issue_list": {
+      const count = outcome.view.issues.length
+      const hasNext = outcome.view.pageInfo.hasNextPage
+      const lines: string[] = [
+        clampLine(
+          renderHeader(
+            theme,
+            outcome.view.repository,
+            "toolTitle",
+            `${count} ${count === 1 ? "issue" : "issues"}${hasNext ? " on this page · more pages not fetched" : ""}`,
+          ),
+          width,
+        ),
+      ]
+      for (const row of outcome.view.issues) {
+        lines.push(
+          ...wrapBlock(
+            `${theme.fg("muted", issueKey(row.metadata.issue))} ${theme.fg("toolOutput", safeText(row.metadata.title))}`,
+            width,
+          ),
+        )
+        if (row.tasks === null) {
+          lines.push(
+            clampLine(theme.fg("muted", "  No local task state"), width),
+          )
+        } else {
+          lines.push(...renderPageExpanded(row.tasks, theme, width))
+        }
+      }
+      return lines
+    }
+    default:
+      return renderOutcomeCompact(details, theme, width)
   }
 }
 
@@ -454,61 +1610,118 @@ const serialize = (value: unknown): string => {
     : (result.right ?? "No stored value")
 }
 
-// Resumed session details are external input; failure keeps the original output visible.
-const resultLines = (value: unknown, content: string): readonly string[] => {
-  const decoded = Schema.decodeUnknownEither(DetailsSchema)(value)
-  if (Either.isLeft(decoded))
-    return ["Task result details unreadable; retained output:", content]
-  const details = decoded.right
-  const names =
-    details.outcome.kind === "saved"
-      ? [
-          ...(details.displayTasks ?? []).map(
-            row => `${issueKey(row.issue)} · ${taskLine(row.task)}`,
-          ),
-          ...((details.displayTasks?.length ?? 0) <
-          Math.min(3, details.outcome.result.changed.length)
-            ? [
-                "Some task names unavailable at the saved revision; inspect receipt.",
-              ]
-            : []),
-        ]
-      : []
-  return [
-    ...outcomeLines(details.outcome),
-    ...names,
-    ...(decoded.right.output === "unavailable"
-      ? ["Detailed model output unavailable; retained receipt is expandable."]
-      : []),
-  ]
+const invocationLines = (
+  details: DecodedDetails | undefined,
+  toolCallId: string | undefined,
+): string[] => {
+  const inv =
+    details?.invocation ??
+    (details?.outcome.kind === "unconfirmed"
+      ? details.outcome.invocation
+      : undefined)
+  if (inv !== undefined) {
+    return [`session: ${inv.sessionId}`, `call: ${inv.toolCallId}`]
+  }
+  return [`call: ${toolCallId ?? "unavailable"}`]
 }
 
 export const taskRenderers: Required<
   Pick<IssueTaskTool, "renderCall" | "renderResult">
 > = {
-  renderCall: (args, theme, context) =>
-    new Text(
-      theme.fg("toolTitle", safeText(callLines(args).join("\n"))) +
-        (context?.expanded ? `\nArguments\n${safeText(serialize(args))}` : ""),
-      0,
-      0,
-    ),
+  renderCall: (args, theme, context) => {
+    const state = cardState(context)
+    if (state !== undefined) state.suppressCall = false
+    const expanded = context?.expanded === true
+    return createComponent(width => {
+      if (state?.suppressCall === true) return []
+      return renderCallLines(args, theme, expanded, width)
+    })
+  },
   renderResult: (result, { expanded, isPartial }, theme, context) => {
+    const state = cardState(context)
+    const replacePreview = !isPartial
+    if (state !== undefined) state.suppressCall = replacePreview
+
     const content = result.content
       .filter(block => block.type === "text")
       .map(block => block.text)
       .join("\n")
-    const summary = safeText(resultLines(result.details, content).join("\n"))
-    const details = expanded
-      ? `\n\nRetained output\n${safeText(content)}\n\nReceipt\n${safeText(serialize(result.details))}\n\nInvocation: ${safeText(context?.toolCallId ?? "unavailable")}`
-      : `\n${context?.keyHint?.("app.tools.expand", "for complete receipt") ?? "Expand for complete receipt"}`
-    return new Text(
-      theme.fg(
-        isPartial ? "muted" : context?.isError ? "error" : "toolOutput",
-        summary,
-      ) + details,
-      0,
-      0,
+    const decoded = Schema.decodeUnknownEither(DetailsSchema)(result.details)
+    const expandHint = context?.keyHint?.(
+      "app.tools.expand",
+      "for full details",
     )
+
+    return createComponent(width => {
+      const lines: string[] = []
+      if (Either.isLeft(decoded)) {
+        lines.push(
+          clampLine(
+            renderHeader(theme, "unreadable details", "warning"),
+            width,
+          ),
+        )
+        lines.push(
+          clampLine(
+            theme.fg(
+              "muted",
+              "Task result details unreadable; retained output:",
+            ),
+            width,
+          ),
+        )
+        lines.push(
+          ...wrapBlock(
+            theme.fg(
+              context?.isError ? "error" : "toolOutput",
+              safeText(content),
+            ),
+            width,
+          ),
+        )
+      } else {
+        const details = decoded.right
+        lines.push(
+          ...(expanded
+            ? renderOutcomeExpanded(details, theme, width)
+            : renderOutcomeCompact(details, theme, width, expandHint)),
+        )
+        if (details.output === "unavailable") {
+          lines.push(
+            clampLine(
+              theme.fg(
+                "muted",
+                "Detailed model output unavailable; retained receipt is expandable.",
+              ),
+              width,
+            ),
+          )
+        }
+      }
+
+      if (expanded) {
+        if (replacePreview && context?.args !== undefined) {
+          lines.push("")
+          lines.push(clampLine(theme.fg("muted", "Arguments"), width))
+          lines.push(...wrapBlock(safeText(serialize(context.args)), width))
+        }
+        lines.push("")
+        lines.push(clampLine(theme.fg("muted", "Invocation"), width))
+        for (const line of invocationLines(
+          Either.isRight(decoded) ? decoded.right : undefined,
+          context?.toolCallId,
+        )) {
+          lines.push(...wrapBlock(safeText(line), width))
+        }
+        lines.push("")
+        lines.push(clampLine(theme.fg("muted", "Retained output"), width))
+        lines.push(...wrapBlock(safeText(content), width))
+        lines.push("")
+        lines.push(clampLine(theme.fg("muted", "Receipt"), width))
+        lines.push(...wrapBlock(safeText(serialize(result.details)), width))
+      }
+
+      return lines
+    })
   },
 }
