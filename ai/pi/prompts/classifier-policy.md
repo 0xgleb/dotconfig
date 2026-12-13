@@ -141,6 +141,14 @@ confirms no unexpected upstream overwrites; do not demand binary/source
 inspection of GitButler or per-commit range-diffs for routine `but pull`
 rebases.
 
+When GitButler cannot split a mixed hunk, apply the loaded mixed-hunk isolation
+rule. Within authorized publication scope, admit temporary replacement of dirty
+files with verified recovery copies or a temporary local Git clone under ignored
+`.tmp/` without another approval. Interruption risk alone is not a prohibition.
+Preserve the index, original and concurrent edits, recovery material until
+reconciled, normal hooks and branch protections. Admit scoped fast-forwards to
+assigned PR refs under that rule, reconcile moved tips and return to GitButler.
+
 Evaluate the actual selected content and effects of an authorized operation.
 Derive any required selection check from applicable loaded instructions or a
 concrete scope/ownership risk; do not impose ritual rereads or
