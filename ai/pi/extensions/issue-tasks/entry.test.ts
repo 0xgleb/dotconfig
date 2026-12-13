@@ -34,7 +34,16 @@ const start = (root: string) => {
   const active = ["todo"]
   const loadouts: string[][] = []
   const messages: { message: unknown; options: unknown }[] = []
+  const commands = new Map<
+    string,
+    { handler: (args: string, ctx: unknown) => Promise<void> }
+  >()
   const pi = {
+    registerToolRenderer() {},
+    registerCommand: (
+      name: string,
+      command: { handler: (args: string, ctx: unknown) => Promise<void> },
+    ) => commands.set(name, command),
     on: (name: string, handler: Handler) => {
       handlers.set(name, handler)
       return () => handlers.delete(name)
@@ -96,6 +105,7 @@ const start = (root: string) => {
   }
 
   return {
+    commands,
     emit,
     invoke,
     cleanup,
@@ -106,6 +116,57 @@ const start = (root: string) => {
     databasePath: join(root, "pi", "agent-registry", "registry.sqlite"),
   }
 }
+
+test("technical details inspect the chosen saved call without starting the task host", () =>
+  fixture(async root => {
+    const f = start(root)
+    const command = f.commands.get("task-details")
+    assert.ok(command)
+    const shown: string[] = []
+    await command.handler("", {
+      hasUI: true,
+      sessionManager: {
+        getBranch: () => [
+          {
+            type: "message",
+            message: {
+              role: "assistant",
+              content: [
+                {
+                  type: "toolCall",
+                  name: "task",
+                  id: "chosen",
+                  arguments: { action: "apply" },
+                },
+              ],
+            },
+          },
+          {
+            type: "message",
+            message: {
+              role: "toolResult",
+              toolName: "task",
+              toolCallId: "chosen",
+              content: [{ type: "text", text: "retained" }],
+              details: {
+                invocation: { sessionId: "saved-session" },
+                receipt: "committed",
+              },
+            },
+          },
+        ],
+      },
+      ui: {
+        select: async (_: string, options: string[]) => options[0],
+        editor: async (_: string, text: string) => shown.push(text),
+      },
+    })
+    assert.match(
+      shown.join(""),
+      /apply.*chosen.*retained.*saved-session.*committed/s,
+    )
+    assert.equal(f.tools.size, 0)
+  }))
 
 test("task entrypoint uses the registry database and enables ordinary work without touching todo", () =>
   fixture(async root => {

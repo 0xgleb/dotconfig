@@ -423,7 +423,6 @@ const renderHeader = (
 const renderCallLines = (
   args: unknown,
   theme: Theme,
-  expanded: boolean,
   width: number,
 ): string[] => {
   const input = record(args)
@@ -500,11 +499,6 @@ const renderCallLines = (
         ),
       )
     }
-  }
-  if (expanded) {
-    lines.push("")
-    lines.push(clampLine(theme.fg("muted", "Arguments"), width))
-    lines.push(...wrapBlock(safeText(serialize(args)), width))
   }
   return lines
 }
@@ -1099,6 +1093,23 @@ const renderSavedCompact = (
   const projectIncomplete =
     outcome.projectPlacementFailure !== undefined || nonLinked.length > 0
 
+  const [only] = changes
+  if (
+    !projectIncomplete &&
+    outcome.result.receipt === "committed" &&
+    changes.length === 1 &&
+    groups.length === 1 &&
+    only?.kind === "completed" &&
+    only.fields.includes("text") &&
+    only.displayTask
+  ) {
+    return [
+      clampLine(
+        `${theme.fg("success", "✓ edited · done")} ${theme.fg("toolOutput", label(only.displayTask.text))}`,
+        width,
+      ),
+    ]
+  }
   const summary = savedHeaderSummary(changes)
   const suffixParts: string[] = []
   if (outcome.result.receipt !== "committed")
@@ -1610,19 +1621,57 @@ const serialize = (value: unknown): string => {
     : (result.right ?? "No stored value")
 }
 
-const invocationLines = (
-  details: DecodedDetails | undefined,
-  toolCallId: string | undefined,
-): string[] => {
-  const inv =
-    details?.invocation ??
-    (details?.outcome.kind === "unconfirmed"
-      ? details.outcome.invocation
-      : undefined)
-  if (inv !== undefined) {
-    return [`session: ${inv.sessionId}`, `call: ${inv.toolCallId}`]
-  }
-  return [`call: ${toolCallId ?? "unavailable"}`]
+export const registerTaskPresentation = (
+  pi: import("@earendil-works/pi-coding-agent").ExtensionAPI,
+): void => {
+  pi.registerToolRenderer((name, next) =>
+    name === "task" ? taskRenderers : next(),
+  )
+  pi.registerCommand("task-details", {
+    description: "Inspect a retained task call and receipt without running it",
+    handler: async (_args, ctx) => {
+      if (!ctx.hasUI) return
+      const calls = new Map<string, unknown>()
+      const records = new Map<string, unknown>()
+      for (const entry of ctx.sessionManager.getBranch()) {
+        if (entry.type !== "message") continue
+        const message = entry.message
+        if (message.role === "assistant") {
+          for (const block of message.content) {
+            if (block.type === "toolCall" && block.name === "task")
+              calls.set(block.id, block.arguments)
+          }
+        } else if (
+          message.role === "toolResult" &&
+          message.toolName === "task"
+        ) {
+          const args = calls.get(message.toolCallId)
+          const action = record(args)?.action
+          const title = `${records.size + 1}. ${typeof action === "string" ? label(action) : "task"} · ${label(message.toolCallId)}`
+          records.set(title, {
+            arguments: args,
+            toolCallId: message.toolCallId,
+            content: message.content,
+            details: message.details,
+            isError: message.isError,
+          })
+          calls.delete(message.toolCallId)
+        }
+      }
+      if (!records.size)
+        return ctx.ui.notify("No saved task results on this branch.", "info")
+      const selected = await ctx.ui.select(
+        "Task details · newest first",
+        [...records.keys()].reverse(),
+      )
+      if (selected !== undefined && records.has(selected)) {
+        await ctx.ui.editor(
+          "Task details · edits discarded",
+          safeText(serialize(records.get(selected))),
+        )
+      }
+    },
+  })
 }
 
 export const taskRenderers: Required<
@@ -1631,10 +1680,9 @@ export const taskRenderers: Required<
   renderCall: (args, theme, context) => {
     const state = cardState(context)
     if (state !== undefined) state.suppressCall = false
-    const expanded = context?.expanded === true
     return createComponent(width => {
       if (state?.suppressCall === true) return []
-      return renderCallLines(args, theme, expanded, width)
+      return renderCallLines(args, theme, width)
     })
   },
   renderResult: (result, { expanded, isPartial }, theme, context) => {
@@ -1642,10 +1690,6 @@ export const taskRenderers: Required<
     const replacePreview = !isPartial
     if (state !== undefined) state.suppressCall = replacePreview
 
-    const content = result.content
-      .filter(block => block.type === "text")
-      .map(block => block.text)
-      .join("\n")
     const decoded = Schema.decodeUnknownEither(DetailsSchema)(result.details)
     const expandHint = context?.keyHint?.(
       "app.tools.expand",
@@ -1661,24 +1705,6 @@ export const taskRenderers: Required<
             width,
           ),
         )
-        lines.push(
-          clampLine(
-            theme.fg(
-              "muted",
-              "Task result details unreadable; retained output:",
-            ),
-            width,
-          ),
-        )
-        lines.push(
-          ...wrapBlock(
-            theme.fg(
-              context?.isError ? "error" : "toolOutput",
-              safeText(content),
-            ),
-            width,
-          ),
-        )
       } else {
         const details = decoded.right
         lines.push(
@@ -1689,37 +1715,20 @@ export const taskRenderers: Required<
         if (details.output === "unavailable") {
           lines.push(
             clampLine(
-              theme.fg(
-                "muted",
-                "Detailed model output unavailable; retained receipt is expandable.",
-              ),
+              theme.fg("muted", "Model output unavailable; see /task-details."),
               width,
             ),
           )
         }
       }
 
-      if (expanded) {
-        if (replacePreview && context?.args !== undefined) {
-          lines.push("")
-          lines.push(clampLine(theme.fg("muted", "Arguments"), width))
-          lines.push(...wrapBlock(safeText(serialize(context.args)), width))
-        }
-        lines.push("")
-        lines.push(clampLine(theme.fg("muted", "Invocation"), width))
-        for (const line of invocationLines(
-          Either.isRight(decoded) ? decoded.right : undefined,
-          context?.toolCallId,
-        )) {
-          lines.push(...wrapBlock(safeText(line), width))
-        }
-        lines.push("")
-        lines.push(clampLine(theme.fg("muted", "Retained output"), width))
-        lines.push(...wrapBlock(safeText(content), width))
-        lines.push("")
-        lines.push(clampLine(theme.fg("muted", "Receipt"), width))
-        lines.push(...wrapBlock(safeText(serialize(result.details)), width))
-      }
+      if (expanded && !isPartial)
+        lines.push(
+          clampLine(
+            theme.fg("muted", "/task-details · technical details"),
+            width,
+          ),
+        )
 
       return lines
     })

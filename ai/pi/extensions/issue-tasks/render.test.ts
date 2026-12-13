@@ -162,7 +162,7 @@ test("registered task renderer shows task names, status and blockers before rece
   assert.doesNotMatch(text, new RegExp(id))
   const expanded = render(outcome, { expanded: true })
   assert.match(expanded, new RegExp(id))
-  assert.match(expanded, /"revision": 7/)
+  assert.doesNotMatch(expanded, /"revision": 7/)
   assert.match(expanded, /revision 7/)
 })
 
@@ -235,9 +235,8 @@ test("completed writes group by issue, avoid double-counting additions as edits,
   })
   assert.match(expanded, /revision 4/)
   assert.match(expanded, /Task details unavailable at saved revision/)
-  assert.match(expanded, /Arguments/)
-  assert.match(expanded, /session-1/)
-  assert.match(expanded, /call-1/)
+  assert.doesNotMatch(expanded, /Arguments|session-1|call-1|Retained output/)
+  assert.match(expanded, /task-details/)
   assert.match(expanded, new RegExp(ids[3]!))
 })
 
@@ -629,7 +628,38 @@ test("saved local writes keep remote failures and retry warnings visible", () =>
   assert.match(text, /do not.*(?:repeat|resubmit)/i)
   const expanded = render(outcome, { expanded: true })
   assert.match(expanded, /Saved locally/)
-  assert.match(expanded, new RegExp(batchId))
+  assert.doesNotMatch(expanded, new RegExp(batchId))
+})
+
+test("an edited and completed task takes one row; malformed records stay bounded", () => {
+  const outcome: TaskExecutionOutcome = {
+    kind: "saved",
+    result: {
+      kind: "saved",
+      receipt: "committed",
+      batchId,
+      issues: [{ issue, revision: 2 }],
+      changed: [{ issue, id, revision: 2, fields: ["text", "status"] }],
+      created: [],
+      eventCount: 2,
+    },
+  }
+  const displayTasks = [{ issue, task: { ...task, status: "done" as const } }]
+  const compact = render(outcome, { width: 40, displayTasks })
+  assert.equal(compact.split("\n").length, 1)
+  assert.match(compact, /edited.*done.*Render task/)
+  for (const expanded of [false, true]) {
+    const bad = render(
+      {
+        kind: "bogus",
+        raw: "payload".repeat(500),
+      } as unknown as TaskExecutionOutcome,
+      { expanded, width: 24 },
+    )
+    assert.match(bad, /unreadable/)
+    assert.doesNotMatch(bad, /payload/)
+    assert.ok(bad.split("\n").length <= 2)
+  }
 })
 
 test("unknown and interrupted writes never become success summaries", () => {
@@ -744,8 +774,8 @@ test("saved status changes retain names and invocation identity without changing
         .join("\n")
     assert.match(paint(false), /Explain partial Project effects/)
     assert.match(paint(false), /done/)
-    assert.match(paint(true), /renderer-session/)
-    assert.match(paint(true), /finish-renderer/)
+    assert.doesNotMatch(paint(true), /renderer-session|finish-renderer/)
+    assert.match(paint(true), /task-details/)
     assert.match(paint(false, 40), /Explain partial/)
     // Rendering, expanding, and resizing never mutate the model-visible result.
     assert.equal(JSON.stringify(saved), beforeSnapshot)
