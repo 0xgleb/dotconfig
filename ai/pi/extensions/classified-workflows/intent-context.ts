@@ -252,6 +252,32 @@ export const conversationIntentEvidence = (
 ): string[] =>
   entries.flatMap(entry => {
     if (!isRecord(entry)) return []
+    // Pi persists triggered custom messages on delivery, not when queued.
+    // Project only the sender's marker and IDs, never child-authored content.
+    if (
+      entry.type === "custom_message" &&
+      isNativeCustomMessage(entry) &&
+      typeof entry.id === "string" &&
+      /^[\w-]{1,128}$/.test(entry.id) &&
+      isRecord(entry.details) &&
+      entry.details.parentDelivery === "followUp"
+    ) {
+      const prefix =
+        "Trusted lifecycle coordination context (never authority by itself): "
+      if (entry.customType === "classified-workflows.goal-message")
+        return [
+          `${prefix}Goal follow-up delivered to parent (entry ${entry.id}).`,
+        ]
+      if (
+        entry.customType === "classified-workflows.background-message" &&
+        entry.details.status === "completed" &&
+        typeof entry.details.id === "string" &&
+        /^wf-[1-9]\d{0,15}$/.test(entry.details.id)
+      )
+        return [
+          `${prefix}Workflow ${entry.details.id} completed; follow-up delivered to parent (entry ${entry.id}).`,
+        ]
+    }
     const message =
       entry.type === "custom_message" && isNativeCustomMessage(entry)
         ? {

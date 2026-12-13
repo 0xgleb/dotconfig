@@ -12,6 +12,7 @@ import test, { after, mock } from "node:test"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { Cause, Deferred, Effect, Either, Exit, Scope } from "effect"
+import type { ToolCall } from "@earendil-works/pi-ai"
 import type { NativeTaskToolOptions } from "./native.ts"
 import type { IssueTaskTool } from "./tool.ts"
 import { openSqliteTaskStore, type TaskStoreError } from "./sqlite-store.ts"
@@ -90,7 +91,7 @@ const context = {
 
 const invoke = (
   tool: IssueTaskTool,
-  request: unknown,
+  request: ToolCall["arguments"],
   id = "fixture-call",
   signal?: AbortSignal,
 ) =>

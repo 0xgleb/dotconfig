@@ -107,6 +107,20 @@
             touch $out
           '';
 
+      piExtensionTypecheck =
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          unstable = import inputs.nixpkgs-unstable {
+            inherit system;
+            config.allowUnfree = true;
+          };
+        in
+        import ./scripts/pi-extension-typecheck.nix {
+          inherit pkgs;
+          piHost = import ./ai/pi/host/managed-pi.nix unstable;
+        };
+
       codexSystemCryptoCheck =
         system:
         let
@@ -163,12 +177,15 @@
           };
         in
         {
+          pi-extension-typecheck = piExtensionTypecheck "aarch64-darwin";
           pi-transcript-preview = import ./ai/pi/host/with-transcript-clocks.nix inputs.nixpkgs-unstable.legacyPackages.aarch64-darwin.pi-coding-agent;
           jf = import ./nushell/jf.nix {
             inherit pkgs;
             metagendaFj = pkgs.callPackage ./nushell/fj/portable { };
           };
         };
+
+      packages.x86_64-linux.pi-extension-typecheck = piExtensionTypecheck "x86_64-linux";
 
       checks.aarch64-darwin =
         let
@@ -206,6 +223,7 @@
         in
         {
           git-hooks = gitHooks.aarch64-darwin;
+          pi-extension-typecheck = piExtensionTypecheck "aarch64-darwin";
           codex-system-crypto = codexSystemCryptoCheck "aarch64-darwin";
 
           atuin-darwin =
@@ -401,6 +419,7 @@
                   ai/pi/extensions/remote-control/agent-identity.test.ts \
                   ai/pi/extensions/auto-reload/index.test.ts \
                   ai/pi/extensions/auto-reload/local-failures.test.ts \
+                  ai/pi/extensions/classified-workflows/workflow-completion-delivery.test.ts \
                   ai/pi/extensions/classified-workflows/workflow-events.test.ts \
                   ai/pi/extensions/disk-pressure/index.test.ts \
                   ai/pi/extensions/disk-pressure/local-failures.test.ts \
@@ -431,9 +450,12 @@
               '';
         };
 
-      checks.x86_64-linux.codex-system-crypto = codexSystemCryptoCheck "x86_64-linux";
-      checks.x86_64-linux.git-hooks = gitHooks.x86_64-linux;
-      checks.x86_64-linux.fj-workflow = fjWorkflowCheck "x86_64-linux";
+      checks.x86_64-linux = {
+        codex-system-crypto = codexSystemCryptoCheck "x86_64-linux";
+        git-hooks = gitHooks.x86_64-linux;
+        fj-workflow = fjWorkflowCheck "x86_64-linux";
+        pi-extension-typecheck = piExtensionTypecheck "x86_64-linux";
+      };
 
       devShells = nixpkgs.lib.genAttrs hookSystems (
         system:

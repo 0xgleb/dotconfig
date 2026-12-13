@@ -1,6 +1,7 @@
 import { alignChromeLine } from "../shared/chrome.ts"
 import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
+import type { AgentToolResult } from "@earendil-works/pi-agent-core"
 import { resumeWorkers, resumeOutcomeText } from "./resume.ts"
 import type {
   ExtensionAPI,
@@ -261,7 +262,11 @@ export default function remoteControl(
     description:
       "Deliver the real interactive Boulder CABA tracker card directly to the owner's Telegram.",
     parameters: Type.Object({}, { additionalProperties: false }),
-    async execute() {
+    async execute(): Promise<
+      AgentToolResult<
+        { outcome: "delivered" } | { outcome: "undelivered"; reason: string }
+      >
+    > {
       const delivery = await run(deliverCabaCardRelay())
       if (Either.isLeft(delivery)) {
         const reason = safeDeliveryError(delivery.left)

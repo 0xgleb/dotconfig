@@ -10,6 +10,21 @@ import { maskLiteralNonPathArguments } from "./non-path-arguments.ts"
 
 export type Boundary = "spawn" | "action" | "return" | "tool-result"
 
+interface Rejection {
+  /** Operation and target in ordinary language. */
+  readonly action: string
+  /** What prevents the operation. */
+  readonly category: "evidence" | "permission" | "prohibition"
+  /** Applicable requirement, without internal policy jargon. */
+  readonly rule: string
+  /** Safe facts supporting the decision. */
+  readonly evidence: readonly string[]
+  /** Unmet prerequisite or restriction. */
+  readonly missing: string
+  /** Permitted remedy or explanation of why none exists. */
+  readonly resolution: string
+}
+
 export type Decision =
   | {
       verdict: "allow"
@@ -19,10 +34,18 @@ export type Decision =
     }
   | {
       verdict: "remediate"
+      /** Structured explanation for current classifiers. */
+      rejection?: Rejection
       reason: string
       source: "classifier"
     }
-  | { verdict: "block"; reason: string; source: "deterministic" | "classifier" }
+  | {
+      verdict: "block"
+      /** Structured explanation for current classifiers. */
+      rejection?: Rejection
+      reason: string
+      source: "deterministic" | "classifier"
+    }
 
 export interface ToolRequest {
   boundary: "action"
@@ -661,7 +684,15 @@ export const deterministicDecision = (
   ) {
     return {
       verdict: "block",
-      reason: "Protected credential or secret-bearing path",
+      reason: "The request includes a protected path.",
+      rejection: {
+        action: request.toolName,
+        category: "prohibition",
+        rule: "Credential and secret files are private.",
+        evidence: [],
+        missing: "The protected path cannot be accessed.",
+        resolution: "Choose a non-sensitive source for the information.",
+      },
       source: "deterministic",
     }
   }
@@ -944,6 +975,24 @@ export function deterministicToolResultDecision(
     : null
 }
 
+const explanationLine = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.trim().length > 0 &&
+  value.length <= 320 &&
+  !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)
+
+const validRejection = (value: unknown): value is Rejection =>
+  isRecord(value) &&
+  (value.category === "evidence" ||
+    value.category === "permission" ||
+    value.category === "prohibition") &&
+  [value.action, value.rule, value.missing, value.resolution].every(
+    explanationLine,
+  ) &&
+  Array.isArray(value.evidence) &&
+  value.evidence.length <= 3 &&
+  value.evidence.every(explanationLine)
+
 export function parseClassifierDecision(text: string): Decision {
   try {
     const parsed: unknown = JSON.parse(text.trim())
@@ -959,7 +1008,19 @@ export function parseClassifierDecision(text: string): Decision {
         normalizedReason.length > 0 &&
         normalizedReason.length <= 2_000
       ) {
-        return { verdict, reason: normalizedReason, source: "classifier" }
+        if (parsed.rejection === undefined)
+          return { verdict, reason: normalizedReason, source: "classifier" }
+        if (
+          verdict !== "allow" &&
+          validRejection(parsed.rejection) &&
+          explanationLine(reason)
+        )
+          return {
+            verdict,
+            reason: normalizedReason,
+            source: "classifier",
+            rejection: parsed.rejection,
+          }
       }
     }
   } catch {

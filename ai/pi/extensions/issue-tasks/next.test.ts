@@ -15,7 +15,7 @@ import { openSqliteTaskStore, type SqliteTaskStore } from "./sqlite-store.ts"
 const run = Effect.runPromise
 const repository = "owner/repository"
 const issue = (number: number) => ({ repository, number })
-const query = { repository, project: "personal" }
+const query = { repository, project: "personal" as const }
 const priorityId = "PVTF_lAHOAl_tIc4BpO1UzhnrZvE"
 const effortId = "PVTF_lAHOAl_tIc4BpO1UzhnrY5k"
 const pageInfo = { hasNextPage: false, endCursor: null }

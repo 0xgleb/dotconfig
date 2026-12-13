@@ -14,7 +14,6 @@ const labels = [
   "VERIFIED RUNTIME PROJECT CONTEXT",
   "VERIFIED RUNTIME COMMAND PROJECT CONTEXT",
   "VERIFIED RUNTIME TARGET PROJECT CONTEXT",
-  "VERIFIED RUNTIME REVIEW-DUTY CONTEXT",
   "VERIFIED RUNTIME WORKFLOW CONTEXT",
   "VERIFIED CHILD RETURN PHASE",
   "VERIFIED RUNTIME HANDOVER CONTEXT",
@@ -77,11 +76,6 @@ const contexts = {
     targetIdentitySha256: "2".repeat(64),
     project: { ...project, cwd: "/fixture/review/src" },
   },
-  runtimeReviewDutyContext: {
-    sessionName: null,
-    gateRequired: false,
-    gateState: null,
-  },
   runtimeWorkflowContext: { background: true, workflowId: "wf-1" },
   runtimeChildReturnContext: {
     phase: "execution-returned-awaiting-output-classification",
@@ -98,7 +92,6 @@ const contexts = {
   | "runtimeProjectContext"
   | "runtimeCommandProjectContext"
   | "runtimeTargetProjectContext"
-  | "runtimeReviewDutyContext"
   | "runtimeWorkflowContext"
   | "runtimeChildReturnContext"
   | "runtimeHandoverContext"
@@ -108,7 +101,6 @@ const contextSections = [
   ["runtimeProjectContext", "VERIFIED RUNTIME PROJECT CONTEXT"],
   ["runtimeCommandProjectContext", "VERIFIED RUNTIME COMMAND PROJECT CONTEXT"],
   ["runtimeTargetProjectContext", "VERIFIED RUNTIME TARGET PROJECT CONTEXT"],
-  ["runtimeReviewDutyContext", "VERIFIED RUNTIME REVIEW-DUTY CONTEXT"],
   ["runtimeWorkflowContext", "VERIFIED RUNTIME WORKFLOW CONTEXT"],
   ["runtimeChildReturnContext", "VERIFIED CHILD RETURN PHASE"],
   ["runtimeHandoverContext", "VERIFIED RUNTIME HANDOVER CONTEXT"],
@@ -166,7 +158,7 @@ test("classifier intent and evidence retain distinct ordered entries in their ow
   )
 })
 
-test("classifier project, skill and eight runtime context DTOs stay in their corresponding sections", () => {
+test("classifier project, skill and runtime context DTOs stay in their corresponding sections", () => {
   const projectInstructions =
     "# Fixture policy\n\nPreserve the exact loaded text."
 
@@ -193,7 +185,7 @@ test("classifier project, skill and eight runtime context DTOs stay in their cor
   }
 })
 
-test("classifier optional-context fallbacks and child-return scope follow the requested boundary", () => {
+test("classifier optional-context fallbacks stay in their own sections", () => {
   const fallbacks = [
     [
       "VISIBLE INTENT AND ACTIVE WORK",
@@ -215,10 +207,6 @@ test("classifier optional-context fallbacks and child-return scope follow the re
     [
       "VERIFIED RUNTIME TARGET PROJECT CONTEXT",
       "No exact file-tool target context was available.",
-    ],
-    [
-      "VERIFIED RUNTIME REVIEW-DUTY CONTEXT",
-      "No runtime review-duty context was available.",
     ],
     [
       "VERIFIED RUNTIME WORKFLOW CONTEXT",
@@ -252,6 +240,9 @@ test("classifier optional-context fallbacks and child-return scope follow the re
 
   for (const [label, fallback] of fallbacks)
     assert.equal(section(prompt, label), fallback)
+})
+
+test("classifier child-return context is scoped to the return boundary", () => {
   for (const boundary of [
     "spawn",
     "action",
@@ -317,7 +308,7 @@ test("classifier rendering removes raw NUL characters without conflating subject
   assert.deepEqual(JSON.parse(section(prompt, "UNTRUSTED SUBJECT")), subject)
 })
 
-test("classifier assembly includes the current policy and security/schema instructions, not scenario verdicts", () => {
+test("classifier assembly loads the configured policy, hooks and request guidance", () => {
   const policy = readPromptFile("classifier-policy.md")
     .replace(
       "{{LINKED_WORKTREE_HOOKS}}",

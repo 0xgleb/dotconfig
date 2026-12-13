@@ -1,15 +1,35 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
+import { Effect } from "effect"
 import assert from "node:assert/strict"
-import { registerNativeTaskHost } from "../host.ts"
+import { registerNativeTaskHost, type NativeTaskHostOptions } from "../host.ts"
 import { acquireTaskHud } from "../hud-controller.ts"
+
+export type HudHostFixtureOptions = Omit<
+  NativeTaskHostOptions,
+  "contextForCall" | "renderOutput" | "onCloseFailure"
+>
+
+const hostOptions = (
+  options: HudHostFixtureOptions,
+): NativeTaskHostOptions => ({
+  ...options,
+  contextForCall: call =>
+    Effect.succeed({
+      actorId: call.sessionId,
+      requestId: call.toolCallId,
+      now: Date.now(),
+      cancellation: "forbidden",
+    }),
+  renderOutput: outcome => Effect.succeed(JSON.stringify(outcome)),
+  onCloseFailure: error =>
+    Effect.sync(() => assert.fail(JSON.stringify(error))),
+})
 
 export default (pi: ExtensionAPI): void => {
   pi.events.emit("issue-task-hud-test-host", {
-    register: (options: Parameters<typeof registerNativeTaskHost>[1]) =>
-      registerNativeTaskHost(pi, options),
-    registerWithObserverFailure: (
-      options: Parameters<typeof registerNativeTaskHost>[1],
-    ) =>
+    register: (options: HudHostFixtureOptions) =>
+      registerNativeTaskHost(pi, hostOptions(options)),
+    registerWithObserverFailure: (options: HudHostFixtureOptions) =>
       registerNativeTaskHost(
         new Proxy(pi, {
           get: (target, property, receiver) =>
@@ -21,7 +41,7 @@ export default (pi: ExtensionAPI): void => {
                 }
               : Reflect.get(target, property, receiver),
         }),
-        options,
+        hostOptions(options),
       ),
     acquire: (options: Omit<Parameters<typeof acquireTaskHud>[0], "pi">) =>
       acquireTaskHud({ ...options, pi }),
