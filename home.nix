@@ -411,7 +411,7 @@ in
   launchd.agents.pieceOfPiTelegram =
     lib.mkIf (isDarwin && builtins.pathExists ./secrets/metagenda-telegram-token.age)
       {
-        enable = true;
+        enable = false;
         config = {
           ProgramArguments = [ "${pieceOfPiTelegram}/bin/piece-of-pi-telegram" ];
           EnvironmentVariables = {
