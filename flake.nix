@@ -418,6 +418,7 @@
                   ai/pi/extensions/remote-control/agent-identity.test.ts \
                   ai/pi/extensions/auto-reload/index.test.ts \
                   ai/pi/extensions/auto-reload/local-failures.test.ts \
+                  ai/pi/extensions/classified-workflows/workflow-completion-delivery.test.ts \
                   ai/pi/extensions/classified-workflows/workflow-events.test.ts \
                   ai/pi/extensions/disk-pressure/index.test.ts \
                   ai/pi/extensions/disk-pressure/local-failures.test.ts \
