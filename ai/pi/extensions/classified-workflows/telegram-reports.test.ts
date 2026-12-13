@@ -28,12 +28,21 @@ test("an unavailable transport, rejected send and uncertain send remain distinct
     async () => undefined,
   )
   assert.equal(missing.outcome, "undelivered")
-  for (const reason of ["target-unauthorized", "commit-unknown"]) {
+  for (const reason of [
+    "runtime-unavailable",
+    "target-unavailable",
+    "target-unauthorized",
+    "commit-unknown",
+  ]) {
     const result = await deliverReviewedReport("Report", signal, async () => ({
       async sendTelegramView() {
         return { ok: false, reason }
       },
     }))
+    if (reason !== "commit-unknown") {
+      assert.ok(result.outcome === "undelivered")
+      assert.ok(result.reason.includes(reason), result.reason)
+    }
     assert.equal(
       result.outcome,
       reason === "commit-unknown" ? "uncertain" : "undelivered",
