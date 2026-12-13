@@ -7,8 +7,130 @@ const load = name =>
   import(pathToFileURL(resolve(process.argv[2], `dist/lib/${name}.js`)).href)
 const commands = await load("commands")
 const polling = await load("lifecycle")
+const delivery = await load("delivery")
+const bindings = await load("bindings")
 
-test("confirmed disconnect survives a reload", async () => {
+for (const outcome of ["success", "failure", "cancelled"]) {
+  test(`automatic ${outcome} updates local observers without publishing`, async () => {
+    const hooks = new Map()
+    const state = []
+    const activity = []
+    const published = []
+    const target = { chatId: 42, threadId: 7 }
+    bindings.registerTelegramLifecycleRuntimeHooks({
+      pi: { on: (name, handler) => hooks.set(name, handler) },
+      publicationRuntime: {
+        capture: () => ({ target, isCurrent: () => true }),
+        enqueue: async task => {
+          published.push(task)
+          await task()
+        },
+      },
+      activeTurnRuntime: { get: () => undefined },
+      lifecycle: { setCompactionInProgress: value => state.push(value) },
+      activityRuntime: {
+        onCompactionStart: reason => activity.push(reason),
+        onCompactionEnd: () => activity.push("end"),
+        onCompactionAbandoned: () => activity.push("abandoned"),
+      },
+      updateStatus() {},
+      deferredQueueDispatchRuntime: { request() {} },
+      canSendAgentActivity: () => false,
+      sendMarkdownReply: async (...args) => published.push(args),
+      sendTextReply: async (...args) => published.push(args),
+      modelContextAvailabilityRuntime: { reconcile() {} },
+      configStore: {},
+      typing: {},
+      telegramQueueStore: {},
+      modelSwitchController: {},
+      previewRuntime: {},
+      buttonActionStore: {},
+      abort: {},
+      promptDispatchRuntime: {},
+    })
+    const ctx = { mode: "tui" }
+    await hooks.get("session_before_compact")({ reason: "threshold" }, ctx)
+    const event =
+      outcome === "success" ? "session_compact" : "session_compact_failed"
+    await hooks.get(event)(
+      { reason: "threshold", aborted: outcome === "cancelled" },
+      ctx,
+    )
+    assert.deepEqual(state, [true, false])
+    assert.deepEqual(activity, [
+      "threshold",
+      outcome === "success" ? "end" : "abandoned",
+    ])
+    assert.deepEqual(published, [])
+  })
+}
+
+test("Threaded Mode routes instance delivery only to assigned topics", () => {
+  const resolveTarget = delivery.resolveTelegramDeliveryInstanceTarget
+  const view = {
+    canDeliver: true,
+    ownsDirect: true,
+    threaded: true,
+    allowedChatId: 42,
+    liveTargets: [],
+  }
+  const topic = { chatId: 42, threadId: 7 }
+  assert.equal(resolveTarget(view), undefined)
+  assert.equal(
+    resolveTarget({ ...view, leaderTarget: { chatId: 42 } }),
+    undefined,
+  )
+  assert.equal(delivery.resolveTelegramDeliveryAggregateTarget(view), undefined)
+  assert.deepEqual(resolveTarget({ ...view, leaderTarget: topic }), topic)
+  assert.deepEqual(
+    resolveTarget({ ...view, ownsDirect: false, followerTarget: topic }),
+    topic,
+  )
+  assert.equal(
+    resolveTarget({ ...view, canDeliver: false, leaderTarget: topic }),
+    undefined,
+  )
+})
+
+test("startup and session replacement use one locked reconnect per generation", async () => {
+  const ctx = {
+    mode: "tui",
+    cwd: "/fixture",
+    sessionManager: { getSessionFile: () => "/session", getEntries: () => [] },
+  }
+  let generation = 1
+  let starts = 0
+  let ready = 0
+  const runtime = polling.createTelegramConnectionLifecycle({
+    intent: polling.createTelegramConnectionIntentRuntime({ store: {} }),
+    getGeneration: () => generation,
+    isCurrent: current => current === ctx,
+    getProfileName: () => undefined,
+    isConnected: () => true,
+    activateProfile: () => true,
+    start: async (current, check) => {
+      assert.equal(current, ctx)
+      check()
+      starts++
+      return { ok: true }
+    },
+    recordError: assert.fail,
+  })
+  const connected = () => ready++
+  for (const reason of ["startup", "reload", "resume", "new", "fork"]) {
+    const run = runtime.prepare({ reason }, ctx)()
+    await run(connected)
+    await run(connected)
+    generation++
+  }
+  const stale = runtime.prepare({ reason: "reload" }, ctx)()
+  generation++
+  await stale(connected)
+  assert.equal(starts, 5)
+  assert.equal(ready, 5)
+})
+
+test("confirmed disconnect writes the session opt-out", async () => {
   const entries = []
   const handlers = new Map()
   commands.registerTelegramBridgeCommands(
