@@ -338,7 +338,7 @@ const clampLine = (line: string, width: number): string => {
   const maxWidth = Math.max(1, width)
   return visibleWidth(line) <= maxWidth
     ? line
-    : truncateToWidth(line, maxWidth, "…")
+    : truncateToWidth(line, maxWidth, "…").replace(/\x1b\[0m/gu, "\x1b[39m")
 }
 
 const wrapBlock = (text: string, width: number): string[] => {
@@ -531,12 +531,12 @@ const formatBlockedCompactLine = (
     const shownTitle =
       visibleWidth(cleanTitle) <= titleBudget
         ? cleanTitle
-        : truncateToWidth(cleanTitle, titleBudget, "…")
+        : clampLine(cleanTitle, titleBudget)
     const reasonBudget = Math.max(4, available - visibleWidth(shownTitle))
     const shownReason =
       visibleWidth(cleanReason) <= reasonBudget
         ? cleanReason
-        : truncateToWidth(cleanReason, reasonBudget, "…")
+        : clampLine(cleanReason, reasonBudget)
     return {
       line: clampLine(
         prefix +
@@ -1148,7 +1148,13 @@ const renderSavedCompact = (
       continue
     }
 
-    lines.push(clampLine(theme.fg("muted", issueKey(group.issue)), width))
+    const issue = theme.fg("muted", issueKey(group.issue))
+    const combined = `${lines[0]}${theme.fg("muted", " · ")}${issue}`
+    if (groups.length === 1 && visibleWidth(combined) <= width) {
+      lines[0] = combined
+    } else {
+      lines.push(clampLine(issue, width))
+    }
     for (const item of toShow) {
       lines.push(formatSavedChangeCompactLine(item, theme, width))
     }

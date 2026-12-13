@@ -217,7 +217,10 @@ test("completed writes group by issue, avoid double-counting additions as edits,
   ]
 
   const compact = render(outcome, { displayTasks })
-  assert.match(compact, /Tasks · 4 added/)
+  assert.match(
+    compact.split("\n")[0]!,
+    /Tasks · 4 added · 0xgleb\/dotconfig#228/,
+  )
   assert.doesNotMatch(compact, /edited|changed/)
   assert.doesNotMatch(compact, /do not resubmit/i)
   assert.doesNotMatch(compact, /revision 4/)
@@ -453,6 +456,7 @@ test("compact rows truncate visibly without wrapping at narrow widths and apply 
     assert.equal(taskRows.length, 3)
     assert.ok(lines.length <= 6)
     assert.ok(lines.every(line => visibleWidth(line) <= width))
+    assert.doesNotMatch(lines.join("\n"), /\x1b\[0m/u)
     assert.match(taskRows[0]!, /^● .*…/)
     assert.match(taskRows[1]!, /^! .*blocked:/)
     assert.match(taskRows[2]!, /^○ .*…/)
