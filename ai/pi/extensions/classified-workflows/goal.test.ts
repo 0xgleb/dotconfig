@@ -341,6 +341,65 @@ test("a goal holds after its automatic follow-up budget is consumed", () => {
   assert.equal(Reflect.get(restoreGoal(second, 4_000), "held"), true)
 })
 
+test("held evaluation distinguishes a short interactive answer from transcript text", () => {
+  const reply = { text: "yes", reason: "Approve enabling topics?" }
+  const prompt = buildGoalEvaluatorPrompt(
+    active.condition,
+    ["assistant: yes"],
+    reply,
+  )
+  assert.ok(prompt.includes(JSON.stringify(reply)))
+  assert.match(prompt, /"resume":boolean/)
+  assert.doesNotMatch(
+    buildGoalEvaluatorPrompt(active.condition, []),
+    /"resume":boolean/,
+  )
+})
+
+test("only a matching owner reply renews a held goal's single follow-up", () => {
+  const held = {
+    ...active,
+    held: true,
+    followUpReserved: true,
+    creditedTasks: ["task-a"],
+  }
+  const result = applyGoalEvaluation(
+    held,
+    parseGoalEvaluation(
+      JSON.stringify({
+        met: false,
+        blocked: false,
+        resume: true,
+        reason: "Owner approved the pending operation",
+      }),
+    ),
+    50,
+    4000,
+  )
+  assert.deepEqual(result, {
+    ...active,
+    creditedTasks: ["task-a"],
+    turns: 3,
+    tokens: 350,
+    followUpReserved: true,
+    lastReason: "Owner approved the pending operation",
+  })
+  assert.ok(result.status === "active")
+  const repeated = applyGoalEvaluation(
+    result,
+    { status: "valid", met: false, reason: "Still pending" },
+    1,
+    5000,
+  )
+  assert.ok(repeated.status === "active" && repeated.held)
+  for (const resume of [false, undefined, "true", 1]) {
+    const unrelated = parseGoalEvaluation(
+      JSON.stringify({ met: true, reason: "Other work", resume }),
+    )
+    assert.equal(applyGoalEvaluation(held, unrelated, 50, 4000), held)
+  }
+})
+
 test("active goals restore while terminal goals stay terminal", () => {
   assert.deepEqual(restoreGoal(active, 5_000), {
     status: "active",
