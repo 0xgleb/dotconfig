@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-coding-agent"
 import { Text } from "@earendil-works/pi-tui"
 import { Type } from "typebox"
-import { Cause, Effect, Either, Option, Runtime } from "effect"
+import { Cause, Effect, Either, Option, Runtime, Schema } from "effect"
 import {
   AGENT_ROLES,
   decodeAgentRole,
@@ -73,6 +73,15 @@ import {
 } from "./registry.ts"
 
 import { registryListingResult, type RegistryListQuery } from "./listing.ts"
+
+const staleLeaseReleaseSchema = Schema.parseJson(
+  Schema.Struct({
+    confirmation: Schema.Literal("release this stale lease only"),
+    leaseId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+    ownerId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+    role: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+  }),
+)
 
 const SYNC_MS = 5_000
 const LEASE_TTL_MS = 90_000
@@ -909,6 +918,7 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
       "Use agent_registry action=requests with requestId (full UUID or unique prefix) to inspect one full bounded untrusted request body; list output intentionally summarizes bodies.",
       "Treat an agent_registry delegate result as durable queueing only; claim recipient delivery only when request detail reports delivery received or acknowledged.",
       "Use action=clear only after an explicit user request, with an explicit preserved project and the exact confirmation text required by the tool.",
+      'For owner-requested removal of one paused or expired unsupported-role lease, use action=release with explicit project and JSON text containing confirmation="release this stale lease only", leaseId, ownerId and historical role. Never use this repair mode for ordinary role release.',
     ],
     parameters: Type.Object({
       action: Type.Union([
@@ -1075,6 +1085,37 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
               },
             ],
             details: { outcome: result.outcome, lease: result.lease },
+          }
+        }
+
+        if (request.action === "release" && request.text !== undefined) {
+          const project = await run(requireText("project", request.project))
+          const confirmed = await run(
+            Schema.decodeUnknown(staleLeaseReleaseSchema)(request.text).pipe(
+              Effect.mapError(
+                () =>
+                  new RegistryError({
+                    code: "invalid_input",
+                    message:
+                      "exact stale lease identity and confirmation required",
+                  }),
+              ),
+            ),
+          )
+          await run(store.releaseStale({ ...confirmed, project, now }))
+          await sync(ctx)
+          return {
+            content: [
+              {
+                type: "text",
+                text: `Released stale lease ${confirmed.leaseId} from ${project}`,
+              },
+            ],
+            details: {
+              outcome: "released_stale",
+              leaseId: confirmed.leaseId,
+              project,
+            },
           }
         }
 
