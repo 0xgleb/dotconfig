@@ -64,13 +64,15 @@ the current branch.
 Use GitButler in verified managed main worktrees and plain Git elsewhere. Follow
 the mandatory whole-workspace publication rule in `GLOBAL_AGENTS.md`;
 repository-local defaults do not override it. Detect topology before selecting
-stack mode (same detection as `/review-sweep`):
+stack mode (same detection as `/review-sweep`). Reuse a topology check for this
+checkout if already verified; compare the absolute Git directories rather than
+listing worktrees:
 
 ```bash
-repo_root=$(git rev-parse --show-toplevel)
-git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
-main_root=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -n1)
-if [ "$repo_root" != "$main_root" ]; then tool=none
+repo_root=$(git rev-parse --show-toplevel) || exit 1
+git_dir=$(git rev-parse --absolute-git-dir) || exit 1
+git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+if [ "$git_dir" != "$git_common_dir" ]; then tool=none
 elif [ -d "$git_common_dir/gitbutler" ]; then
   current_branch=$(git symbolic-ref --quiet --short HEAD) || {
     echo "Cannot establish the current branch; stop before choosing a workflow."
@@ -100,13 +102,13 @@ branch.
 
 ### Stack adapter
 
-| Adapter operation          | GitButler managed main worktree                                                    |
-| -------------------------- | ---------------------------------------------------------------------------------- |
-| ready check                | verified main worktree on a `gitbutler/*` workspace branch (`but status` succeeds) |
-| advance to next branch     | none — virtual branches are applied together                                       |
-| scope one branch's diff    | Git diff between verified parent/head SHAs                                         |
-| absorb fixes into a branch | `but absorb <branch>` (`--dry-run` first)                                          |
-| return to start            | none                                                                               |
+| Adapter operation          | GitButler managed main worktree                                                           |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| ready check                | verified main worktree on a `gitbutler/*` workspace branch (`but status --json` succeeds) |
+| advance to next branch     | none — virtual branches are applied together                                              |
+| scope one branch's diff    | Git diff between verified parent/head SHAs                                                |
+| absorb fixes into a branch | `but absorb <branch>` (`--dry-run` first)                                                 |
+| return to start            | none                                                                                      |
 
 `but` is provided by the repo's flake/devenv — if it is not on `PATH`, invoke it
 as `direnv exec "$repo_root" but …` for every `but` call. Never run `but setup`
@@ -122,11 +124,12 @@ patch and manifest, resolve the review artifact root and complete step 1's
 directory-ignore preflight, including accounting for an owned repair. Do not
 defer this preflight until after saving the initial patch.
 
-1. Confirm workspace mode: `but status` must succeed (you are on a `gitbutler/*`
-   workspace branch). If it fails with "Setup required" or similar, **stop and
-   tell the user to enter GitButler workspace mode first**.
-2. Enumerate the applied series bottom→top from JSON (`but status -j`); confirm
-   field names with `but status -h` before relying on them — do not guess.
+1. Run `but status --json` once. If it fails, preserve its diagnostic and stop.
+   If it reports "Setup required" or similar, tell the user to enter GitButler
+   workspace mode first.
+2. Reuse that JSON to enumerate the applied series bottom→top. Confirm the
+   fields against the installed CLI's output or documentation before relying on
+   them.
 3. For each branch, resolve its current name, head SHA and parent SHA from
    current GitButler metadata and verify those identities with Git. The parent
    is the preceding series entry or the verified stack base; never guess trunk
