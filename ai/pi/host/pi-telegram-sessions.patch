@@ -260,3 +260,21 @@
        const generation = deps.getGeneration();
        const isCurrent = () =>
          deps.intent.isActive(intent.id) &&
+--- a/lib/delivery.ts
++++ b/lib/delivery.ts
+@@ -1332,9 +1332,12 @@
+   view: TelegramDeliveryTargetPolicyView,
+ ): TelegramDeliveryTarget | undefined {
+   if (!view.canDeliver) return undefined;
+-  const target = view.followerTarget ?? view.leaderTarget ??
+-    (view.allowedChatId === undefined ? undefined : { chatId: view.allowedChatId });
+-  return target && (!isThreadedDelivery(view) || target.threadId !== undefined) ? target : undefined;
++  const target = view.ownsDirect ? view.leaderTarget : view.followerTarget;
++  if (!target || target.chatId !== view.allowedChatId ||
++      !Number.isSafeInteger(target.chatId) || target.chatId <= 0 ||
++      target.threadId === undefined || !Number.isSafeInteger(target.threadId) ||
++      target.threadId <= 0) return undefined;
++  return target;
+ }
+ 
+ /** @internal */

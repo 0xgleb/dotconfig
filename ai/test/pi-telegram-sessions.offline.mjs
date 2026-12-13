@@ -65,6 +65,32 @@ for (const outcome of ["success", "failure", "cancelled"]) {
   })
 }
 
+test("instance delivery never falls back to the shared chat or another session", () => {
+  const resolveTarget = delivery.resolveTelegramDeliveryInstanceTarget
+  const view = {
+    canDeliver: true,
+    ownsDirect: true,
+    threaded: false,
+    allowedChatId: 42,
+    liveTargets: [],
+  }
+  const topic = { chatId: 42, threadId: 7 }
+  assert.equal(resolveTarget(view), undefined)
+  for (const leaderTarget of [
+    { chatId: 42 },
+    { ...topic, chatId: 43 },
+    { ...topic, threadId: 0 },
+    { ...topic, threadId: 1.5 },
+    { ...topic, threadId: Number.MAX_SAFE_INTEGER + 1 },
+  ])
+    assert.equal(resolveTarget({ ...view, leaderTarget }), undefined)
+  assert.equal(resolveTarget({ ...view, followerTarget: topic }), undefined)
+  assert.equal(
+    resolveTarget({ ...view, ownsDirect: false, leaderTarget: topic }),
+    undefined,
+  )
+})
+
 test("Threaded Mode routes instance delivery only to assigned topics", () => {
   const resolveTarget = delivery.resolveTelegramDeliveryInstanceTarget
   const view = {
