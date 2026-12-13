@@ -15,6 +15,7 @@ import {
 import { Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui"
 import { Effect, Either } from "effect"
 import { Type } from "typebox"
+import { decisionAudit } from "./decision-audit.ts"
 import { registerGitHookAuthority } from "./hook-authority.ts"
 import { registerWorkManager } from "./manager.ts"
 import {
@@ -285,6 +286,8 @@ interface PiProcessResult {
   exitCode: number
   output: string
   usageTokens: number
+  /** True for an explicit zero in provider usage. */
+  reportedZero?: true
   stopReason?: string
   errorMessage?: string
   diagnostic?: string
@@ -426,6 +429,7 @@ async function runPi(
         exitCode,
         output: summary.output,
         usageTokens: summary.usageTokens,
+        ...(summary.reportedZero ? { reportedZero: true } : {}),
         ...(summary.stopReason !== undefined
           ? { stopReason: summary.stopReason }
           : {}),
@@ -653,6 +657,7 @@ const classify = async (
   ctx: Pick<ExtensionContext, "cwd" | "model">,
   signal?: AbortSignal,
   onActivity?: (active: boolean) => void,
+  trace?: ReturnType<ReturnType<typeof decisionAudit>["begin"]>,
 ): Promise<Decision> => {
   onActivity?.(true)
   try {
@@ -683,6 +688,7 @@ const classify = async (
       try {
         attemptsStarted += 1
         const candidate = candidates[Math.min(attempt, candidates.length - 1)]
+        const recordUsage = trace?.attempt(candidate)
         const result = await runPi(
           [
             "--mode",
@@ -707,6 +713,11 @@ const classify = async (
           undefined,
           undefined,
           undefined,
+        )
+        recordUsage?.(
+          result.usageTokens || result.reportedZero
+            ? result.usageTokens
+            : undefined,
         )
         if (
           result.exitCode === 0 &&
@@ -1050,6 +1061,27 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   let detachableForegroundWorkflow: DetachableForegroundWorkflow | undefined
   registerWorkManager(pi)
 
+  const audit = decisionAudit()
+  const auditHash = (value: string) =>
+    createHash("sha256").update(value).digest("hex").slice(0, 16)
+  const deterministicPolicy = auditHash(deterministicDecision.toString())
+  pi.registerCommand("classifier-audit", {
+    description:
+      "Inspect the last five classifier decisions or one ID in this session",
+    handler: async args => {
+      pi.sendMessage(
+        {
+          customType: "classifier-audit",
+          content:
+            audit.inspect(args.trim()) ||
+            "No matching classifier decision in this session.",
+          display: true,
+        },
+        { triggerTurn: false },
+      )
+    },
+  })
+
   const classifyWithActivity = (
     request: ClassificationRequest,
     ctx: Pick<
@@ -1075,6 +1107,14 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       ctx.getSystemPrompt(),
       projectContexts,
     )
+    const policyHash = auditHash(
+      buildClassifierPrompt(request).split("\nBOUNDARY:")[0] ?? "",
+    )
+    const trace = audit.begin(
+      request.boundary,
+      policyHash,
+      (request.evidence ?? []).slice(-12).map(auditHash),
+    )
     return withGitHookAuthority(
       {
         ...request,
@@ -1099,8 +1139,12 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
             }
             pi.events.emit(ACTIVITY_PHASE_EVENT, event)
           },
+          trace,
         ),
-    )
+    ).then(decision => {
+      trace.finish(decision)
+      return decision
+    })
   }
 
   const formatDuration = (
@@ -2347,6 +2391,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   })
 
   pi.on("session_shutdown", (_event, ctx) => {
+    audit.clear()
     workflowLifecycleActive = false
     workflowSession.abort(new Error("Pi workflow session closed."))
     latestCtx = undefined
@@ -2543,6 +2588,8 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       cwd: ctx.cwd,
       agentArtifacts: artifactPaths(artifactProvenance),
     })
+    if (deterministic)
+      audit.begin("action", deterministicPolicy, []).finish(deterministic)
     if (deterministic?.verdict === "block") {
       reportHeadlessClassifierBlock(ctx, "action", deterministic.reason)
       return resolveActionDecision(deterministic)

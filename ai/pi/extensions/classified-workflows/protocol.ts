@@ -3,6 +3,8 @@ import { Data, Effect } from "effect"
 export interface PiProcessSummary {
   output: string
   usageTokens: number
+  /** Distinguishes an explicitly reported zero from missing usage. */
+  reportedZero?: true
   stopReason?: string | undefined
   errorMessage?: string | undefined
 }
@@ -121,6 +123,7 @@ export const piProcessProgressFromJsonLine = (
 export function summarizePiJsonLines(lines: string[]): PiProcessSummary {
   let output = ""
   let usageTokens = 0
+  let reportedZero = false
   let stopReason: string | undefined
   let errorMessage: string | undefined
 
@@ -151,6 +154,8 @@ export function summarizePiJsonLines(lines: string[]): PiProcessSummary {
       .join("\n")
     if (text) output = text
     const usage = isRecord(message.usage) ? message.usage : {}
+    if (usage.totalTokens === 0 || (usage.input === 0 && usage.output === 0))
+      reportedZero = true
     const totalTokens = nonNegativeNumber(usage.totalTokens)
     usageTokens +=
       totalTokens > 0
@@ -161,7 +166,13 @@ export function summarizePiJsonLines(lines: string[]): PiProcessSummary {
       errorMessage = message.errorMessage
   }
 
-  return { output, usageTokens, stopReason, errorMessage }
+  return {
+    output,
+    usageTokens,
+    stopReason,
+    errorMessage,
+    ...(reportedZero && !usageTokens ? { reportedZero: true } : {}),
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

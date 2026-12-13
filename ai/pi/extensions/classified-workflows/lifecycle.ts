@@ -1,3 +1,4 @@
+import { decisionDetails } from "./decision-audit.ts"
 import { readPromptFile } from "../shared/prompt-text.ts"
 import { createHash } from "node:crypto"
 import type {
@@ -170,21 +171,25 @@ export function formatDecisionReason(decision: Decision): string {
       : decision.verdict === "remediate"
         ? "Classifier remediation required"
         : "Auto-classifier verdict"
+  const metadata = decisionDetails(decision)
+  const audit = metadata ? `\n\nDecision: ${metadata}` : ""
   if (decision.verdict === "allow" || !decision.rejection)
-    return `${label}: ${decision.reason}`
+    return `${label}: ${decision.reason}${audit}`
   const detail = decision.rejection
   const gap = {
     evidence: "Missing evidence",
     permission: "Permission needed",
     prohibition: "Restriction",
   }[detail.category]
-  return [
-    `${label}: ${detail.action}: ${decision.reason}`,
-    `${gap}: ${detail.missing}`,
-    `Next step: ${detail.resolution}`,
-    `Rule: ${detail.rule}`,
-    ...detail.evidence.map(fact => `Known: ${fact}`),
-  ].join("\n\n")
+  return (
+    [
+      `${label}: ${detail.action}: ${decision.reason}`,
+      `${gap}: ${detail.missing}`,
+      `Next step: ${detail.resolution}`,
+      `Rule: ${detail.rule}`,
+      ...detail.evidence.map(fact => `Known: ${fact}`),
+    ].join("\n\n") + audit
+  )
 }
 
 export function resolveActionDecision(

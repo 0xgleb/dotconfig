@@ -16,6 +16,17 @@ const boundedDiagnosticTail = (
   ...args: Parameters<typeof boundedDiagnosticTailEffect>
 ) => Effect.runSync(boundedDiagnosticTailEffect(...args))
 
+test("reported zero classifier usage differs from missing usage", () => {
+  const summary = summarizePiJsonLines([
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { totalTokens: 0 } },
+    }),
+  ])
+  assert.equal(Reflect.get(summary, "reportedZero"), true)
+  assert.equal(Reflect.get(summarizePiJsonLines([]), "reportedZero"), undefined)
+})
+
 test("JSON event summaries use the last assistant text and aggregate usage", () => {
   const summary = summarizePiJsonLines([
     "not json",
