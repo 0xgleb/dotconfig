@@ -1,0 +1,122 @@
+import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { setTimeout } from "node:timers/promises"
+import test from "node:test"
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
+import { makeRemoteBridgeStore } from "../remote-control/sqlite-store.ts"
+import type { TelegramQuestionTransport } from "../remote-control/telegram-question-delivery.ts"
+import {
+  QUESTION_REMOTE_RESOLUTION_EVENT,
+  QUESTION_STATE_EVENT,
+} from "../shared/question-events.ts"
+import { registerTelegramQuestionSession } from "./telegram-questions.ts"
+
+type Callback = (...args: unknown[]) => void
+type UpdateHandler = Parameters<
+  TelegramQuestionTransport["registerTelegramUpdateHandler"]
+>[0]
+
+const session = (id: string, role: "manager-unavailable" | "worker") => {
+  const listeners = new Map<string, Callback>()
+  const events = new Map<string, Callback>()
+  const resolutions: unknown[] = []
+  const context = {
+    cwd: `/private/test/${id}`,
+    sessionManager: { getSessionId: () => id, getBranch: () => [] },
+    ui: { setStatus: () => {} },
+  }
+  const emit = (key: string, data: unknown): void => {
+    if (
+      key === "pi:manager-session-binding.v1" &&
+      role === "manager-unavailable"
+    )
+      (data as { accept: (value: unknown) => void }).accept({
+        role,
+        message: "No selected worker",
+      })
+    if (key === QUESTION_REMOTE_RESOLUTION_EVENT) resolutions.push(data)
+    events.get(key)?.(data)
+  }
+  return {
+    api: {
+      on: (key: string, callback: Callback) => listeners.set(key, callback),
+      events: {
+        on: (key: string, callback: Callback) => events.set(key, callback),
+        emit,
+      },
+    } as unknown as ExtensionAPI,
+    emit,
+    resolutions,
+    start: () => listeners.get("session_start")?.({}, context),
+    stop: () => listeners.get("session_shutdown")?.({}, { ...context }),
+  }
+}
+
+const waitFor = async (condition: () => boolean) => {
+  const until = Date.now() + 5_000
+  while (!condition()) {
+    assert.ok(Date.now() < until, "condition did not become true")
+    await setTimeout(20)
+  }
+}
+
+test("the loaded Pi session hook moves a worker question through the manager to its originating session", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-telegram-question-session-"))
+  const store = makeRemoteBridgeStore(join(dir, "bridge.sqlite"))
+  const manager = session("manager", "manager-unavailable")
+  const worker = session("worker", "worker")
+  let managerUpdate: UpdateHandler | undefined
+  let workerSends = 0
+  const cards: string[] = []
+  registerTelegramQuestionSession(manager.api, store, async () => ({
+    registerTelegramUpdateHandler(handler) {
+      managerUpdate = handler
+      return () => {
+        managerUpdate = undefined
+      }
+    },
+    async sendTelegramView(view) {
+      cards.push(view.text)
+      return { ok: true, value: { target: { chatId: 77 }, messageIds: [23] } }
+    },
+  }))
+  registerTelegramQuestionSession(worker.api, store, async () => ({
+    registerTelegramUpdateHandler: () => () => {},
+    async sendTelegramView() {
+      workerSends++
+      throw new Error("worker must never send")
+    },
+  }))
+  try {
+    manager.start()
+    worker.start()
+    worker.emit(QUESTION_STATE_EVENT, {
+      questions: [
+        { id: 1, question: "Use the synthetic project?", status: "pending" },
+      ],
+    })
+    await waitFor(() => cards.length === 1)
+    assert.match(cards[0]!, /Use the synthetic project/)
+    assert.equal(workerSends, 0)
+    assert.ok(managerUpdate)
+    const update = {
+      message: {
+        chat: { type: "private", id: 77 },
+        from: { id: 77, is_bot: false },
+        text: "Yes",
+        reply_to_message: { message_id: 23 },
+      },
+    }
+    assert.equal(await managerUpdate(update, { assertCurrent() {} }), "consume")
+    await waitFor(() => worker.resolutions.length === 1)
+    assert.deepEqual(worker.resolutions, [{ id: 1, answer: "Yes" }])
+    assert.deepEqual(manager.resolutions, [])
+  } finally {
+    manager.stop()
+    worker.stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
+  assert.equal(managerUpdate, undefined)
+})

@@ -9,7 +9,11 @@ import { identifiedAgentLabel } from "../remote-control/agent-identity.ts"
 import { homedir } from "node:os"
 import { Effect, Either } from "effect"
 import { makeRemoteBridgeStore } from "../remote-control/sqlite-store.ts"
-import { remoteBridgeDatabasePath } from "../remote-control/paths.ts"
+import {
+  remoteBridgeDatabasePath,
+  telegramQuestionDatabasePath,
+} from "../remote-control/paths.ts"
+import { registerTelegramQuestionSession } from "./telegram-questions.ts"
 import classifiedWorkflows from "./index.ts"
 
 // A review can run two 20s critiques and two 20s revisions. Bound the job
@@ -46,6 +50,10 @@ export default (pi: ExtensionAPI): void => {
     },
   }
   const questionStore = makeRemoteBridgeStore(
+    telegramQuestionDatabasePath(process.env.XDG_STATE_HOME, homedir()),
+  )
+  registerTelegramQuestionSession(pi, questionStore)
+  const legacyStore = makeRemoteBridgeStore(
     remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
   )
   questions(
@@ -56,14 +64,25 @@ export default (pi: ExtensionAPI): void => {
       return Effect.runPromise(
         Effect.forEach(ids, id =>
           questionStore.isQuestionRelayed({ agentId, questionId: id }).pipe(
+            Effect.flatMap(delivered =>
+              delivered
+                ? Effect.succeed("telegram-delivered" as const)
+                : questionStore
+                    .hasTelegramQuestionAttempt({ agentId, questionId: id })
+                    .pipe(
+                      Effect.map(attempted =>
+                        attempted
+                          ? ("send-unconfirmed" as const)
+                          : ("not-confirmed" as const),
+                      ),
+                    ),
+            ),
             Effect.either,
             Effect.map(result => ({
               id,
               status: Either.isLeft(result)
                 ? ("unavailable" as const)
-                : result.right
-                  ? ("telegram-delivered" as const)
-                  : ("not-confirmed" as const),
+                : result.right,
             })),
           ),
         ),
@@ -71,14 +90,26 @@ export default (pi: ExtensionAPI): void => {
     },
     async (id, ctx, signal): Promise<QuestionRefreshResult> => {
       const agentId = ctx.sessionManager.getSessionId()
+      const stockLink = await Effect.runPromise(
+        Effect.either(
+          questionStore.isQuestionRelayed({ agentId, questionId: id }),
+        ),
+      )
+      if (Either.isRight(stockLink) && stockLink.right)
+        return {
+          outcome: "unavailable",
+          id,
+          reason:
+            "The stock Telegram card was sent; presentation-only refresh is not supported by this session.",
+        }
       const loaded = await Effect.runPromise(
         Effect.either(
           Effect.all({
-            binding: questionStore.getTelegramQuestionBinding({
+            binding: legacyStore.getTelegramQuestionBinding({
               agentId,
               questionId: id,
             }),
-            agents: questionStore.listAgents(Date.now()),
+            agents: legacyStore.listAgents(Date.now()),
           }),
         ),
       )

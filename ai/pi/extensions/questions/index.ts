@@ -42,7 +42,8 @@ import {
 
 export interface QuestionDeliveryStatus {
   readonly id: number
-  readonly status: "telegram-delivered" | "not-confirmed" | "unavailable"
+  readonly status:
+    "telegram-delivered" | "not-confirmed" | "send-unconfirmed" | "unavailable"
 }
 export type QuestionDeliveryInspector = (
   ids: readonly number[],
@@ -440,6 +441,30 @@ const questionsExtension: (
     if (pending.length === 0) {
       showQuestions()
       return
+    }
+    if (inspectDelivery) {
+      const delivery = await Effect.runPromise(
+        Effect.either(
+          Effect.tryPromise({
+            try: () =>
+              inspectDelivery(
+                pending.map(question => question.id),
+                ctx,
+              ),
+            catch: () => "Delivery inspection unavailable.",
+          }),
+        ),
+      )
+      if (Either.isRight(delivery)) {
+        const unconfirmed = delivery.right
+          .filter(item => item.status === "send-unconfirmed")
+          .map(item => `q${item.id}`)
+        if (unconfirmed.length)
+          ctx.ui.notify(
+            `Telegram delivery unconfirmed: ${unconfirmed.join(", ")}. You can answer here.`,
+            "warning",
+          )
+      }
     }
     if (pending.length === 1) {
       await showQuestionDialog(ctx, pending[0]?.id)
@@ -965,9 +990,12 @@ const questionsExtension: (
             item !== null &&
             Number.isSafeInteger(item.id) &&
             ids.includes(item.id) &&
-            ["telegram-delivered", "not-confirmed", "unavailable"].includes(
-              item.status,
-            ),
+            [
+              "telegram-delivered",
+              "not-confirmed",
+              "send-unconfirmed",
+              "unavailable",
+            ].includes(item.status),
         ) ||
         new Set(checked.right.map(item => item.id)).size !== ids.length
       )
