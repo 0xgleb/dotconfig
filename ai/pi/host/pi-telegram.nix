@@ -24,7 +24,7 @@ pkgs.stdenvNoCC.mkDerivation {
     tar -xzf ${typebox} --strip-components=1 -C node_modules/@sinclair/typebox \
       --exclude='*.d.ts' --exclude='*.d.mts'
     tsc --noCheck --target es2024 --module nodenext --rewriteRelativeImportExtensions \
-      --outDir dist --rootDir . lib/bindings.ts lib/commands.ts lib/lifecycle.ts
+      --outDir dist --rootDir . lib/bindings.ts lib/commands.ts lib/delivery.ts lib/lifecycle.ts
     runHook postBuild
   '';
   doCheck = true;
