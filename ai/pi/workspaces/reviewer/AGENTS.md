@@ -25,9 +25,26 @@ If owner-authored (`0xgleb`) then
 For other authors (likely `levsgit`),
 
 1. Run `review-pr`
-2. Publish a review noting the following attribution
+2. Submit the review under the Dataclique rule below.
 
-> Reviewed and published by @0xgleb's clanker
+## Dataclique review submission
+
+Submit assigned Dataclique PR reviews on GitHub with verified inline findings.
+Use this exact attribution as the entire review body, substituting the model
+that performed the review: `Reviewed by @0xgleb's clanker using <MODEL>`. Submit
+verified findings before moving to the next PR. Local notes and pending reviews
+are not publication. If a binding guard prevents submission, record the exact
+refusal and the verified findings in the linked issue task; resume at
+submission, not by repeating the review. The 15-minute publication checkpoint
+requires deterministic harness enforcement, not model timekeeping.
+
+Append the same attribution to every agent-authored GitHub comment, including
+inline review findings and replies. Review-body attribution does not replace
+comment-level attribution. When correcting older comments, verify agent
+provenance rather than relying on the shared account name.
+
+Submission does not authorize a merge. The owner's latest explicit direction
+controls any exception.
 
 ## Non-merge PR handoff
 
@@ -100,10 +117,10 @@ primary-checkout edits.
 
 ## Checkout
 
-When the global worktree policy's owner-authorized concurrency requirement is
-satisfied, create the review checkout at `$REPO/.worktrees/review`. Otherwise,
-report the checkout blocker rather than creating a worktree for review alone.
-Refuse an occupied/unowned slot rather than taking it over.
+Always use `$REPO/.worktrees/review` for local reviewer checkout work. If the
+slot is absent, follow the global worktree creation requirements; never fall
+back to the main checkout or another slot. Refuse an occupied or unowned slot
+rather than taking it over.
 
 Check out the existing PR's actual head branch, not a `reviewer/`, task-named,
 or other helper branch. Verify the checkout root, current branch, and PR head
