@@ -186,20 +186,23 @@ test("critic, author, fresh critic run inside the job; only the final reviewed r
   assert.deepEqual(f.sent, [revised])
 })
 
-test("two critique passes is a hard cap; rejected content never sends", async t => {
-  let count = 0
+test("owner reports send the final author revision once after two rounds of feedback", async t => {
+  let critics = 0
+  let authors = 0
   const f = fixture(async (_ctx, request) => {
-    count++
-    return request.role === "critic"
-      ? rejected
-      : JSON.stringify({ text: "Same fixture status, revised." })
+    if (request.role === "critic") {
+      critics++
+      return rejected
+    }
+    return JSON.stringify({ text: `Revised status ${++authors}` })
   })
   t.after(f.close)
   f.submit()
   await settle(f.jobs)
-  assert.equal(count, 9)
-  assert.equal(f.jobs.snapshots()[0]?.status, "needs-revision")
-  assert.equal(f.sent.length, 0)
+  assert.equal(critics, 8)
+  assert.equal(authors, 2)
+  assert.equal(f.jobs.snapshots()[0]?.status, "delivered")
+  assert.deepEqual(f.sent, ["Revised status 2"])
 })
 
 for (const value of [
