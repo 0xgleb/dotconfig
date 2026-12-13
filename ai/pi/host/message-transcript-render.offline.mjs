@@ -28,13 +28,9 @@ for (const width of [60, 107]) {
       new Date(2026, 0, 2, 3, 4, 5).getTime(),
       true,
     )
-    const [frame, ...body] = component.render(width)
-    assert.match(frame, /^\x1b\[48;5;17m.*03:04:05.*\x1b\[49m$/u)
-    assert.equal(
-      frame.replace(/\x1b\[[\d;]*m/gu, ""),
-      `${" ".repeat(width - 9)}03:04:05 `,
-    )
-    assert.deepEqual(body, lines.slice(1))
+    const actual = component.render(width)
+    assert.deepEqual(actual.slice(0, 2), lines.slice(0, 2))
+    assert.match(actual[2], /tail +.*03:04:05.*\x1b\[49m$/u)
   })
 
   test(`real prompt preserves shell markers and wide text at ${width} columns`, () => {
@@ -46,7 +42,27 @@ for (const width of [60, 107]) {
       true,
     )
     const after = prompt.render(width)
-    assert.match(after[0], /^\x1b\]133;A\x07\x1b\[48;.*03:04:05.*\x1b\[49m$/u)
-    assert.deepEqual(after.slice(1), before.slice(1))
+    assert.equal(after.length, before.length)
+    assert.match(after[0], /^\x1b\]133;A\x07/u)
+    assert.match(after.at(-1), /^\x1b\]133;B\x07/u)
+    assert.equal(after.filter(line => line.includes("03:04:05")).length, 1)
+    const short = new UserMessageComponent("How is Telegram?")
+    InteractiveMode.prototype.attachMessageClock(
+      short,
+      new Date(2026, 0, 2, 3, 4, 5).getTime(),
+      true,
+    )
+    assert.ok(
+      short
+        .render(width)
+        .some(line => /How is Telegram\?.*03:04:05/u.test(line)),
+    )
+    const reply = { render: () => ["Ready"] }
+    InteractiveMode.prototype.attachMessageClock(
+      reply,
+      new Date(2026, 0, 2, 3, 4, 5).getTime(),
+    )
+    assert.equal(reply.render(width).length, 1)
+    assert.match(reply.render(width)[0], /Ready.*03:04:05/u)
   })
 }

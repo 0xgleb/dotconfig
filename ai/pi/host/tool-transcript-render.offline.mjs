@@ -36,9 +36,11 @@ for (const width of [60, 107]) {
     const baseline = [...component.render(width)]
     component.markExecutionStarted(new Date(2026, 0, 2, 3, 4, 5).getTime())
     const actual = component.render(width)
-    assert.deepEqual(actual.slice(0, -1), baseline.slice(0, -1))
-    assert.match(actual.at(-1), /03:04:05.*\x1b\[49m$/u)
-    assert.equal(strip(actual.at(-1)), `${" ".repeat(width - 9)}03:04:05 `)
+    assert.equal(actual.length, baseline.length)
+    assert.ok(
+      actual.some(line => /edit fixture.rs.*03:04:05.*\x1b\[49m$/u.test(line)),
+    )
+    assert.equal(actual.at(-1), baseline.at(-1))
   })
 }
 
@@ -116,10 +118,9 @@ test("full tool output stays unchanged beneath the frame clock", () => {
   component.markExecutionStarted(new Date(2026, 0, 2, 3, 4, 5).getTime())
   const actual = component.render(width)
   assert.equal(actual.length, baseline.length)
-  assert.deepEqual(actual.slice(0, -2), baseline.slice(0, -2))
-  assert.match(strip(actual.at(-2)), /^Result +03:04:05 $/u)
-  assert.match(actual.at(-2), /03:04:05.*\x1b\[49m$/u)
-  assert.equal(actual.at(-1), baseline.at(-1))
+  assert.deepEqual(actual.slice(-2), baseline.slice(-2))
+  assert.match(strip(actual.at(-3)), /^Fixture ✓ +03:04:05 $/u)
+  assert.match(actual.at(-3), /03:04:05.*\x1b\[49m$/u)
 })
 
 test("unpainted tool cards retain layout and show the same clock in both disclosure states", () => {
@@ -156,7 +157,8 @@ test("unpainted tool cards retain layout and show the same clock in both disclos
     const row = baseline[index].indexOf(tail)
     assert.ok(row >= 0)
     assert.ok(baseline[index].includes("Fixture      ✓"))
-    assert.deepEqual(clocked[index].slice(0, -1), baseline[index].slice(0, -1))
-    assert.equal(clocked[index].at(-1), `${" ".repeat(51)}03:04:05 `)
+    assert.equal(clocked[index].length, baseline[index].length)
+    assert.ok(clocked[index].some(line => /Fixture.*03:04:05.*✓/u.test(line)))
+    assert.equal(clocked[index][row], tail)
   }
 })

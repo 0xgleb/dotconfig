@@ -4,7 +4,7 @@
  import { ensurePngTranscoder } from "../../../utils/image-convert.ts";
  import { theme } from "../theme/theme.ts";
  import { keyHint, keyText } from "./keybinding-hints.ts";
-+import { formatTranscriptClock, placeTranscriptClock } from "../transcript-clock.ts";
++import { clockContentRow, formatTranscriptClock, placeTranscriptClock } from "../transcript-clock.ts";
 +import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 +import { formatToolDuration } from "../../../core/tools/render-utils.ts";
  
@@ -49,7 +49,7 @@
  				const spacer = this.imageSpacers[i];
  				if (spacer) {
  					lines.push(...spacer.render(width));
-@@ -265,7 +273,31 @@
+@@ -265,7 +273,36 @@
  			return lines;
  		}
  
@@ -71,6 +71,11 @@
 +			stripTerminalSequences(lines[contentEnd]).trim() === `Took ${formatToolDuration(duration)}`;
 +		const footer = hasDurationFooter ? contentEnd : last;
 +		const label = theme.fg("dim", clock);
++		const inline = clockContentRow(lines, label, width, visibleWidth, hasDurationFooter ? footer : undefined);
++		if (inline) {
++			for (let i = 0; i < lines.length; i++) lines[i] = inline[i];
++			return;
++		}
 +		for (let index = footer; index > 0; index--) {
 +			const row = lines[index];
 +			if (index <= contentEnd && index !== (hasDurationFooter ? footer : -1) && !/^\x1b\[48;[\d;]+m/u.test(row)) continue;

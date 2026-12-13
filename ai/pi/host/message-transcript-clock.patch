@@ -4,7 +4,7 @@
  	WorkingStatusIndicator,
  } from "./components/status-indicator.ts";
  import { ThemedText } from "./components/themed-text.ts";
-+import { formatTranscriptClock, placeTranscriptClock } from "./transcript-clock.ts";
++import { clockContentRow, formatTranscriptClock, placeTranscriptClock } from "./transcript-clock.ts";
  import { ThinkingSelectorComponent } from "./components/thinking-selector.ts";
  import { ToolExecutionComponent } from "./components/tool-execution.ts";
  import { TreeSelectorComponent } from "./components/tree-selector.ts";
@@ -16,7 +16,7 @@
  					this.chatContainer.addChild(this.streamingComponent);
  					this.streamingComponent.updateContent(this.streamingMessage, true);
  					this.ui.requestRender();
-@@ -4098,6 +4100,25 @@
+@@ -4098,6 +4100,27 @@
  		this.chatContainer.addChild(component);
  	}
  
@@ -30,6 +30,8 @@
 +			const inset = width - visibleWidth(clock) - 1;
 +			if (inset < 0) return lines;
 +			const dimClock = theme.fg("dim", clock);
++			const inline = clockContentRow(lines, dimClock, width, visibleWidth);
++			if (inline) return inline;
 +			const top = lines[0];
 +			if (paintedFrame && top !== undefined && visibleWidth(top.replace(/\s/gu, "")) === 0) {
 +				return [placeTranscriptClock(top, dimClock, width, visibleWidth, false, true), ...lines.slice(1)];
