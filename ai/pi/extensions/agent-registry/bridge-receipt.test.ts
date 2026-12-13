@@ -88,7 +88,12 @@ test("worker receipts only acknowledge the targeted message actually displayed",
       },
       undefined,
       undefined,
-      ctx,
+      {
+        ...ctx,
+        tools: [],
+        executeTool: async () =>
+          assert.fail("Unexpected nested tool invocation"),
+      },
     )
     const details: unknown = claim.details
     assert.ok(typeof details === "object" && details !== null)
