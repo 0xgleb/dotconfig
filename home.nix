@@ -117,6 +117,18 @@ let
     (pkgs.whisper-cpp.override {
       coreMLSupport = false;
       withSDL = false;
+      llama-cpp = pkgs.llama-cpp.overrideAttrs (
+        previous:
+        lib.optionalAttrs (previous.version == "1.0.0") {
+          # Upstream #32845 aligns the quantization snapshot with the GGUF fixture.
+          patches = (previous.patches or [ ]) ++ [
+            (pkgs.fetchurl {
+              url = "https://github.com/ggml-org/llama.cpp/commit/a8f8294c45076538f4509754e4c79fc51a1a486b.patch";
+              hash = "sha256-JeV4h8UzTGAhZmR8xJ+GBuNbwwQFiXUGq6OfjSmPZ+g=";
+            })
+          ];
+        }
+      );
     }).overrideAttrs
       (_: {
         # nixpkgs' Darwin postPatch appends an unconditional whisper.coreml
