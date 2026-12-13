@@ -389,6 +389,131 @@ test("an already-open store cannot acknowledge an unsupported historical role", 
   )
 })
 
+test("explicit stale release repairs a paused legacy lease after reopening", async t => {
+  const f = fixture(t)
+  const { lease } = await claim(f.store, f.project)
+  f.database(database =>
+    database
+      .prepare(
+        "UPDATE leases SET role = 'pi-support', status = 'paused' WHERE lease_id = ?",
+      )
+      .run(lease.id),
+  )
+  const reopened = await f.reopen()
+
+  await Effect.runPromise(
+    reopened.releaseStale({
+      leaseId: lease.id,
+      ownerId: lease.owner.id,
+      project: f.project,
+      role: "pi-support",
+      now: 1100,
+    }),
+  )
+
+  const snapshot = await Effect.runPromise(reopened.snapshot(1100))
+  assert.deepEqual(snapshot.leases, [])
+})
+
+for (const mismatch of ["owner", "project", "role", "supported-role", "active"])
+  test(`explicit stale release rejects ${mismatch} without deleting the lease`, async t => {
+    const f = fixture(t)
+    const { lease } = await claim(f.store, f.project)
+    f.database(database =>
+      database
+        .prepare(
+          "UPDATE leases SET role = 'pi-support', status = ? WHERE lease_id = ?",
+        )
+        .run(mismatch === "active" ? "active" : "paused", lease.id),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.either(
+        f.store.releaseStale({
+          leaseId: lease.id,
+          ownerId: mismatch === "owner" ? "another-owner" : lease.owner.id,
+          project:
+            mismatch === "project" ? join(f.project, "other") : f.project,
+          role:
+            mismatch === "role"
+              ? "developer"
+              : mismatch === "supported-role"
+                ? "driver-worker"
+                : "pi-support",
+          now: 1100,
+        }),
+      ),
+    )
+
+    assert.ok(Either.isLeft(result))
+    assert.equal(
+      result.left.code,
+      mismatch === "supported-role" ? "invalid_input" : "stale_lease",
+    )
+    assert.equal(
+      f.database(database =>
+        database
+          .prepare("SELECT COUNT(*) AS count FROM leases WHERE lease_id = ?")
+          .get(lease.id),
+      )?.count,
+      1,
+    )
+  })
+
+test("explicit stale release permits an expired historical lease", async t => {
+  const f = fixture(t)
+  const { lease } = await claim(f.store, f.project)
+  f.database(database =>
+    database
+      .prepare("UPDATE leases SET role = 'pi-support' WHERE lease_id = ?")
+      .run(lease.id),
+  )
+
+  await Effect.runPromise(
+    f.store.releaseStale({
+      leaseId: lease.id,
+      ownerId: lease.owner.id,
+      project: f.project,
+      role: "pi-support",
+      now: 2001,
+    }),
+  )
+  assert.deepEqual((await Effect.runPromise(f.store.snapshot(2001))).leases, [])
+})
+
+test("explicit stale release rolls back if other unsupported state remains", async t => {
+  const f = fixture(t)
+  const { lease } = await claim(f.store, f.project)
+  const other = await claim(f.store, join(f.project, "other"))
+  f.database(database => {
+    database
+      .prepare(
+        "UPDATE leases SET role = 'pi-support', status = 'paused' WHERE lease_id = ?",
+      )
+      .run(lease.id)
+    database
+      .prepare("UPDATE leases SET role = 'operator' WHERE lease_id = ?")
+      .run(other.lease.id)
+  })
+
+  await expectCorruptRole(
+    f.store.releaseStale({
+      leaseId: lease.id,
+      ownerId: lease.owner.id,
+      project: f.project,
+      role: "pi-support",
+      now: 1100,
+    }),
+    other.lease.id,
+  )
+  assert.equal(
+    f.database(database =>
+      database.prepare("SELECT COUNT(*) AS count FROM leases").get(),
+    )?.count,
+    2,
+  )
+})
+
 test("release cannot silently delete an unsupported cached lease", async t => {
   const f = fixture(t)
   const { lease } = await claim(f.store, f.project)
