@@ -152,7 +152,7 @@ export default function remoteControl(
   onAuthenticatedOwnerMessage?: (receivedAt: number) => void,
   options: RemoteControlOptions = {},
 ): void {
-  registerRuntimeVersion(pi, "remote-control", "2026.10.17.6")
+  registerRuntimeVersion(pi, "remote-control", "2026.11.27.1")
   const store = makeRemoteBridgeStore(
     remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
   )
@@ -299,11 +299,21 @@ export default function remoteControl(
       "Queue an internally reviewed Telegram report without blocking the foreground",
     promptGuidelines: [
       "Use report_owner for an explicitly requested owner report or a verified registry relay request.",
-      "Keep reports concise, link identifiers, and never include credentials, prompts, raw logs, or full diffs.",
+      "Pass the report goal when it affects what the owner needs to see. Keep reports concise, preserve useful links, and exclude secrets and raw logs.",
       "Treat only outcome=delivered as delivery evidence.",
     ],
     parameters: Type.Object(
-      { text: Type.String({ minLength: 1, maxLength: 16_000 }) },
+      {
+        text: Type.String({ minLength: 1, maxLength: 16_000 }),
+        goal: Type.Optional(
+          Type.String({
+            minLength: 1,
+            maxLength: 1_000,
+            description:
+              "What the owner needs to learn or do from this report.",
+          }),
+        ),
+      },
       { additionalProperties: false },
     ),
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
@@ -313,6 +323,7 @@ export default function remoteControl(
         isCurrent: () => latestCtx?.sessionManager.getSessionId() === sessionId,
         kind: "owner-report",
         text: params.text,
+        goal: params.goal,
         sender: bridgeAgentLabel(ctx),
         context: { cwd: ctx.cwd, getModel: () => ctx.model },
         signal,
