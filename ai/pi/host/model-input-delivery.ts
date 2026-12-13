@@ -30,6 +30,12 @@ export type DeliveryResult<A> =
 export interface InputReceipt {
   readonly id: string
 }
+export interface OwnerDispatchReceipt {
+  /** Host input ID allocated for this exact submission. */
+  readonly inputId: string
+  /** Model dispatch that accepted this input at the host handoff. */
+  readonly dispatchId: string
+}
 export interface ModelInputDispatch {
   readonly dispatchId: string
   readonly dispatchedAt: number
@@ -93,6 +99,7 @@ export const createModelInputDelivery = (runtime: {
 }) => {
   const receipts = new WeakMap<object, PendingInput>()
   const messages = new WeakMap<object, PendingInput>()
+  const ownerDispatches = new WeakMap<InputReceipt, OwnerDispatchReceipt>()
   const pending = new Map<string, PendingInput>()
   const usedIds = new Set<string>()
   let sourceId: string | undefined
@@ -137,6 +144,12 @@ export const createModelInputDelivery = (runtime: {
       receipts.set(receipt, input)
       pending.set(receipt.id, input)
       return success(receipt)
+    },
+    ownerDispatchReceipt: (
+      receipt: InputReceipt,
+    ): DeliveryResult<OwnerDispatchReceipt | undefined> => {
+      if (!receipts.has(receipt)) return failure("unknown-input")
+      return success(ownerDispatches.get(receipt))
     },
     associate: (
       receipt: InputReceipt,
@@ -297,7 +310,19 @@ export const createModelInputDelivery = (runtime: {
       }
       lastDispatchAt = now
       try {
-        return success(send(commit))
+        const result = send(commit)
+        for (const input of included) {
+          if (sourceId !== undefined && input.authority === sourceId) {
+            ownerDispatches.set(
+              input.receipt,
+              Object.freeze({
+                inputId: input.receipt.id,
+                dispatchId: commit.dispatchId,
+              }),
+            )
+          }
+        }
+        return success(result)
       } catch {
         return failure("dispatch-failed")
       }
