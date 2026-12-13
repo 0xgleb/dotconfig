@@ -47,7 +47,7 @@ import { sessionTokenUsage } from "./usage.ts"
 import { registryStateRoot } from "./paths.ts"
 import {
   boundedRegistryRequestPreview,
-  registryListText,
+  registryOverviewText,
   registryRequestDetailText,
   requestDeliveryStatus,
   requestNotificationDetails,
@@ -812,7 +812,7 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
     const snapshot = await run(store.snapshot(now))
     pi.sendMessage({
       customType: MESSAGE_TYPE,
-      content: registryListText(snapshot, identity(ctx).id, now),
+      content: registryOverviewText(snapshot, identity(ctx).id, now),
       display: true,
     })
   }
