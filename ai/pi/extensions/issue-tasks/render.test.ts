@@ -72,6 +72,29 @@ const taggedTheme = {
   fg: (color: string, value: string) => `[${color}:${value}]`,
   bold: (value: string) => value,
 }
+type RenderContext = Parameters<NonNullable<typeof tool.renderResult>>[3]
+
+const renderContext = (
+  toolCallId: string,
+  expanded = false,
+): RenderContext => ({
+  args: { action: "read" },
+  toolCallId,
+  invalidate: () => {},
+  lastComponent: undefined,
+  state: {},
+  cwd: process.cwd(),
+  executionStarted: true,
+  argsComplete: true,
+  isPartial: false,
+  expanded,
+  showImages: false,
+  isError: false,
+  durationMs: undefined,
+  outputPad: 0,
+  keyHint: () => "expand",
+  keyText: () => "expand",
+})
 
 const render = (
   outcome: TaskExecutionOutcome,
@@ -109,10 +132,10 @@ const render = (
       NonNullable<typeof tool.renderResult>
     >[2],
     {
+      ...renderContext("render-call", options.expanded),
+      isPartial: options.isPartial ?? false,
       args: options.args ?? {},
       state: options.state ?? {},
-      toolCallId: "render-call",
-      keyHint: () => "expand",
     } as Parameters<NonNullable<typeof tool.renderResult>>[3],
   )
   const lines = component.render(width)
@@ -715,9 +738,7 @@ test("saved status changes retain names and invocation identity without changing
         saved,
         { expanded, isPartial: false },
         plainTheme as Parameters<NonNullable<typeof liveTool.renderResult>>[2],
-        { args: {}, toolCallId: "finish-renderer" } as Parameters<
-          NonNullable<typeof liveTool.renderResult>
-        >[3],
+        renderContext("finish-renderer", expanded),
       )
         .render(width)
         .join("\n")
@@ -748,9 +769,15 @@ test("malformed status arguments remain readable before validation", () => {
           status: { toString: null },
         },
       ],
-    } as Parameters<typeof renderer>[0],
-    plainTheme as Parameters<typeof renderer>[1],
-    {} as Parameters<typeof renderer>[2],
+    },
+    plainTheme,
+    renderContext("malformed-status"),
+  ])
+  assert.ok(
+    component &&
+      typeof component === "object" &&
+      "render" in component &&
+      typeof component.render === "function",
   )
   assert.match(component.render(100).join("\n"), /incomplete/i)
 })
