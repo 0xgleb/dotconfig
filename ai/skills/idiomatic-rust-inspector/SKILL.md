@@ -153,12 +153,15 @@ consumer evidence rather than mechanically removing every `pub`.
 ### Import scope
 
 Import enum variants locally when they make match arms, destructuring or
-repeated enum references easier to read. Do not import every variant used in a
-function: keep isolated constructions and error returns qualified, such as
-`SignedArtifactError::HashMismatch`. Retain qualification when it clarifies the
-variant's origin or resolves a name collision. Use function-local
-`use Enum::{...};`; in `const` or `static` initializers, use initializer-local
-imports.
+repeated enum references easier to read. For a match that repeats the enum
+qualifier, put `use Enum::{...};` in its smallest enclosing local block; the
+first lines of a loop body are an appropriate scope. Import the variants used by
+that match, even when that includes all variants of the enum. Keep unrelated
+isolated constructions and error returns qualified, such as
+`SignedArtifactError::HashMismatch`, rather than hoisting every variant used
+anywhere in a function. Retain qualification when it clarifies the variant's
+origin or resolves a name collision. Use initializer-local imports in `const` or
+`static` initializers.
 
 Keep all other imports at module/file scope, including types, traits and
 functions; test-module imports remain at that module's scope. General

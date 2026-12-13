@@ -2,7 +2,7 @@
 name: idiomatic-nushell-inspector
 user-invocable: true
 allowed-tools: Bash(gh:*), Bash(git:*), Bash(wc:*), Bash(test:*), Bash(date:*), Bash(mktemp:*), Bash(rm:*), Read, Grep, Glob, Agent
-description: Review Nushell code for idiomatic patterns — flags string-parsing of command output instead of structured data, missing caret on external commands, complete used on internal commands, mut where let works, and loops where pipelines fit. Auto-runs when a review or audit touches .nu files.
+description: Review Nushell code for idiomatic patterns — flags string-parsing of command output instead of structured data, external commands shadowed by Nushell builtins or aliases, complete used on internal commands, mut where let works, and loops where pipelines fit. Auto-runs when a review or audit touches .nu files.
 argument-hint: "[pr-number | pr-url]"
 ---
 
@@ -30,10 +30,10 @@ rather than fighting the shell like it's bash.
 3. **Immutable by default.** `let` is the default; `mut` signals real
    accumulation and is the loudest "I'm looping" smell. Closures can't even
    capture an outer `mut`, so most `mut` wants to be `reduce`.
-4. **The caret is intent.** Prefix external commands with `^` (`^git`, `^curl`)
-   — it's explicit, survives a builtin shadowing the name, and marks the
-   boundary between nu values and an OS process.
-5. **`complete` is for externals only.** `do { ^ext } | complete` captures
+4. **Use `^` only to disambiguate.** Run unshadowed external commands directly
+   (`git`, `curl`). Use `^` when a Nushell command or alias takes the same name
+   and you need the external binary (for example, `^ls -l` for the system `ls`).
+5. **`complete` is for externals only.** `do { ext } | complete` captures
    `exit_code`/`stdout`/`stderr` of a _process_. Internal builtins
    (`http
    get`, `open`, `from json`) have no exit code — they throw — so wrap
@@ -88,11 +88,11 @@ For each piece of changed code, evaluate against these criteria:
 
 | Signal                                      | Example                                        | Verdict                                         |
 | ------------------------------------------- | ---------------------------------------------- | ----------------------------------------------- |
-| External command without `^`                | `git rev-parse HEAD` for the system binary     | **FIX** — prefix `^git`                         |
+| Builtin shadows the intended binary         | `ls -l` expecting system `ls` semantics        | **FIX** — use `^ls -l` for the external binary  |
 | String-parsing structured output            | `^ls -l \| lines \| split column " "`          | **FIX** — `ls` returns a table                  |
 | `from json` after `open file.json`          | `open x.json \| from json`                     | **FIX** — `open` parses by extension            |
 | `complete` on an internal command           | `do { open x.json } \| complete`               | **FIX** — internal; use `try`/`catch`           |
-| External output captured without `complete` | `let r = (^tool); if $env.LAST_EXIT_CODE...`   | **FIX** — `do { ^tool } \| complete`            |
+| External output captured without `complete` | `let r = (tool); if $env.LAST_EXIT_CODE...`    | **FIX** — `do { tool } \| complete`             |
 | `for` loop building a list                  | `mut a = []; for x in $xs { $a = ($a ++ ..) }` | **FIX** — `each`/`reduce`                       |
 | `mut` never reassigned                      | `mut x = 5` used read-only                     | **FIX** — `let x = 5`                           |
 | Unsafe access on optional data              | `$rec.field` when field may be absent          | **FIX** — `$rec.field?` (+ `default`)           |
@@ -116,7 +116,7 @@ For each piece of changed code, evaluate against these criteria:
 | `open file.json` letting the extension parse         | **GOOD** |
 | `each`/`where`/`reduce`/`filter` pipelines           | **GOOD** |
 | `par-each` for independent parallel work             | **GOOD** |
-| `do { ^ext } \| complete` for external capture       | **GOOD** |
+| `do { ext } \| complete` for external capture        | **GOOD** |
 | `try`/`catch` around internal commands               | **GOOD** |
 | `?` cell paths with `default` for optional data      | **GOOD** |
 | `error make` with `msg`/`label`/`help`               | **GOOD** |
@@ -175,11 +175,12 @@ for raising. Never swallow a failure.
 ## External-command audit
 
 External-command usage in the diff under review:
-- <call> — <assessment: `^`-prefixed and captured | missing `^` | uncaptured exit code>
+- <call> — <assessment: correct command resolution | shadowed binary | uncaptured exit code>
 - ...
 
-Rule: Every external command is `^`-prefixed; capture status with
-`complete` when the result matters.
+Rule: Verify that each call resolves to the intended command. Use `^` only
+when a builtin or alias shadows the intended external binary. Capture status
+with `complete` when the result matters.
 
 ## Summary
 

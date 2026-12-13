@@ -32,9 +32,16 @@ metadata do not require installing tools or changing the review boundary.
 
 ### Separate declarations and meaningful phases
 
-Separate independent declarations with blank lines, including consecutive
-`const`-bound helper functions. Spacing inside their bodies does not substitute
-for spacing between declarations.
+Separate independent declarations with blank lines. Group related single-line
+constant declarations into a compact block without intervening blank lines. Keep
+multiline constant declarations outside that block, separated by a blank line;
+move a multiline declaration out rather than splitting the single-line block
+around it. Apply this convention across languages, not only to Rust. Do not
+infer an alphabetical or other ordering rule from grouping alone.
+
+Keep independent function definitions, including `const`-bound helper functions,
+separated. Spacing inside their bodies does not substitute for spacing between
+declarations.
 
 Within larger bodies, separate meaningful phases: a completed operation chain
 from substantial result handling, or validation from subsequent work. Keep tiny
@@ -56,10 +63,16 @@ remain crate-qualified even when no other `Error` is imported. Keep context such
 as `fmt::Result` and `io::Result` rather than treating every unambiguous name as
 a candidate for shortening.
 
-Also preserve qualification for actual name collisions, associated/enum members
-and required language/library namespaces. Do not introduce gratuitous aliases or
-break a required module API. Language-specific import restrictions belong to the
-corresponding language inspector.
+Where the language supports local enum-variant imports or bindings, use them
+when a match or other local block repeats the same enum qualifier. Prefer the
+smallest enclosing scope, such as the beginning of a loop body, rather than
+hoisting unrelated variants across a whole function.
+
+Preserve qualification for actual name collisions, isolated constructions and
+error returns, useful origin context, and required language/library namespaces.
+Do not introduce gratuitous aliases or break a required module API.
+Language-specific import restrictions belong to the corresponding language
+inspector.
 
 ### Use readable names and line lengths
 
