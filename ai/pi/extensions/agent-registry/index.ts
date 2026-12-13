@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import {
+  TARGETED_RECEIPT_CAPABILITY,
+  TARGETED_RECEIPT_VERSION,
+} from "./bridge-workers.ts"
+import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
@@ -185,7 +189,12 @@ const receiptDetails = (
 }
 
 const registryExtension: (pi: ExtensionAPI) => void = pi => {
-  registerRuntimeVersion(pi, "agent-registry", "2026.09.15.4")
+  registerRuntimeVersion(pi, "agent-registry", "2026.12.10.1")
+  registerRuntimeVersion(
+    pi,
+    TARGETED_RECEIPT_CAPABILITY,
+    TARGETED_RECEIPT_VERSION,
+  )
   pi.registerMessageRenderer(MESSAGE_TYPE, (message, options, theme) => {
     const details = receiptDetails(message.details)
     if (!details)

@@ -38,9 +38,20 @@ import {
 } from "./registry.ts"
 
 export interface SqliteRegistryStore extends RegistryStore {
+  /** Read a request by its durable ID, including acknowledged history. */
+  readonly getRequest: (
+    id: string,
+  ) => Effect.Effect<RegistryRequest, RegistryError>
   readonly close: () => void
 }
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 7
+const requestColumns = `request_id, project, role, requester_id, requester_label,
+  requester_cwd, text, priority, created_at, updated_at, requester_acknowledged_at,
+  recipient_received_at, recipient_agent_id, recipient_lease_id, target_lease_id,
+  status, lease_id, agent_id, summary, failure, diagnostic`
+
+const requestTable = (request: RegistryRequest) =>
+  request.targetLeaseId === undefined ? "requests" : "targeted_requests"
 const MAX_LEASES = 1_024
 const MAX_REQUESTS = 10_000
 const MAX_REQUEST_TEXT = 8_000
@@ -1002,7 +1013,7 @@ const initializeEffect = (
       )
       return
     }
-    if (![0, 1, 2, 3, 4, 5].includes(observedVersion))
+    if (![0, 1, 2, 3, 4, 5, 6, 7].includes(observedVersion))
       return yield* failRegistry(
         "corrupt_state",
         `unsupported agent registry schema version ${observedVersion}`,
@@ -1436,6 +1447,10 @@ export const makeSqliteRegistryStore: (
 
   return {
     close: databaseAccess.close,
+    getRequest: id =>
+      useDatabaseEffect(databaseAccess, "Could not read registry request", db =>
+        requestByIdEffect(db, id),
+      ),
     snapshot: now =>
       useDatabaseEffect(databaseAccess, "Could not read registry", database =>
         Effect.gen(function* () {
