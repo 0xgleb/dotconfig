@@ -368,7 +368,7 @@ export const createDirenvEnvironmentLoader = (
         direnvPath: options.direnvPath,
         cwd: envrcDirectory,
         env: direnvEvaluationEnvironment(context.env),
-        signal,
+        ...(signal === undefined ? {} : { signal }),
       })
       if (result.exitCode !== 0) {
         if (result.failure === "aborted")

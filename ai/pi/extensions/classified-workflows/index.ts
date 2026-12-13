@@ -498,13 +498,17 @@ async function runPi(
   })
 }
 
-function messageText(message: unknown): string | undefined {
+function transcriptMessage(
+  message: unknown,
+): { role: "user" | "assistant"; text: string } | undefined {
   if (
     !isRecord(message) ||
     (message.role !== "user" && message.role !== "assistant")
   )
     return undefined
-  if (typeof message.content === "string") return message.content
+  const role = message.role
+  if (typeof message.content === "string")
+    return { role, text: message.content }
   if (!Array.isArray(message.content)) return undefined
   const text = message.content
     .filter((part): part is Record<string, unknown> => {
@@ -514,7 +518,7 @@ function messageText(message: unknown): string | undefined {
     })
     .map(part => String(part.text))
     .join("\n")
-  return text || undefined
+  return text ? { role, text } : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -601,15 +605,10 @@ function goalTranscript(ctx: ExtensionContext): string[] {
     .getBranch()
     .flatMap(entry => {
       if (entry.type !== "message") return []
-      const text = messageText(entry.message)
-      if (
-        !text ||
-        !isRecord(entry.message) ||
-        (entry.message.role !== "user" && entry.message.role !== "assistant")
-      ) {
-        return []
-      }
-      return [`${entry.message.role}: ${text.slice(0, 4_000)}`]
+      const message = transcriptMessage(entry.message)
+      return message?.text
+        ? [`${message.role}: ${message.text.slice(0, 4_000)}`]
+        : []
     })
     .slice(-40)
 }
@@ -1210,14 +1209,29 @@ const classifiedWorkflows = (
     )
   }
 
-  const showWorkflowMessage = (content: string, details?: unknown) => {
+  const showWorkflowMessage = (
+    content: string,
+    details?: unknown,
+    resumeParent = false,
+  ) => {
     if (!workflowLifecycleActive) return
-    pi.sendMessage({
-      customType: WORKFLOW_MESSAGE,
-      content,
-      display: true,
-      details,
-    })
+    pi.sendMessage(
+      {
+        customType: WORKFLOW_MESSAGE,
+        content,
+        display: true,
+        details:
+          resumeParent &&
+          !continuationPaused &&
+          typeof details === "object" &&
+          details !== null
+            ? { ...details, parentDelivery: "followUp" }
+            : details,
+      },
+      resumeParent && !continuationPaused
+        ? { triggerTurn: true, deliverAs: "followUp" }
+        : { triggerTurn: false },
+    )
   }
 
   const workflowOutput = (result: unknown): string =>
@@ -1601,13 +1615,17 @@ const classifiedWorkflows = (
           outcome: sanitizeProcessDiagnostic(workflow.output).slice(0, 2_000),
         })
         const summary = `✓ ${workflow.label} (${id}) completed in ${formatDuration(workflow.startedAt)}.`
-        showWorkflowMessage(`${summary}\nResult:\n${workflow.output}`, {
-          id,
-          status: workflow.status,
-          label: workflow.label,
-          summary,
-          structuredResult: workflowStructuredResultValue(result),
-        })
+        showWorkflowMessage(
+          `${summary}\nResult:\n${workflow.output}`,
+          {
+            id,
+            status: workflow.status,
+            label: workflow.label,
+            summary,
+            structuredResult: workflowStructuredResultValue(result),
+          },
+          true,
+        )
       })
       .catch(error => {
         if (!workflowLifecycleActive) return
@@ -1650,7 +1668,12 @@ const classifiedWorkflows = (
 
   const showGoalMessage = (content: string, triggerTurn = false) => {
     pi.sendMessage(
-      { customType: GOAL_MESSAGE, content, display: true },
+      {
+        customType: GOAL_MESSAGE,
+        content,
+        display: true,
+        ...(triggerTurn ? { details: { parentDelivery: "followUp" } } : {}),
+      },
       triggerTurn ? { triggerTurn: true, deliverAs: "followUp" } : undefined,
     )
   }
@@ -3424,15 +3447,19 @@ const classifiedWorkflows = (
               outcome: sanitizeProcessDiagnostic(message).slice(0, 2_000),
             })
             const summary = `${detachedWorkflow.status === "completed" ? "✓" : "✕"} ${auditLabel} (${auditId}) ${detachedWorkflow.status}.`
-            showWorkflowMessage(`${summary}\n${message}`, {
-              id: auditId,
-              status: detachedWorkflow.status,
-              label: auditLabel,
-              summary,
-              structuredResult: workflowStructuredResultValue(
-                detachedWorkflow.result,
-              ),
-            })
+            showWorkflowMessage(
+              `${summary}\n${message}`,
+              {
+                id: auditId,
+                status: detachedWorkflow.status,
+                label: auditLabel,
+                summary,
+                structuredResult: workflowStructuredResultValue(
+                  detachedWorkflow.result,
+                ),
+              },
+              detachedWorkflow.status === "completed",
+            )
             renderWorkflowPanel(ctx)
           })
           return {

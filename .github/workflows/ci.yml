@@ -6,15 +6,36 @@ on:
   pull_request:
     branches-ignore: ["graphite-base/**"]
 
+permissions:
+  contents: read
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.check }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: check
+            runner: ubuntu-latest
+          - check: pi-extension-typecheck-macos
+            runner: macos-15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@ba0dd844c9180cbf77aa72a116d6fbc515d0e87b # v27
+      - if: runner.os == 'Linux'
+        uses: cachix/install-nix-action@ba0dd844c9180cbf77aa72a116d6fbc515d0e87b # v27
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix --no-pure-eval flake check
+      - if: runner.os == 'macOS'
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - if: runner.os == 'Linux'
+        run: nix --no-pure-eval flake check
+      - if: runner.os == 'macOS'
+        run: nix build --no-link -L .#checks.aarch64-darwin.pi-extension-typecheck

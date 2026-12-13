@@ -18,7 +18,11 @@ const add = {
   issues: [issue],
   operations: [{ op: "add", issue, key: "one", text: "Requirement" }],
 }
-const read = { action: "read", issue, page: { limit: 10 } }
+const read = {
+  action: "read",
+  issue,
+  page: { limit: 10 },
+} satisfies Parameters<IssueTaskTool["execute"]>[1]
 
 type Handler = (event: unknown, context: unknown) => unknown
 const fixture = async (work: (root: string) => Promise<void>) => {

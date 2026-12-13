@@ -73,11 +73,23 @@ test("real middleware batch patches only its leader and accounts one model call"
     ): Promise<ExecResult> => {
       if (command === "prettier") {
         deterministicCalls += 1
-        return { code: 0, stdout: "", stderr: "", killed: false }
+        return {
+          code: 0,
+          stdout: "",
+          stderr: "",
+          killed: false,
+          truncated: false,
+        }
       }
       assert.equal(command, "pi")
       modelCalls += 1
-      return { code: 0, stdout: processOutput, stderr: "", killed: false }
+      return {
+        code: 0,
+        stdout: processOutput,
+        stderr: "",
+        killed: false,
+        truncated: false,
+      }
     },
   }
   const runtime = Effect.runSync(createRuntime(host, cwd))

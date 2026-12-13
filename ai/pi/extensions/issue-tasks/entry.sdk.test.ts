@@ -68,8 +68,15 @@ test("actual SDK discovers the configured task tool and executes persisted task 
       },
     )
 
-    const taskResource = resources.extensions.find(
-      resource => resource.path === join(extensionDirectory, "index.ts"),
+    const extensionResources: readonly unknown[] = resources.extensions
+    const taskResource = extensionResources.find(
+      (resource): resource is { path: string; enabled: boolean } =>
+        typeof resource === "object" &&
+        resource !== null &&
+        "path" in resource &&
+        resource.path === join(extensionDirectory, "index.ts") &&
+        "enabled" in resource &&
+        typeof resource.enabled === "boolean",
     )
 
     assert.equal(taskResource?.enabled, true, "configured package exposes task")

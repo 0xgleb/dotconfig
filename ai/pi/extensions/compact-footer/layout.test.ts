@@ -16,8 +16,26 @@ test("the mounted footer does not add blank rows around its metadata", () => {
   start(
     {},
     {
-      sessionManager: { getEntries: () => [], getCwd: () => "/project" },
-      getContextUsage: () => ({ percent: 12, contextWindow: 500_000 }),
+      sessionManager: {
+        getEntries: () => [
+          { type: "thinking_level_change", thinkingLevel: "high" },
+          { type: "message", message: { role: "user", content: "hello" } },
+          {
+            type: "message",
+            message: {
+              role: "assistant",
+              usage: {
+                input: 50_000,
+                output: 10_000,
+                cacheRead: 0,
+                cacheWrite: 0,
+              },
+            },
+          },
+        ],
+        getCwd: () => "/project",
+      },
+      getContextUsage: () => ({ percent: 0, contextWindow: 500_000 }),
       ui: {
         setFooter: (mount: Function) => {
           const footer = mount(

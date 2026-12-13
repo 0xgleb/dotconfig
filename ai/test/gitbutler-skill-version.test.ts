@@ -10,15 +10,17 @@ const homeNix = readFileSync(homeNixPath, "utf8")
 
 const skillVersion = (): string => {
   const match = skill.match(/^version:\s*([^\s]+)$/m)
-  assert.ok(match, "GitButler skill must declare a version")
-  return match[1]
+  const version = match?.[1]
+  assert.ok(version, "GitButler skill must declare a version")
+  return version
 }
 
 const cliVersion = (): string => {
   const output = execFileSync("but", ["--version"], { encoding: "utf8" })
   const match = output.match(/^but\s+([^\s]+)$/m)
-  assert.ok(match, `unexpected but --version output: ${output.trim()}`)
-  return match[1]
+  const version = match?.[1]
+  assert.ok(version, `unexpected but --version output: ${output.trim()}`)
+  return version
 }
 
 test("managed GitButler skill matches the installed CLI", () => {

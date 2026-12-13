@@ -112,7 +112,9 @@ test("legacy reply history remains readable rather than being silently truncated
   }
   const decoded = decodeTodoState(state)
   assert.ok(Option.isSome(decoded))
-  assert.deepEqual(decoded.value.todos[0].replies, state.todos[0].replies)
+  const [todo] = decoded.value.todos
+  assert.ok(todo)
+  assert.deepEqual(todo.replies, ["one", "two", "three", "four"])
 })
 
 test("malformed persisted priority is rejected, never silently decoded as unassigned", () => {
