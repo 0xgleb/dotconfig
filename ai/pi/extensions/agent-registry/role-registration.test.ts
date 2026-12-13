@@ -289,6 +289,100 @@ test("all three SDK-validated canonical roles persist through real registered cl
   }
 })
 
+test("explicit stale release removes only the confirmed unsupported paused lease", async t => {
+  const f = fixture(t)
+  const claimed = await f.execute({ action: "claim", role: "driver-worker" })
+  await f.execute({ action: "claim", role: "review-worker" })
+  assert.ok(record(claimed.details) && record(claimed.details.lease))
+  const lease = claimed.details.lease
+  assert.ok(record(lease.owner))
+  const database = new DatabaseSync(f.databasePath)
+  database
+    .prepare(
+      "UPDATE leases SET role = 'pi-support', status = 'paused' WHERE lease_id = ?",
+    )
+    .run(lease.id)
+  const other = database
+    .prepare("SELECT * FROM leases WHERE role = 'review-worker'")
+    .get()
+  database.close()
+
+  const result = await f.execute(
+    f.validate({
+      action: "release",
+      project: "/projects/registered-role-fixture",
+      text: JSON.stringify({
+        confirmation: "release this stale lease only",
+        leaseId: lease.id,
+        ownerId: lease.owner.id,
+        role: "pi-support",
+      }),
+    }),
+  )
+
+  assert.ok(record(result.details))
+  assert.equal(result.details.outcome, "released_stale")
+  const after = new DatabaseSync(f.databasePath, { readOnly: true })
+  try {
+    assert.equal(
+      after
+        .prepare("SELECT COUNT(*) AS count FROM leases WHERE lease_id = ?")
+        .get(lease.id)?.count,
+      0,
+    )
+    assert.deepEqual(
+      after.prepare("SELECT * FROM leases WHERE role = 'review-worker'").get(),
+      other,
+    )
+  } finally {
+    after.close()
+  }
+})
+
+for (const confirmation of [
+  undefined,
+  "clear all registry state except preserved project",
+])
+  test("stale release rejects absent or incorrect confirmation", async t => {
+    const f = fixture(t)
+    const claimed = await f.execute({ action: "claim", role: "driver-worker" })
+    assert.ok(record(claimed.details) && record(claimed.details.lease))
+    const lease = claimed.details.lease
+    assert.ok(record(lease.owner))
+    const database = new DatabaseSync(f.databasePath)
+    database
+      .prepare(
+        "UPDATE leases SET role = 'pi-support', status = 'paused' WHERE lease_id = ?",
+      )
+      .run(lease.id)
+    database.close()
+
+    const result = await f.execute({
+      action: "release",
+      project: "/projects/registered-role-fixture",
+      text: JSON.stringify({
+        confirmation,
+        leaseId: lease.id,
+        ownerId: lease.owner.id,
+        role: "pi-support",
+      }),
+    })
+    assert.ok(record(result.details))
+    assert.equal(result.details.outcome, "error")
+    assert.match(String(result.details.error), /invalid_input/u)
+    const after = new DatabaseSync(f.databasePath, { readOnly: true })
+    try {
+      assert.equal(
+        after
+          .prepare("SELECT COUNT(*) AS count FROM leases WHERE lease_id = ?")
+          .get(lease.id)?.count,
+        1,
+      )
+    } finally {
+      after.close()
+    }
+  })
+
 test("omitting the optional role still permits a real registered listing", async t => {
   const f = fixture(t)
   const args = f.validate({ action: "list" })
