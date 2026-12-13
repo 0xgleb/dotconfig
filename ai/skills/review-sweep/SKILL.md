@@ -401,10 +401,10 @@ modify/submit rule below is **author-mode only**.
    branch that failed to converge — their scope is built on unsettled code.
 8. **Per branch, the shared engine owns the review.** Each panel is
    `review-core` (single `review-panel` Workflow, verify + synthesize inside it,
-   read-only authenticated `openai-codex/gpt-6.2-sol` lanes, no external model
-   CLIs). The per-branch action is `/review-loop`'s fix loop (author) or
-   `/review-pr`'s draft flow (reviewer). Do not hand-roll the fan-out or relax
-   those rules.
+   read-only authenticated lanes with review-core's model assignments, no
+   external model CLIs). The per-branch action is `/review-loop`'s fix loop
+   (author) or `/review-pr`'s draft flow (reviewer). Do not hand-roll the
+   fan-out or relax those rules.
 9. **GitButler workspace mode is a precondition, not something you create.** If
    `but status` fails, stop and tell the user; never switch onto/off the
    `gitbutler/*` branch yourself.

@@ -1076,9 +1076,9 @@ does not impose an end-only publication gate.
 10. Cap at 4 review passes (full or delta). Convergence requires a clean pass —
     never end on a fix. Stop and ask the user if you don't converge.
 11. The review pass runs as a single `Workflow` invocation (review-core), using
-    read-only native `openai-codex/gpt-6.2-sol` lanes. Do not launch external
-    model CLIs. Verification and synthesis happen inside the workflow, never in
-    the main session.
+    read-only native lanes and the model assignments above. Do not launch
+    external model CLIs. Verification and synthesis happen inside the workflow,
+    never in the main session.
 12. Delta mode is only valid when the fix delta is small (~200 lines) and
     confined to files implicated by fixed findings — otherwise escalate to a
     full panel pass.
