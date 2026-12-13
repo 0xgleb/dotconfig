@@ -90,9 +90,9 @@ export const registerTelegramQuestionSession = (
             id: resolution.questionId,
             answer: resolution.answer,
           })
-        if (isManager && relay)
+        if (relay && Either.isRight(binding))
           void relay
-            .drain()
+            .drain(isManager ? undefined : agentId)
             .catch(() => status("Question delivery unavailable"))
       } catch {
         status("Question sync unavailable")
@@ -112,8 +112,8 @@ export const registerTelegramQuestionSession = (
         context.ui.setStatus(STATUS, undefined)
       },
     }
-    // Other instances may own the bot poller. Any instance can consume a bound
-    // private-owner reply; only the native manager initiates card sends.
+    // Any instance may receive a bound reply. Workers send only their own
+    // cards; the shared reservation fences a concurrent manager send.
     void loadTransport()
       .then(transport => {
         if (!isCurrent() || !transport) return

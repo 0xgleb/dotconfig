@@ -62,61 +62,68 @@ const waitFor = async (condition: () => boolean) => {
   }
 }
 
-test("the loaded Pi session hook moves a worker question through the manager to its originating session", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pi-telegram-question-session-"))
-  const store = makeRemoteBridgeStore(join(dir, "bridge.sqlite"))
-  const manager = session("manager", "manager-unavailable")
-  const worker = session("worker", "worker")
-  let managerUpdate: UpdateHandler | undefined
-  let workerSends = 0
-  const cards: string[] = []
-  registerTelegramQuestionSession(manager.api, store, async () => ({
-    registerTelegramUpdateHandler(handler) {
-      managerUpdate = handler
-      return () => {
-        managerUpdate = undefined
-      }
-    },
-    async sendTelegramView(view) {
-      cards.push(view.text)
-      return { ok: true, value: { target: { chatId: 77 }, messageIds: [23] } }
-    },
-  }))
-  registerTelegramQuestionSession(worker.api, store, async () => ({
-    registerTelegramUpdateHandler: () => () => {},
-    async sendTelegramView() {
-      workerSends++
-      throw new Error("worker must never send")
-    },
-  }))
-  try {
-    manager.start()
-    worker.start()
-    worker.emit(QUESTION_STATE_EVENT, {
-      questions: [
-        { id: 1, question: "Use the synthetic project?", status: "pending" },
-      ],
-    })
-    await waitFor(() => cards.length === 1)
-    assert.match(cards[0]!, /Use the synthetic project/)
-    assert.equal(workerSends, 0)
-    assert.ok(managerUpdate)
-    const update = {
-      message: {
-        chat: { type: "private", id: 77 },
-        from: { id: 77, is_bot: false },
-        text: "Yes",
-        reply_to_message: { message_id: 23 },
+for (const withManager of [false, true])
+  test(`a worker receives one bound reply with manager present: ${withManager}`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-telegram-question-session-"))
+    const store = makeRemoteBridgeStore(join(dir, "bridge.sqlite"))
+    const manager = session("manager", "manager-unavailable")
+    const worker = session("worker", "worker")
+    let managerUpdate: UpdateHandler | undefined
+    let workerUpdate: UpdateHandler | undefined
+    const cards: string[] = []
+    registerTelegramQuestionSession(manager.api, store, async () => ({
+      registerTelegramUpdateHandler(handler) {
+        managerUpdate = handler
+        return () => {
+          managerUpdate = undefined
+        }
       },
+      async sendTelegramView(view) {
+        cards.push(view.text)
+        return { ok: true, value: { target: { chatId: 77 }, messageIds: [23] } }
+      },
+    }))
+    registerTelegramQuestionSession(worker.api, store, async () => ({
+      registerTelegramUpdateHandler(handler) {
+        workerUpdate = handler
+        return () => {
+          workerUpdate = undefined
+        }
+      },
+      async sendTelegramView(view) {
+        cards.push(view.text)
+        return { ok: true, value: { target: { chatId: 77 }, messageIds: [23] } }
+      },
+    }))
+    try {
+      if (withManager) manager.start()
+      worker.start()
+      worker.emit(QUESTION_STATE_EVENT, {
+        questions: [
+          { id: 1, question: "Use the synthetic project?", status: "pending" },
+        ],
+      })
+      await waitFor(() => cards.length === 1)
+      assert.match(cards[0]!, /Use the synthetic project/)
+      const receive = withManager ? managerUpdate : workerUpdate
+      assert.ok(receive)
+      const update = {
+        message: {
+          chat: { type: "private", id: 77 },
+          from: { id: 77, is_bot: false },
+          text: "Yes",
+          reply_to_message: { message_id: 23 },
+        },
+      }
+      assert.equal(await receive(update, { assertCurrent() {} }), "consume")
+      await waitFor(() => worker.resolutions.length === 1)
+      assert.deepEqual(worker.resolutions, [{ id: 1, answer: "Yes" }])
+      assert.deepEqual(manager.resolutions, [])
+      assert.equal(cards.length, 1)
+    } finally {
+      manager.stop()
+      worker.stop()
+      rmSync(dir, { recursive: true, force: true })
     }
-    assert.equal(await managerUpdate(update, { assertCurrent() {} }), "consume")
-    await waitFor(() => worker.resolutions.length === 1)
-    assert.deepEqual(worker.resolutions, [{ id: 1, answer: "Yes" }])
-    assert.deepEqual(manager.resolutions, [])
-  } finally {
-    manager.stop()
-    worker.stop()
-    rmSync(dir, { recursive: true, force: true })
-  }
-  assert.equal(managerUpdate, undefined)
-})
+    assert.equal(managerUpdate, undefined)
+  })

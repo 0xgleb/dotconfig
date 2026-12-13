@@ -128,7 +128,7 @@ export const createTelegramQuestionRelay = (
       open = false
       unregister()
     },
-    async drain() {
+    async drain(originSessionId?: string) {
       if (!open || draining || clock() < nextAttempt) return
       draining = true
       try {
@@ -138,7 +138,11 @@ export const createTelegramQuestionRelay = (
         )
         if (!questions.length) return
         const agents = await Effect.runPromise(store.listAgents(now))
-        for (const question of questions.slice(0, 8)) {
+        const eligible =
+          originSessionId === undefined
+            ? questions
+            : questions.filter(question => question.agentId === originSessionId)
+        for (const question of eligible.slice(0, 8)) {
           if (!open) return
           const agent = agents.find(
             candidate => candidate.id === question.agentId,
