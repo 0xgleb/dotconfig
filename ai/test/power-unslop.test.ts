@@ -8,21 +8,35 @@ test("power-unslop is available as a shared, purpose-aware agent skill", () => {
   assert.ok(existsSync(skillPath), "the requested shared skill must exist")
   const skill = readFileSync(skillPath, "utf8")
   assert.match(skill, /^---\nname: power-unslop\n/)
-  assert.match(skill, /explicit objective to the critic/i)
-  for (const purpose of [
-    "Specification:",
-    "PR description:",
-    "Decision question:",
-    "Owner report:",
-    "Stakeholder update:",
-    "Interactive reply:",
+  assert.match(skill, /explicit goal controls/i)
+  for (const context of [
+    "Telegram report",
+    "Spec",
+    "Question to the user",
+    "CV",
+    "Cover letter",
   ]) {
-    assert.ok(skill.includes(purpose), `missing purpose: ${purpose}`)
+    assert.ok(skill.includes(context), `missing context: ${context}`)
+  }
+  for (const localCritic of [
+    "positioning.md",
+    "value.md",
+    "terms.md",
+    "contracts.md",
+    "layout.md",
+    "discovery.md",
+    "channel.md",
+  ]) {
+    assert.ok(
+      existsSync(
+        new URL(`../skills/power-unslop/${localCritic}`, import.meta.url),
+      ),
+      `missing critic file: ${localCritic}`,
+    )
   }
   assert.match(skill, /critique-only requests.*then stop/is)
-  assert.match(skill, /fresh read-only critic each round/i)
-  assert.match(skill, /criticism only, not edits/i)
-  assert.match(skill, /not a quota of three/i)
-  assert.match(skill, /ask_user.*report_owner/is)
+  assert.match(skill, /fresh critics/i)
+  assert.match(skill, /criticism, not replacement prose/i)
   assert.match(skill, /current artifact.*reviewed hash/is)
+  assert.match(skill, /Do not rewrite stakeholder text/i)
 })
