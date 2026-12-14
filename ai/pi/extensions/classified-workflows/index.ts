@@ -1072,10 +1072,15 @@ const classifiedWorkflows = (
     pi,
     reason => {
       clearLoopTimer()
+      const abortReason =
+        reason.code === "closed"
+          ? new Error(MANAGED_RELOAD_WORKFLOW_CANCELLATION)
+          : reason
       for (const workflow of backgroundWorkflows.values())
-        if (workflow.status === "running") workflow.controller.abort(reason)
+        if (workflow.status === "running")
+          workflow.controller.abort(abortReason)
       for (const controller of activeForegroundWorkflowControllers)
-        controller.abort(reason)
+        controller.abort(abortReason)
     },
     window => manager?.expire(window),
   )
@@ -1645,10 +1650,12 @@ const classifiedWorkflows = (
           children: childAudits,
           outcome: sanitizeProcessDiagnostic(workflow.error).slice(0, 2_000),
         })
-        showWorkflowMessage(
-          `${workflow.status === "cancelled" ? "◌" : "✕"} ${workflow.label} (${id}) ${workflow.status} after ${formatDuration(workflow.startedAt)}.\nReason: ${workflow.error}`,
-          { id, status: workflow.status, label: workflow.label },
-        )
+        if (workflow.error !== MANAGED_RELOAD_WORKFLOW_CANCELLATION) {
+          showWorkflowMessage(
+            `${workflow.status === "cancelled" ? "◌" : "✕"} ${workflow.label} (${id}) ${workflow.status} after ${formatDuration(workflow.startedAt)}.\nReason: ${workflow.error}`,
+            { id, status: workflow.status, label: workflow.label },
+          )
+        }
       })
       .finally(() => renderWorkflowPanel())
       .catch(error => {
