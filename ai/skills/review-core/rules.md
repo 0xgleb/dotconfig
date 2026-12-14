@@ -1,13 +1,18 @@
 # Rules by scope
 
-Use the file list **and** behavior, including proposals and unchanged callers.
-From the skills directory read only matching `<skill>/rules.md` files. Before
-implementation, apply relevant constraints to the smallest viable change. During
-review, trace actual failure paths and check explicit conventions. Examples are
-diagnostic signals. Project requirements and justified exceptions take
-precedence. A preference alone never warrants a rewrite or a new abstraction.
+Each inspector's skill file is `<directory>/rules.md`. The directory names below
+identify rule sets, not slash commands. Use [inspect](../inspect/SKILL.md) for a
+standalone review.
 
-| Key                    | Skill                                        | Applies to                                                                                                                                                                                                   |
+Use the file list **and** behavior, including proposals and unchanged callers.
+From the skills directory read only matching `<directory>/rules.md` files.
+Before implementation, apply relevant constraints to the smallest viable change.
+During review, trace actual failure paths and check explicit conventions.
+Examples are diagnostic signals. Project requirements and justified exceptions
+take precedence. A preference alone never warrants a rewrite or a new
+abstraction.
+
+| Key                    | Rules directory                              | Applies to                                                                                                                                                                                                   |
 | ---------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | code-style             | `code-style-inspector`                       | source code in any language                                                                                                                                                                                  |
 | test                   | `test-inspector`                             | test files or new/changed retained behavior, even when no test file changed                                                                                                                                  |
