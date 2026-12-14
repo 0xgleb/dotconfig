@@ -18,10 +18,7 @@ import { Type } from "typebox"
 import { registerGitHookAuthority } from "./hook-authority.ts"
 import { registerOwnerAllowance } from "./owner-allowance-extension.ts"
 import { registerWorkManager } from "./manager.ts"
-import {
-  OWNER_PARENT_DEADLINE_ENV,
-  type OwnerAllowance,
-} from "./owner-allowance.ts"
+import { parentDeadlineEnv, type OwnerAllowance } from "./owner-allowance.ts"
 import {
   AGENT_PROCESS_STDIO,
   buildAgentExecutionPlan,
@@ -380,7 +377,7 @@ async function runPi(
     const invocation = piInvocation(args)
     const env = {
       ...process.env,
-      [OWNER_PARENT_DEADLINE_ENV]: String(deadlineAt),
+      ...parentDeadlineEnv(deadlineAt),
       ...(tokenLimit === undefined
         ? {}
         : { [WORKFLOW_CHILD_TOKEN_LIMIT_ENV]: String(tokenLimit) }),

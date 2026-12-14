@@ -369,3 +369,42 @@ test("journal failure prevents starting any background work", t => {
   assert.ok(Either.isLeft(f.submit()))
   assert.equal(f.sent.length, 0)
 })
+
+test("reports still submit and deliver with a bounded timeout when autonomy deadline is null", async t => {
+  const guard = createOwnerAllowance({
+    allowanceMs: null,
+    now: Date.now,
+    schedule: (callback, delay) => setTimeout(callback, delay),
+    clear: timer => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    persist: () => {},
+    cancel: () => {},
+  })
+  assert.ok(Either.isRight(guard.ownerInput(Date.now())))
+  const sent: string[] = []
+  const jobs = createReportJobs({
+    execution: guard,
+    process: async () => accepted,
+    prepare: (_kind, text) => text,
+    deliver: async (_kind, text) => {
+      sent.push(text)
+      return { outcome: "delivered" }
+    },
+    persist: () => Either.right(undefined),
+    present: () => {},
+  })
+  t.after(() => {
+    jobs.close()
+    guard.dispose()
+  })
+  const result = jobs.submit({
+    kind: "owner-report",
+    text: "Fixture status.",
+    sender: "agent-fixture",
+    isCurrent: () => true,
+    context: { cwd: "/fixture" },
+  })
+  assert.ok(Either.isRight(result))
+  await turn()
+  await turn()
+  assert.deepEqual(sent, ["Fixture status."])
+})

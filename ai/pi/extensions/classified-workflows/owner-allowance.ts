@@ -1,6 +1,7 @@
 import { Data, Either } from "effect"
 
 export const OWNER_ALLOWANCE_MS = 2 * 60 * 60 * 1_000
+export const DEFAULT_OWNER_ALLOWANCE_MS: number | null = null
 export const SUPERVISED_OWNER_ALLOWANCE_MS = OWNER_ALLOWANCE_MS
 export const OWNER_PROGRESS_CHECK_IN_MS = 30 * 60 * 1_000
 const LEGACY_OWNER_ALLOWANCE_MS = 30 * 60 * 1_000
@@ -10,10 +11,21 @@ export const OWNER_ALLOWANCE_ENTRY = "pi.owner-work-allowance.v1"
 // Non-secret absolute deadline inherited by managed Pi child processes.
 export const OWNER_PARENT_DEADLINE_ENV = "PI_OWNER_WORK_DEADLINE_MS"
 
+export const boundDeadlineAt = (
+  deadlineAt: number | null,
+  maxDeadlineAt: number,
+): number =>
+  deadlineAt === null ? maxDeadlineAt : Math.min(deadlineAt, maxDeadlineAt)
+
+export const parentDeadlineEnv = (
+  deadlineAt: number | null,
+): Record<string, string> =>
+  deadlineAt === null ? {} : { [OWNER_PARENT_DEADLINE_ENV]: String(deadlineAt) }
+
 export interface OwnerWindow {
   readonly version: 1
   readonly lastOwnerAt: number
-  readonly deadlineAt: number
+  readonly deadlineAt: number | null
   readonly status: "active" | "expired"
 }
 
@@ -37,6 +49,7 @@ export interface OwnerProgressCheckIn {
 }
 
 export interface OwnerAllowanceRuntime<T> {
+  readonly allowanceMs?: number | null
   readonly inheritedDeadline?: unknown
   readonly now: () => number
   readonly schedule: (callback: () => void, delay: number) => T
@@ -75,7 +88,8 @@ export const createOwnerAllowance = <T>(
   runtime: OwnerAllowanceRuntime<T>,
 ): OwnerAllowance => {
   const checkIn = runtime.onProgressCheckIn
-  const allowanceMs = OWNER_ALLOWANCE_MS
+  const allowanceMs =
+    runtime.allowanceMs === undefined ? OWNER_ALLOWANCE_MS : runtime.allowanceMs
   const error = (code: OwnerAllowanceError["code"]) =>
     Object.freeze(
       new OwnerAllowanceError({
@@ -118,7 +132,8 @@ export const createOwnerAllowance = <T>(
       : undefined
   const invalidInheritance = inherited !== undefined && ceiling === undefined
   const constrain = (candidate: OwnerWindow): OwnerWindow =>
-    ceiling !== undefined && candidate.deadlineAt > ceiling
+    ceiling !== undefined &&
+    (candidate.deadlineAt === null || candidate.deadlineAt > ceiling)
       ? {
           ...candidate,
           deadlineAt: ceiling,
@@ -217,7 +232,10 @@ export const createOwnerAllowance = <T>(
     if (Either.isLeft(clock)) return stop(clock.left)
     const now = clock.right
     if (now < current.lastOwnerAt) return stop(error("invalid-clock"))
-    if (current.status === "expired" || now >= current.deadlineAt)
+    if (
+      current.status === "expired" ||
+      (current.deadlineAt !== null && now >= current.deadlineAt)
+    )
       return stop(error("expired"))
     return Either.right(current)
   }
@@ -227,6 +245,8 @@ export const createOwnerAllowance = <T>(
     const admitted = admit()
     if (Either.isLeft(admitted)) return
     const current = admitted.right
+    if (current.deadlineAt === null) return
+    const currentDeadlineAt = current.deadlineAt
     const expectedGeneration = generation
     const clock = readClock()
     if (generation !== expectedGeneration || window !== current || stopped)
@@ -240,7 +260,7 @@ export const createOwnerAllowance = <T>(
       stop(error("invalid-clock"))
       return
     }
-    if (now >= current.deadlineAt) {
+    if (now >= currentDeadlineAt) {
       stop(error("expired"))
       return
     }
@@ -250,7 +270,7 @@ export const createOwnerAllowance = <T>(
     )
     const scheduledAt =
       current.lastOwnerAt + sequence * OWNER_PROGRESS_CHECK_IN_MS
-    if (scheduledAt >= current.deadlineAt) return
+    if (scheduledAt >= currentDeadlineAt) return
     const token = {}
     const scheduled = Either.try({
       try: () =>
@@ -276,7 +296,7 @@ export const createOwnerAllowance = <T>(
               stop(error("invalid-clock"))
               return
             }
-            if (firedAt >= current.deadlineAt) {
+            if (firedAt >= currentDeadlineAt) {
               stop(error("expired"))
               return
             }
@@ -352,7 +372,9 @@ export const createOwnerAllowance = <T>(
       stop(clock.left)
       return
     }
-    if (clock.right >= admitted.right.deadlineAt) {
+    const deadlineAt = admitted.right.deadlineAt
+    if (deadlineAt === null) return
+    if (clock.right >= deadlineAt) {
       stop(error("expired"))
       return
     }
@@ -363,7 +385,7 @@ export const createOwnerAllowance = <T>(
           if (timer?.token !== token || generation !== expectedGeneration)
             return
           stop(error("expired"))
-        }, admitted.right.deadlineAt - clock.right),
+        }, deadlineAt - clock.right),
       catch: () => error("runtime-failure"),
     })
     if (generation !== expectedGeneration) {
@@ -402,22 +424,27 @@ export const createOwnerAllowance = <T>(
           if (snapshot === undefined) return Either.left(error("missing"))
           if (!record(snapshot)) return Either.left(error("malformed"))
           const { version, lastOwnerAt, deadlineAt, status } = snapshot
+          const validDeadline =
+            deadlineAt === null
+              ? allowanceMs === null
+              : time(deadlineAt) &&
+                deadlineAt > lastOwnerAt &&
+                deadlineAt <= lastOwnerAt + HISTORICAL_MAX_OWNER_ALLOWANCE_MS &&
+                (allowanceMs === null ||
+                  (time(lastOwnerAt + allowanceMs) &&
+                    (deadlineAt - lastOwnerAt <= allowanceMs ||
+                      time(lastOwnerAt + HISTORICAL_MAX_OWNER_ALLOWANCE_MS))))
           if (
             version !== 1 ||
             !time(lastOwnerAt) ||
-            !time(deadlineAt) ||
-            !time(lastOwnerAt + allowanceMs) ||
-            deadlineAt <= lastOwnerAt ||
-            deadlineAt > lastOwnerAt + HISTORICAL_MAX_OWNER_ALLOWANCE_MS ||
-            (deadlineAt - lastOwnerAt > allowanceMs &&
-              !time(lastOwnerAt + HISTORICAL_MAX_OWNER_ALLOWANCE_MS)) ||
+            !validDeadline ||
             (status !== "active" && status !== "expired")
           )
             return Either.left(error("malformed"))
           return Either.right<OwnerWindow>({
             version: 1,
             lastOwnerAt,
-            deadlineAt,
+            deadlineAt: deadlineAt as number | null,
             status,
           })
         },
@@ -454,24 +481,35 @@ export const createOwnerAllowance = <T>(
       generation = expectedGeneration
       stopped = undefined
       notified = false
-      const legacyDuration = value.deadlineAt - value.lastOwnerAt
+      const legacyDuration =
+        value.deadlineAt === null ? 0 : value.deadlineAt - value.lastOwnerAt
       const migrate =
+        allowanceMs !== null &&
+        value.deadlineAt !== null &&
         (legacyDuration === LEGACY_OWNER_ALLOWANCE_MS ||
           legacyDuration === LEGACY_ONE_HOUR_OWNER_ALLOWANCE_MS ||
           legacyDuration > allowanceMs) &&
         value.status === "active" &&
         clock.right >= value.lastOwnerAt &&
         clock.right < value.deadlineAt
+      const disableDeadline =
+        allowanceMs === null &&
+        value.deadlineAt !== null &&
+        value.status === "active" &&
+        clock.right >= value.lastOwnerAt &&
+        clock.right < value.deadlineAt
       window = constrain({
         ...value,
-        deadlineAt: migrate
-          ? value.lastOwnerAt + allowanceMs
-          : value.deadlineAt,
+        deadlineAt: disableDeadline
+          ? null
+          : migrate && allowanceMs !== null
+            ? value.lastOwnerAt + allowanceMs
+            : value.deadlineAt,
       })
       if (
         window.deadlineAt !== value.deadlineAt &&
         window.status === "active" &&
-        clock.right < window.deadlineAt
+        (window.deadlineAt === null || clock.right < window.deadlineAt)
       ) {
         const upgraded = window
         const persisted = invoke(
@@ -501,7 +539,7 @@ export const createOwnerAllowance = <T>(
       if (
         !time(receivedAt) ||
         receivedAt > now ||
-        !time(receivedAt + allowanceMs)
+        (allowanceMs !== null && !time(receivedAt + allowanceMs))
       )
         return Either.left(error("invalid-clock"))
       if (window && receivedAt <= window.lastOwnerAt) return admitSnapshot()
@@ -511,7 +549,7 @@ export const createOwnerAllowance = <T>(
       window = constrain({
         version: 1,
         lastOwnerAt: receivedAt,
-        deadlineAt: receivedAt + allowanceMs,
+        deadlineAt: allowanceMs === null ? null : receivedAt + allowanceMs,
         status: "active",
       })
       stopped = undefined

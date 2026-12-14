@@ -592,3 +592,51 @@ test("malformed input and author fields fail validation rather than coercion", (
     "valid?",
   )
 })
+
+test("question review stays bounded and publishes when autonomy deadline is null", async t => {
+  const guard = createOwnerAllowance({
+    allowanceMs: null,
+    now: Date.now,
+    schedule: (callback, delay) => setTimeout(callback, delay),
+    clear: timer => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    persist: () => {},
+    cancel: () => {},
+  })
+  assert.ok(Either.isRight(guard.ownerInput(Date.now())))
+  const sent: unknown[] = []
+  const jobs = createQuestionReviewJobs({
+    execution: guard,
+    process: async () => verdict(true),
+    persist: () => Either.right(undefined),
+    present: () => {},
+    publish: async request => {
+      sent.push(request)
+      return {
+        ok: true,
+        question: {
+          id: 1,
+          question: request.question,
+          status: "pending",
+          createdAt: new Date().toISOString(),
+        },
+      }
+    },
+  })
+  t.after(() => {
+    jobs.close()
+    guard.dispose()
+  })
+  const queued = jobs.submit(
+    { action: "ask", question: "Proceed with null deadline?" },
+    {
+      cwd: processCwd,
+      sessionId: "session",
+      getModel: () => ({ provider: "openai-codex", id: "gpt-6.3-astra" }),
+      isCurrent: () => true,
+    },
+  )
+  assert.ok(Either.isRight(queued))
+  await new Promise<void>(resolve => setImmediate(resolve))
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.equal(sent.length, 1)
+})
