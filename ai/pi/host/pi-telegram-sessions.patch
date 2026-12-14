@@ -9,6 +9,15 @@
  
 --- a/lib/polling.ts
 +++ b/lib/polling.ts
+@@ -838,7 +838,7 @@
+   registerFollowerWithLeader: (
+     ctx: TContext,
+     owner: TOwner,
+-    options?: { recoverConnection?: boolean; assertAuthority?: () => void; connectionReadiness?: TelegramFollowerReadiness },
++    options?: { restoreWorkspace?: boolean; recoverConnection?: boolean; assertAuthority?: () => void; connectionReadiness?: TelegramFollowerReadiness },
+   ) => Promise<boolean | undefined>;
+   restoreFollowerWithLeader?: (
+     ctx: TContext,
 @@ -854,6 +854,8 @@
    extends
      TelegramStartupThreadCapabilityProbeDeps,
@@ -93,6 +102,16 @@
        );
      } catch (error) {
        if (!isCurrent()) return;
+@@ -1315,6 +1351,9 @@
+     // The same original budget may wait for native connection only; the issued request keeps its independent ACK timeout.
+     try {
++      const restoreWorkspace = !recoverConnection && deps.hasRememberedWorkspaceBinding?.(ctx) === true;
++      assertAuthority();
+       const result = await delegate.call(deps, ctx, owner, { ...(recoverConnection === undefined ? {} : { recoverConnection }), assertAuthority,
++        ...(restoreWorkspace ? { restoreWorkspace: true } : {}),
+         ...(remainingMs && wait ? { connectionReadiness: { remainingMs, wait } } : {}), });
+       assertAuthority();
+       return result;
 --- a/lib/bindings.ts
 +++ b/lib/bindings.ts
 @@ -1683,36 +1683,7 @@

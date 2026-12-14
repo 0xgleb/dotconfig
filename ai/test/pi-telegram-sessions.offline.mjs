@@ -48,6 +48,46 @@ test("automatic topic titles identify directories and retain custom names", asyn
   )
 })
 
+test("automatic follower startup restores a remembered session without fresh provisioning", async () => {
+  const ctx = { cwd: "/project", sessionId: "same-session" }
+  for (const [remembered, manual, expected] of [
+    [true, false, "restore"],
+    [false, false, "register"],
+    [true, true, "recover"],
+  ]) {
+    const calls = []
+    const ports = createTelegramThreadAwarePollingPorts({
+      topicTargetStore: {
+        load() {},
+        getBotState: () => ({ threadMode: "enabled" }),
+      },
+      hasRememberedWorkspaceBinding: current => current === ctx && remembered,
+      async registerFollowerWithLeader(current, owner, options) {
+        assert.equal(current, ctx)
+        assert.equal(owner, "leader")
+        options.assertAuthority()
+        calls.push(
+          options.restoreWorkspace
+            ? "restore"
+            : options.recoverConnection
+              ? "recover"
+              : "register",
+        )
+        return false
+      },
+    })
+    assert.equal(
+      await ports.registerFollowerWithOwner(
+        ctx,
+        "leader",
+        manual ? { recoverConnection: true } : {},
+      ),
+      false,
+    )
+    assert.deepEqual(calls, [expected])
+  }
+})
+
 test("startup identifies the public bot and topic mode without logging the API response", async () => {
   for (const [username, enabled, expected] of [
     ["Test_pi_bot", false, "Test_pi_bot"],
