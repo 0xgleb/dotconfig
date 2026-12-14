@@ -80,14 +80,18 @@ export const deliverReviewedReport = async (
 export const registerTelegramReports = (
   pi: ExtensionAPI,
   execution: NonNullable<ContentProcessContext["execution"]>,
+  process = runContentProcess,
+  deliver = deliverReviewedReport,
 ) => {
   let current: ExtensionContext | undefined
   const jobs = createReportJobs({
     execution,
-    process: runContentProcess,
-    prepare: (_, text, sender) =>
-      `**Agent report** · \`${sender.replace(/[`<>]/gu, " ")}\`\n\n${text}`,
-    deliver: (_, text, _sender, signal) => deliverReviewedReport(text, signal),
+    process,
+    prepare: (kind, text, sender) =>
+      kind === "stakeholder-update"
+        ? text
+        : `**Agent report** · \`${sender.replace(/[`<>]/gu, " ")}\`\n\n${text}`,
+    deliver: (_, text, _sender, signal) => deliver(text, signal),
     persist: snapshot =>
       Either.try({
         try: () => pi.appendEntry(REPORT_JOB_ENTRY, snapshot),
@@ -125,19 +129,15 @@ export const registerTelegramReports = (
     current = undefined
   })
 
-  pi.registerTool({
-    name: "report_owner",
-    label: "Report to owner",
-    description:
-      "Queue an authorized owner report for internal review and Telegram delivery. Only delivered confirms sending. Inspect report_delivery for status.",
-    parameters: Type.Object(
-      {
-        text: Type.String({ minLength: 1, maxLength: 16000 }),
-        goal: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
-      },
-      { additionalProperties: false },
-    ),
-    async execute(_, params, signal, _update, ctx) {
+  const submit =
+    (kind: "owner-report" | "stakeholder-update") =>
+    async (
+      _id: string,
+      params: { text: string; goal?: string | undefined },
+      signal: AbortSignal | undefined,
+      _update: unknown,
+      ctx: ExtensionContext,
+    ) => {
       const agentId = ctx.sessionManager.getSessionId()
       const roles: RegistryRoleIdentity[] = []
       const request: RegistryIdentityRequest = {
@@ -150,9 +150,11 @@ export const registerTelegramReports = (
         roles,
       )
       const queued = jobs.submit({
-        kind: "owner-report",
+        kind,
         text: params.text,
-        ...(params.goal === undefined ? {} : { goal: params.goal }),
+        ...(kind === "owner-report" && params.goal !== undefined
+          ? { goal: params.goal }
+          : {}),
         sender,
         signal,
         context: { cwd: ctx.cwd, getModel: () => ctx.model },
@@ -161,20 +163,45 @@ export const registerTelegramReports = (
       if (Either.isLeft(queued))
         return {
           isError: true,
-          content: [{ type: "text", text: queued.left.reason }],
+          content: [{ type: "text" as const, text: queued.left.reason }],
           details: queued.left,
         }
       const { id, status } = queued.right
       return {
         content: [
           {
-            type: "text",
+            type: "text" as const,
             text: `Telegram report ${id}: ${status}. Queued is not delivery evidence.`,
           },
         ],
         details: { outcome: status, jobId: id },
       }
-    },
+    }
+
+  pi.registerTool({
+    name: "report_owner",
+    label: "Report to owner",
+    description:
+      "Queue an authorized owner report for internal review and Telegram delivery. Only delivered confirms sending. Inspect report_delivery for status.",
+    parameters: Type.Object(
+      {
+        text: Type.String({ minLength: 1, maxLength: 16000 }),
+        goal: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
+      },
+      { additionalProperties: false },
+    ),
+    execute: submit("owner-report"),
+  })
+  pi.registerTool({
+    name: "deliver_stakeholder_update",
+    label: "Deliver stakeholder update",
+    description:
+      "Queue an explicitly authorized, verified update for the owner to forward unchanged. Review never rewrites the text or adds an agent banner. Confirm delivered via report_delivery. Use report_owner for agent reports.",
+    parameters: Type.Object(
+      { text: Type.String({ minLength: 1, maxLength: 16000 }) },
+      { additionalProperties: false },
+    ),
+    execute: submit("stakeholder-update"),
   })
   pi.registerTool({
     name: "report_delivery",
