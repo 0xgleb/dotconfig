@@ -108,8 +108,9 @@
 +      const restoreWorkspace = !recoverConnection && deps.hasRememberedWorkspaceBinding?.(ctx) === true;
 +      assertAuthority();
        const result = await delegate.call(deps, ctx, owner, { ...(recoverConnection === undefined ? {} : { recoverConnection }), assertAuthority,
+-        ...(remainingMs && wait ? { connectionReadiness: { remainingMs, wait } } : {}), });
 +        ...(restoreWorkspace ? { restoreWorkspace: true } : {}),
-         ...(remainingMs && wait ? { connectionReadiness: { remainingMs, wait } } : {}), });
++        ...(!restoreWorkspace && remainingMs && wait ? { connectionReadiness: { remainingMs, wait } } : {}), });
        assertAuthority();
        return result;
 --- a/lib/bindings.ts
