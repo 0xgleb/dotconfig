@@ -30,9 +30,10 @@
    projections need cross-ledger reconciliation, not independent formulas that
    merely look plausible.
 
-## Identify monetary surfaces in the diff
+## Monetary surfaces
 
-Scan added/modified lines for anything that holds or computes with value:
+Every monetary surface must have an explicit representation, scale, rounding
+mode, and (for movement) idempotency contract:
 
 - **Representations:** fields/params/returns named `amount`, `price`, `balance`,
   `fee`, `value`, `cost`, `notional`, `pnl`, `usd`, `payout`, and their types
@@ -53,7 +54,7 @@ Scan added/modified lines for anything that holds or computes with value:
 For each surface, identify the representation, the scale, the rounding behavior,
 and (for movement) the idempotency story.
 
-## What to flag
+## Defects to avoid
 
 ### Representation
 
@@ -116,11 +117,9 @@ and (for movement) the idempotency story.
 
 Reconcile monetary units, rounding, signs and residuals across views.
 
-## What NOT to flag
+## Exceptions
 
 - Display/formatting code converting to float or string at the UI edge.
 - Test fixtures using literal numbers as data.
 - Analytics/metrics code explicitly outside the money path (charts, approximate
   dashboards) — unless its output feeds decisions that move money.
-- Existing code outside the diff (this is a diff-scoped review; `audit`
-  synthetic diffs make everything in scope).

@@ -30,9 +30,9 @@
    expected execution behavior. Apply quantitative-research rules to the
    evidence for that premise.
 
-## Identify trading surfaces in the diff
+## Trading surfaces
 
-Scan added/modified lines for trading logic:
+Apply these rules across all trading logic:
 
 - **Signals & backtests:** feature computation, rolling windows, normalization,
   train/test splits, bar/candle indexing, `shift`/`lag` (or their absence),
@@ -50,7 +50,7 @@ Scan added/modified lines for trading logic:
 - **Venue constraints:** tick/lot/min-notional handling, price/qty snapping,
   symbol metadata.
 
-## What to flag
+## Defects to avoid
 
 ### Look-ahead and leakage
 
@@ -106,9 +106,7 @@ Scan added/modified lines for trading logic:
   snapping done with the wrong rounding direction for the side (a buy limit
   rounded _up_ through the ask).
 
-## What NOT to flag
+## Exceptions
 
 - Deliberate simplifications clearly labeled as such (a prototype backtest with
   a `# no costs modeled` comment) — unless wired into live decisions.
-- Existing code outside the diff (audit synthetic diffs put everything in
-  scope).

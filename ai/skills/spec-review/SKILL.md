@@ -68,12 +68,12 @@ The reviewer must challenge:
   settled requirements; challenge unsupported premises, not decisions the user
   has already made. Identify when local repairs cannot rescue the approach.
 - **Architectural fit:** apply
-  [architecture rules](../architecture-direction-inspector/rules.md) to
-  ownership, abstraction boundaries and project direction. Trace proposed
-  responsibilities to the owning modules/crates and accepted contracts. Check
-  required event-sourcing or trait/interface boundaries without inventing a
-  universal requirement for either. Compare an accompanying implementation with
-  accepted requirements; do not rewrite the spec merely to bless the code.
+  [architecture rules](../../rules/architecture-direction.md) to ownership,
+  abstraction boundaries and project direction. Trace proposed responsibilities
+  to the owning modules/crates and accepted contracts. Check required
+  event-sourcing or trait/interface boundaries without inventing a universal
+  requirement for either. Compare an accompanying implementation with accepted
+  requirements; do not rewrite the spec merely to bless the code.
 - **Structure and audience:** dependency order, missing context, buried
   contracts, forward references, and sections that do not help the reader
   understand or implement the system.

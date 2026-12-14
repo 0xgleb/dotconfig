@@ -1,6 +1,6 @@
 # Code style
 
-## Checks
+## Rules
 
 ### Separate declarations and meaningful phases
 
@@ -46,9 +46,9 @@ Do not introduce gratuitous aliases or break a required module API.
 
 ### Use readable names and line lengths
 
-Names should communicate a value's role at the use site. Flag unclear names and
-unexplained abbreviations, not the absence of a newtype or a preference for a
-different domain model. Use the strong-typing rules for representation choices.
+Names should communicate a value's role at the use site. Avoid unclear names and
+unexplained abbreviations; representation and newtype choices belong to the
+strong-typing rules.
 
 Check long embedded SQL queries, JSON snippets and other code that the
 configured formatter does not lay out. Use the project's line-length rule where

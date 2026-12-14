@@ -34,10 +34,10 @@
   details? Examine argument/result types, trait/interface boundaries, duplicate
   policy and pass-through layers, not just dependency arrows.
 - Where project direction requires event-sourced state, ports or traits, verify
-  the actual integration and boundary ownership. Flag bypasses with their
-  consequences for canonical history, replay, failure isolation or testability.
-  Do not demand a trait for every function or introduce generic infrastructure
-  without a present boundary or requirement.
+  the actual integration and boundary ownership. Avoid bypasses that break
+  canonical history, replay, failure isolation or testability. Do not demand a
+  trait for every function or introduce generic infrastructure without a present
+  boundary or requirement.
 - Ask whether things that vary independently are coupled, or things that must
   change atomically are split.
 - Compare the chosen dependency or pattern with the project’s established stack
@@ -51,7 +51,7 @@
 - Test the strongest counter-hypothesis: the local design may be intentionally
   simpler, reversible, and sufficient.
 
-## What to flag
+## Defects to avoid
 
 - Competing sources of truth or unclear state ownership.
 - Cyclic or inverted dependency direction.
@@ -90,7 +90,7 @@ A dependency recommendation must:
 Never recommend a dependency because it is newer, popular, or personally
 preferred.
 
-## What not to flag
+## Exceptions
 
 - Taste-based rewrites, generic “clean architecture,” folder layout, naming, or
   factoring preferences. Wrong-crate behavior ownership and abstraction leakage

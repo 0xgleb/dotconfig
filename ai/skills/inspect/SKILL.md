@@ -5,11 +5,10 @@ description: Review a diff read-only for a specific concern. Use /inspect with a
 
 # Focused inspection
 
-Match the requested key or concern to the
-[scope index](../review-core/rules.md). Read the matching `rules.md` files from
-the trusted skills directory. For example, `/inspect rust` applies
-`idiomatic-rust-inspector/rules.md`. If the request names no concern, select
-checks by the changed behavior and files.
+Match the requested key or concern to the [scope index](../../rules/index.md).
+Read the matching `ai/rules/<key>.md` files from the trusted config directory.
+For example, `/inspect rust` applies `ai/rules/rust.md`. If the request names no
+concern, select checks by the changed behavior and files.
 
 For a PR use `gh pr diff` and matching head sources. For a named branch, verify
 its tip and parent from the PR base or stack, then compare from their merge base

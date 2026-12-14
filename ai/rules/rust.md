@@ -1,6 +1,6 @@
 # Rust
 
-## Patterns to check
+## Rules
 
 | Signal                                                           | Example                                                                                            | Approach                                                                                                                            |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,13 +51,14 @@ hypothetical future use is not evidence that an implementation detail belongs in
 it. Distinguish declared from effective visibility: a `pub` item in a private
 module is not necessarily externally reachable.
 
-Flag unnecessary public reachability and overly broad internal visibility,
-including exports used only to make tests convenient or avoid dead-code
+Avoid unnecessary public reachability and overly broad internal visibility,
+including exports added only for test convenience or to silence dead-code
 warnings. Never fix a warning by widening visibility or suppressing the lint.
-Recommend the narrowest visibility supported by actual use, preserving the
+Use the narrowest visibility supported by actual consumers, preserving the
 intentional crate contract and leaving genuinely unused implementation code
-visible to Cargo's dead-code diagnostics. Report the affected surface and
-consumer evidence rather than mechanically removing every `pub`.
+visible to Cargo's dead-code diagnostics. Base visibility changes on the
+affected surface and consumer evidence rather than mechanically removing every
+`pub`.
 
 ## Import scope
 

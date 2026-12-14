@@ -1,6 +1,6 @@
 # Infra access
 
-Review who can do what after the change, and which required access would stop
+Evaluate who can do what after the change, and which required access would stop
 working. Use the effective policy across layers, not the apparent intent of an
 individual resource. Check the proposed or implemented access path against its
 contract.
@@ -43,10 +43,9 @@ Prefer effective, authorized and sanitized evidence if supplied. Distinguish
 source-inferred behavior, evaluated configuration, mocked results and live
 evidence. A private bucket or a synthetic allow/deny assertion is not proof of
 effective denial. Missing evidence is not a confirmed vulnerability: name the
-specific unresolved policy or test and what decision it blocks. If a required
-path cannot be assessed, return partial findings and name the missing evidence
-in the engine's `reviewer_error`; don't report the boundary clean. A documented
-exception with a matching boundary is not itself a defect.
+specific unresolved policy or test and what decision it blocks. Do not treat an
+unverified boundary as clean. A documented exception with a matching boundary is
+not itself a defect.
 
 ## Calibration
 

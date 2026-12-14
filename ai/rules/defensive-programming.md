@@ -37,7 +37,7 @@ Challenge the strongest counter-hypothesis. A type, validated constructor,
 transaction, or canonical derivation may already prove the invariant. Do not
 demand duplicate checks when that proof is real and survives every entry path.
 
-## What to flag
+## Defects to avoid
 
 - Individually valid components that cannot reconcile globally.
 - Duplicate formulas or independently maintained aggregates that can drift.

@@ -27,7 +27,7 @@
    vague. `test_expired_token_returns_401_and_clears_session` tells you what
    broke.
 
-## Map changed behavior to relevant tests
+## Behavior coverage
 
 Intentional capability removal does not itself require replacement tests. Retire
 feature-only tests and fixtures, assess retained contracts, and do not request
@@ -43,13 +43,12 @@ not test files merely because of their location:
 - Files containing test annotations/macros (`#[cfg(test)]`, `#[test]`,
   `describe(`, `it(`, `test(`, `@Test`, `def test_`, `func Test`)
 
-If no test files changed, read tests relevant to the changed behavior anyway.
-Flag a concrete uncovered contract only after checking existing coverage.
-Missing test-file changes alone are not a finding. Unread required evidence is
-incomplete coverage, not absence or success. For an unimplemented proposal,
-assess testable acceptance criteria rather than demanding executable tests.
+Missing test-file changes alone do not prove a coverage gap; check existing
+coverage for the changed behavior before concluding a contract is uncovered. For
+an unimplemented proposal, require testable acceptance criteria rather than
+executable tests.
 
-## Read and analyze each test file
+## Test quality
 
 Read relevant test files in full, not just changed hunks. Read their production
 entrypoints and domain implementations so you know which behavior they exercise.
@@ -72,7 +71,7 @@ Use real domain code, including project-required event/trait boundaries. Replace
 I/O at its boundary, not the behavior under test. Evaluate each relevant test
 against the following criteria:
 
-### Red flags (likely useless tests)
+### Anti-patterns (weak or useless tests)
 
 These are inspection signals, not automatic deletion rules. Identify the owned
 contract and the defect the assertions detect before recommending DELETE, WEAK
@@ -89,7 +88,7 @@ schema, mapping and invariant behavior.
 | Tests private/internal API surface                      | Reaching into internals, will break on refactor                 | **FRAGILE** — test via public API                         |
 | Snapshot test with no assertion of meaning              | `assert_snapshot!(output)` with 500-line snapshot               | **SUSPICIOUS** — prone to rubber-stamp updates            |
 
-### Green flags (valuable tests)
+### Valuable tests
 
 KEEP requires meaningful assertions protecting a project contract. Real data, a
 database or multiple layers alone do not establish value.

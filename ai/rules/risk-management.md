@@ -32,9 +32,10 @@
    liquidity/capacity, leverage, drawdown, model uncertainty, and stressed marks
    must be bounded across the whole book and across time.
 
-## Identify risk surfaces in the diff
+## Risk surfaces
 
-Scan added/modified lines for actions and the controls around them:
+Walk each action from trigger to side effect and verify the controls around it
+across the surrounding module:
 
 - **Actions:** order placement/replacement, payment/payout/transfer dispatch,
   position sizing, withdrawal processing, on-chain transaction submission,
@@ -58,7 +59,7 @@ For each action in the diff, walk the path from trigger to side effect and list
 which controls exist on it. Read the surrounding module — a limit enforced one
 call above the diff counts; the finding must survive that check.
 
-## What to flag
+## Defects to avoid
 
 ### Missing bounds
 
@@ -117,12 +118,11 @@ call above the diff counts; the finding must survive that check.
 - Rejected orders or failed payments swallowed into a generic retry without
   surfacing the rejection reason.
 
-## What NOT to flag
+## Exceptions
 
-- Missing limits on paths that demonstrably cannot move money or accumulate
-  exposure (read-only analytics, simulation-only code) — but verify the
-  "simulation-only" claim before dismissing.
-- Controls that exist outside the diff — read the surrounding code first; only
-  flag if the path is genuinely uncovered end-to-end.
+- Paths that demonstrably cannot move money or accumulate exposure (read-only
+  analytics, verified simulation-only code).
+- Controls already enforced at an enclosing boundary on the same path
+  end-to-end.
 - Generic reliability concerns (missing retries, slow queries) with no exposure
   consequence.

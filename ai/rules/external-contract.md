@@ -15,10 +15,10 @@
    corrupt balances or lose funds — that is critical/high. A wrong assumption
    about a cosmetic field is low.
 
-## Identify external touchpoints in the diff
+## External boundaries
 
-Scan added/modified lines for any place that reads from or writes to an external
-contract. Signals to grep for and reason about:
+Every place that reads from or writes to an external contract carries concrete
+assumptions (type/width, unit, field name, nullability, shape):
 
 - **HTTP / REST / GraphQL:** `reqwest`, `fetch`, `http`, `client.get/post`, URL
   literals, `serde_json::from_*`, `.json()`, response structs derived with
@@ -36,9 +36,9 @@ contract. Signals to grep for and reason about:
 For each touchpoint, identify the **specific assumption** the code makes: the
 exact type/width, unit, field name, nullability, or shape it relies on.
 
-## Check whether each assumption is pinned to reality
+## Pin assumptions to authoritative sources
 
-For every touchpoint, look for **at least one** of:
+Every external touchpoint must be backed by **at least one** of:
 
 - **(a) A cited authoritative reference.** A code comment, doc, or PR
   description that points to the API docs / OpenAPI spec / ABI / protocol spec
@@ -50,21 +50,17 @@ For every touchpoint, look for **at least one** of:
   endpoint/contract) — not a hand-constructed value that merely re-states the
   author's assumption.
 
-If neither exists, the assumption is **unverified** — flag it.
+An assumption with neither is **unverified** and must be pinned before relying
+on it.
 
-Read the relevant test files and source to make this determination; do not
-guess. If a test fixture exists, check whether it looks captured (realistic,
-full, possibly with a provenance comment) versus synthesized to match the code.
-
-## What NOT to flag
+## Exceptions
 
 - Internal contracts between modules.
-- Touchpoints already backed by a cited spec **or** a real-response test —
-  that's exactly what we want; do not nag for both.
+- Touchpoints already backed by a cited spec **or** a real-response test (do not
+  require both).
 - Pure refactors that move existing external-boundary code without changing the
-  assumed shape (no new assumption introduced).
-- Existing code outside the diff (this is a diff-scoped review).
+  assumed shape.
 - Generated bindings (e.g. `abigen!` output, protobuf-generated code) whose
   types come directly from the authoritative artifact — the artifact _is_ the
-  citation. But do flag hand-written code that _reinterprets_ those types (e.g.
-  casting a generated `U256` down to `u64`).
+  citation. Hand-written code that _reinterprets_ those types (e.g. casting a
+  generated `U256` down to `u64`) still requires verification.

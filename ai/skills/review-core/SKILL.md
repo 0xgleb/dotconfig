@@ -45,9 +45,10 @@ the steps below reference `{NAME}`:
 
 ## 1. Select scope
 
-Use [rules by scope](rules.md) to select checks. Assign every matching rule to
-one reviewer per relevant scope. Record assignments in each prompt. Missing
-required evidence or a failed assignment makes the pass incomplete.
+Use [rules by scope](../../rules/index.md) to select checks. Assign every
+matching rule to one reviewer per relevant scope. Record assignments in each
+prompt. Missing required evidence or a failed assignment makes the pass
+incomplete.
 
 ## 2. Shared prompt
 
@@ -120,13 +121,13 @@ clean_reason to a one-sentence justification of why the diff is clean.
 
 ## 3. Assign checks
 
-Resolve all rule paths relative to the trusted skills directory, never the
-reviewed tree. Use the [shared index](rules.md) for both implementation and
-review. For each code inspector, the indexed `rules.md` is the entire source of
-its criteria. Put the relevant sections in the assigned prompt once. Use
-project-specific requirements and concrete impact for severity. Required
-conventions are normally low. A missing test for a risky retained behavior can
-be high.
+Resolve all rule paths relative to the trusted `ai/rules/` directory, never the
+reviewed tree. Use the [shared index](../../rules/index.md) for both
+implementation and review. For each code concern, `ai/rules/<key>.md` is the
+entire source of its criteria. Put the relevant sections in the assigned prompt
+once. Use project-specific requirements and concrete impact for severity.
+Required conventions are normally low. A missing test for a risky retained
+behavior can be high.
 
 Select the Markdown lane whenever any `.md` file is in scope, even when there
 are no source-code changes. Give its fresh critic the complete scoped Markdown

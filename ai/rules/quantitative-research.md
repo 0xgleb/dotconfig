@@ -26,7 +26,7 @@ Identify:
 - estimator assumptions, effective sample size, uncertainty, and calibration;
 - costs, capacity, implementation, and portfolio/resource interactions.
 
-## What to flag
+## Defects to avoid
 
 - Unfalsifiable or post-hoc hypotheses.
 - Look-ahead, target leakage, revised-data leakage, survivorship, or selection
