@@ -1,11 +1,12 @@
 ---
 name: clarity-critic
+disable-model-invocation: true
 description: Check whether the intended reader can follow the argument or explanation.
 ---
 
 # Clarity
 
-Read as the named audience without the session transcript. State what the reader
+Read as the named audience without the session transcript. Infer what the reader
 is meant to understand, believe, decide, or do. Find where the draft establishes
 that point and connects the supporting details to it.
 

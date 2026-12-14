@@ -1,8 +1,3 @@
----
-name: contracts-critic
-description: Check written behavioral contracts for contradictions and gaps an implementer must resolve.
----
-
 # Contracts
 
 Trace requirements, interfaces, owners, inputs and outputs, state transitions,
@@ -15,6 +10,3 @@ read-only criteria from [Specification Review](../spec-review/SKILL.md) for
 approach and implementation checks. Leave its independent review and revision
 workflow to the parent. Preserve deliberate open decisions and explicit
 authority boundaries.
-
-Return findings only. Give the location, reader impact, and smallest useful
-repair for each. Report incomplete coverage.
