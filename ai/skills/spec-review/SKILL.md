@@ -1,6 +1,6 @@
 ---
 name: spec-review
-description: Critique existing specifications and design proposals, including whether their approach or addition is justified, and refine them through adversarial Pi review and authorized author revisions. Not for code review, implementation-plan sequencing, creating a design from scratch or minor copy edits.
+description: Critique and refine existing specs and design proposals through adversarial Pi review. Not for code review or minor copy edits.
 ---
 
 # Specification review
@@ -15,9 +15,8 @@ unaccepted proposal.
 Honor read-only requests: critique without applying or saving revisions unless
 the user authorizes editing. A critique-only task finishes after the requested
 review and coverage report; revision and convergence requirements below apply
-when editing is authorized. Use `review-plan` for implementation sequencing,
-`architect` for developing a design, and `unslop` for prose polishing; this
-workflow does not inherit their implementation or publication phases.
+when editing is authorized. Use `power-unslop` for prose polishing; this
+workflow does not inherit implementation or publication phases.
 
 ## Establish the contract
 

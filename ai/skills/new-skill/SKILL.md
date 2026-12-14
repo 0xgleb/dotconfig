@@ -1,6 +1,7 @@
 ---
 name: new-skill
-description: Create or update shared agent skills directly in ~/.config/ai/skills, with portable metadata, review, live-link verification and the repository's branch/PR delivery workflow.
+disable-model-invocation: true
+description: Create or update shared agent skills in ~/.config/ai/skills.
 user-invocable: true
 allowed-tools:
   - Read

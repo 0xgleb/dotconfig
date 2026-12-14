@@ -1,6 +1,7 @@
 ---
 name: review-core
-description: Internal shared review-engine reference for the review-loop, review-pr, and review-sweep skills. Not a user task and never invoked directly; those skills read this file to run the native review panel, prompts, and finding output.
+disable-model-invocation: true
+description: Internal shared review-engine reference read by review-loop, review-pr, and review-sweep.
 allowed-tools: Read, Write, Agent, Workflow
 ---
 

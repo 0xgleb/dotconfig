@@ -101,5 +101,5 @@ preferred.
   accepted requirements and ownership have been checked. Matching adjacent code
   or a proposal does not by itself justify adding the capability.
 - Dependency churn without a concrete present requirement and migration case.
-- Interface compatibility details owned by `interface-lifecycle` unless the
-  boundary placement itself is the architectural defect.
+- Minor interface compatibility details unless the boundary placement itself is
+  the architectural defect.

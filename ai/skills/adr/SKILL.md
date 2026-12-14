@@ -1,6 +1,7 @@
 ---
 name: adr
-description: Use to write, record, or supersede a confirmed significant or expensive-to-reverse architectural decision; if intent or alternatives are still unclear, use `shape-work` or `architect` first, and do not use this for implementation-plan or code review.
+disable-model-invocation: true
+description: Record or supersede a confirmed significant architectural decision in adrs/.
 allowed-tools:
   - "Bash(ls adrs*)"
   - "Bash(git add adrs/*)"
