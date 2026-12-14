@@ -38,15 +38,22 @@ writing, start with Clarity and Focus, add Evidence for material factual claims,
 and add other critics when triggered. Agent instructions can trigger Terms and
 Contracts under the same rules.
 
-| Context              | Default critics                                                  |
-| -------------------- | ---------------------------------------------------------------- |
-| CV                   | Clarity, Evidence, Focus, Positioning, Layout, Discovery         |
-| Cover letter         | Value, Clarity, Evidence, Focus, Positioning, Layout             |
-| Telegram report      | Clarity, Evidence, Focus, Action                                 |
-| Spec                 | Clarity, Evidence, Focus, Terms, Contracts                       |
-| Question to the user | Clarity, Focus, Action                                           |
-| Creative writing     | Clarity, Focus, Channel; Evidence for factual claims             |
-| Website copy         | Clarity, Evidence, Focus, Positioning, Action, Layout, Discovery |
+| Context              | Rules doc                             | Default critics                                                  |
+| -------------------- | ------------------------------------- | ---------------------------------------------------------------- |
+| Spec                 | [spec](../../rules/writing/spec.md)   | Clarity, Evidence, Focus, Terms, Contracts                       |
+| Issue                | [issue](../../rules/writing/issue.md) | Clarity, Evidence, Focus, Contracts                              |
+| PR description       | [pr](../../rules/writing/pr.md)       | Clarity, Evidence, Focus                                         |
+| Telegram report      | [report](../report/SKILL.md)          | Clarity, Evidence, Focus, Action                                 |
+| Question to the user | -                                     | Clarity, Focus, Action                                           |
+| CV                   | -                                     | Clarity, Evidence, Focus, Positioning, Layout, Discovery         |
+| Cover letter         | -                                     | Value, Clarity, Evidence, Focus, Positioning, Layout             |
+| Creative writing     | -                                     | Clarity, Focus, Channel; Evidence for factual claims             |
+| Website copy         | -                                     | Clarity, Evidence, Focus, Positioning, Action, Layout, Discovery |
+
+When a category matches a rules doc above, read that rules doc and supply its
+criteria alongside the caller's goal. When no category matches, use the caller's
+goal with Clarity, Focus, Evidence for material factual claims, and any
+triggered critics.
 
 Read only the instructions for the selected critics:
 
@@ -68,6 +75,10 @@ optional artifact adds nothing, leave it out and continue the requested
 deliverables. For questions, review the complete message and choices.
 
 ## Check the document set, not isolated paragraphs
+
+Preserve existing Markdown H1 titles unless the user explicitly asks to change
+one. A general request to polish or reorganize a document does not authorize
+retitling it. Compare the H1s with the original before delivery.
 
 For repository Markdown, identify every scoped `.md` file and the related
 controlling or linked documents needed to interpret its claims. Read affected
