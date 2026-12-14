@@ -6,7 +6,6 @@ controlling documents and examples. Flag conflicts between individually
 plausible rules and gaps that require the reader to invent policy.
 
 Distinguish accepted requirements, open decisions, and examples. Use relevant
-read-only criteria from [Specification Review](../spec-review/SKILL.md) for
-approach and implementation checks. Leave its independent review and revision
-workflow to the parent. Preserve deliberate open decisions and explicit
-authority boundaries.
+criteria from [specification rules](../../rules/writing/spec.md) for approach
+and contract checks. Leave independent review and revision loops to the parent.
+Preserve deliberate open decisions and explicit authority boundaries.
