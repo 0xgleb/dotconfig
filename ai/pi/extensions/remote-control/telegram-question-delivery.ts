@@ -128,7 +128,10 @@ export const createTelegramQuestionRelay = (
       open = false
       unregister()
     },
-    async drain(originSessionId?: string) {
+    async drain(
+      originSessionId?: string,
+      role: "worker" | "manager" = "worker",
+    ) {
       if (!open || draining || clock() < nextAttempt) return
       draining = true
       try {
@@ -141,7 +144,11 @@ export const createTelegramQuestionRelay = (
         const eligible =
           originSessionId === undefined
             ? questions
-            : questions.filter(question => question.agentId === originSessionId)
+            : questions.filter(
+                question =>
+                  question.agentId === originSessionId ||
+                  (role === "manager" && question.agentId.startsWith("cli:")),
+              )
         for (const question of eligible.slice(0, 8)) {
           if (!open) return
           const agent = agents.find(

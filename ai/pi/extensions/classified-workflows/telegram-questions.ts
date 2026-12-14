@@ -92,7 +92,7 @@ export const registerTelegramQuestionSession = (
           })
         if (relay && Either.isRight(binding))
           void relay
-            .drain(isManager ? undefined : agentId)
+            .drain(agentId, isManager ? "manager" : "worker")
             .catch(() => status("Question delivery unavailable"))
       } catch {
         status("Question sync unavailable")
@@ -112,8 +112,7 @@ export const registerTelegramQuestionSession = (
         context.ui.setStatus(STATUS, undefined)
       },
     }
-    // Any instance may receive a bound reply. Workers send only their own
-    // cards; the shared reservation fences a concurrent manager send.
+    // Replies are message-bound. Only CLI questions lack their own Pi topic.
     void loadTransport()
       .then(transport => {
         if (!isCurrent() || !transport) return
