@@ -256,6 +256,33 @@ test("Threaded Mode routes instance delivery only to assigned topics", () => {
   )
 })
 
+test("a duplicate extension cannot replace the active delivery runtime", async () => {
+  const calls = []
+  const hooks = name => {
+    const handlers = new Map()
+    polling.registerTelegramLifecycleHooks(
+      { on: (key, fn) => handlers.set(key, fn) },
+      {
+        onSessionStart: async () => calls.push(`start ${name}`),
+        onSessionShutdown: async () => calls.push(`stop ${name}`),
+      },
+    )
+    return event => handlers.get(event)({ reason: "reload" }, ctx)
+  }
+  const ctx = {
+    mode: "tui",
+    sessionManager: { getSessionFile: () => "/fixture", getEntries: () => [] },
+  }
+  const a = hooks("a"),
+    b = hooks("b")
+  await Promise.all([a("session_start"), b("session_start")])
+  await b("session_shutdown")
+  await a("session_shutdown")
+  await b("session_start")
+  await b("session_shutdown")
+  assert.deepEqual(calls, ["start a", "stop a", "start b", "stop b"])
+})
+
 test("two extension instances in one process cannot compete for the same session", async () => {
   const ctx = {
     mode: "tui",
