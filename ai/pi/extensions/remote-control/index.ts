@@ -228,14 +228,6 @@ export default function remoteControl(
         catch: () => "Report status journal unavailable.",
       }),
     present: renderReports,
-    onTerminal: snapshot => {
-      latestCtx?.ui.notify(
-        `Telegram ${snapshot.kind} · ${snapshot.status}. History: report_delivery.`,
-        snapshot.status === "delivered" || snapshot.status === "cancelled"
-          ? "info"
-          : "warning",
-      )
-    },
     prepare: (kind, text, sender) =>
       kind === "owner-report" ? agentReportText(text, sender) : text,
     deliver: async (kind, text, sender, signal) => {
