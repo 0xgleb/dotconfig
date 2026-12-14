@@ -34,10 +34,14 @@ test("the active host reviews and delivers exact stakeholder text without an own
     getSessionName: () => "Fixture",
     appendEntry: () => {},
   } as unknown as ExtensionAPI
+  const notifications: unknown[] = []
   const ctx = {
     cwd: "/fixture",
     sessionManager: { getSessionId: () => "test", getBranch: () => [] },
-    ui: { notify: () => {}, setStatus: () => {} },
+    ui: {
+      notify: (...args: unknown[]) => notifications.push(args),
+      setStatus: () => {},
+    },
   }
   const sent: string[] = []
   const ports = [
@@ -66,6 +70,7 @@ test("the active host reviews and delivers exact stakeholder text without an own
     ?.execute("owner", { text }, undefined, undefined, ctx)
   await new Promise<void>(resolve => setImmediate(resolve))
   assert.match(sent[1] ?? "", /^\*\*Agent report\*\*/)
+  assert.deepEqual(notifications, [])
 })
 
 const signal = new AbortController().signal

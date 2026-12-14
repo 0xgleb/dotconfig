@@ -104,11 +104,6 @@ export const registerTelegramReports = (
         latest ? `Report · ${latest.status}` : undefined,
       )
     },
-    onTerminal: snapshot =>
-      current?.ui.notify(
-        `Telegram report ${snapshot.id}: ${snapshot.status}`,
-        snapshot.status === "delivered" ? "info" : "warning",
-      ),
   })
   pi.on("session_start", (_, ctx) => {
     current = ctx
