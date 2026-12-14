@@ -78,10 +78,11 @@ test("automatic leader startup cannot allocate over a retained session binding",
 
 test("automatic follower startup restores a remembered session without fresh provisioning", async () => {
   const ctx = { cwd: "/project", sessionId: "same-session" }
-  for (const [remembered, manual, expected] of [
-    [true, false, "restore"],
-    [false, false, "register"],
-    [true, true, "recover"],
+  for (const [remembered, manual, restoreOk, expected] of [
+    [true, false, true, ["restore"]],
+    [true, false, false, ["restore", "register"]],
+    [false, false, false, ["register"]],
+    [true, true, false, ["recover"]],
   ]) {
     const calls = []
     const ports = createTelegramThreadAwarePollingPorts({
@@ -96,14 +97,10 @@ test("automatic follower startup restores a remembered session without fresh pro
         options.assertAuthority()
         if (options.restoreWorkspace) {
           assert.equal(options.connectionReadiness, undefined)
+          calls.push("restore")
+          return restoreOk
         }
-        calls.push(
-          options.restoreWorkspace
-            ? "restore"
-            : options.recoverConnection
-              ? "recover"
-              : "register",
-        )
+        calls.push(options.recoverConnection ? "recover" : "register")
         return false
       },
     })
@@ -112,9 +109,9 @@ test("automatic follower startup restores a remembered session without fresh pro
         ...(manual ? { recoverConnection: true } : {}),
         readiness: { remainingMs: () => 5000, wait: async () => true },
       }),
-      false,
+      restoreOk,
     )
-    assert.deepEqual(calls, [expected])
+    assert.deepEqual(calls, expected)
   }
 })
 
