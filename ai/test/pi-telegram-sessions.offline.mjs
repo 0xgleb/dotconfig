@@ -294,6 +294,78 @@ test("startup and session replacement use one locked reconnect per generation", 
   assert.equal(ready, 5)
 })
 
+test("only readiness timeouts retry, under the original session and profile", async () => {
+  for (const scenario of [
+    "ready",
+    "disconnect",
+    "switch",
+    "profile",
+    "denied",
+    "expired",
+    "connected",
+  ]) {
+    const intent = polling.createTelegramConnectionIntentRuntime({ store: {} })
+    const warnings = []
+    const delays = []
+    let starts = 0
+    let ready = 0
+    let generation = 1
+    let profile = "original"
+    let connected = false
+    const ctx = {
+      mode: "tui",
+      cwd: "/fixture",
+      ui: { notify: message => warnings.push(message) },
+      sessionManager: {
+        getSessionFile: () => "/session",
+        getEntries: () => [],
+      },
+    }
+    const runtime = polling.createTelegramConnectionLifecycle({
+      intent,
+      getGeneration: () => generation,
+      isCurrent: current => current === ctx,
+      getProfileName: () => profile,
+      isConnected: () => connected,
+      activateProfile: () => true,
+      recordError() {},
+      async waitForLeaderRetry(ms) {
+        delays.push(ms)
+        if (scenario === "disconnect") intent.cancel()
+        if (scenario === "switch") generation++
+        if (scenario === "profile") profile = "other"
+        if (scenario === "connected") connected = true
+      },
+      async start(_, check) {
+        check()
+        starts++
+        if (scenario === "ready" && starts === 2) return { ok: true }
+        return {
+          ok: false,
+          message:
+            scenario === "denied"
+              ? "Denied"
+              : "Timed out waiting for Telegram leader readiness.",
+        }
+      },
+    })
+    const run = runtime.prepare({ reason: "reload" }, ctx)()
+    await run(() => ready++)
+    assert.equal(
+      starts,
+      scenario === "ready" ? 2 : scenario === "expired" ? 4 : 1,
+      scenario,
+    )
+    assert.equal(ready, scenario === "ready" ? 1 : 0, scenario)
+    assert.equal(
+      warnings.length,
+      ["expired", "denied"].includes(scenario) ? 1 : 0,
+      scenario,
+    )
+    if (scenario === "expired") assert.deepEqual(delays, [1000, 2000, 4000])
+  }
+})
+
 test("confirmed disconnect writes the session opt-out", async () => {
   const entries = []
   const handlers = new Map()

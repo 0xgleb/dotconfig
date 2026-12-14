@@ -333,7 +333,15 @@
  type TelegramCarriedReconnect = (onConnected: () => void) => Promise<void>;
  
  export interface TelegramConnectionLifecycle {
-@@ -252,14 +260,19 @@
+@@ -234,6 +242,7 @@
+   isConnected(): boolean;
+   activateProfile(profileName: string | undefined): boolean;
+   start(ctx: ExtensionContext, assertAuthority: () => void): Promise<{ ok: boolean; message?: string }>;
++  waitForLeaderRetry?(delayMs: number): Promise<void>;
+   recordError(error: unknown): void;
+ }): TelegramConnectionLifecycle {
+   return {
+@@ -252,14 +261,19 @@
        });
      },
      prepare(event, ctx) {
@@ -355,6 +363,30 @@
        const generation = deps.getGeneration();
        const isCurrent = () =>
          deps.intent.isActive(intent.id) &&
+@@ -280,11 +294,21 @@
+                 if (!isSelected()) return;
+-                const result = await deps.start(ctx, () => {
++                const assertAuthority = () => {
+                   if (!isSelected()) throw new Error("Telegram carried reconnect was superseded.");
+-                });
++                };
++                let result = await deps.start(ctx, assertAuthority);
++                for (const delayMs of [1000, 2000, 4000]) {
++                  if (!isSelected() || result.ok ||
++                      result.message !== "Timed out waiting for Telegram leader readiness.") break;
++                  if (deps.isConnected() || !shouldConnectTelegramSession(ctx)) return;
++                  if (deps.waitForLeaderRetry) await deps.waitForLeaderRetry(delayMs);
++                  else await new Promise<void>(resolve => setTimeout(resolve, delayMs));
++                  if (!isSelected() || deps.isConnected() || !shouldConnectTelegramSession(ctx)) return;
++                  result = await deps.start(ctx, assertAuthority);
++                }
+                 if (!isSelected()) return;
+                 if (!result.ok)
+                   reportFailure(new Error(result.message ?? "Telegram carried reconnect failed."));
+                 else onConnected();
+               } catch (error) {
+                 reportFailure(error);
+               } finally {
 --- a/lib/delivery.ts
 +++ b/lib/delivery.ts
 @@ -1332,9 +1332,12 @@
