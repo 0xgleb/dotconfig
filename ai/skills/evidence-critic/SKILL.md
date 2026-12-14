@@ -1,5 +1,6 @@
 ---
 name: evidence-critic
+disable-model-invocation: true
 description: Check material claims against the evidence and the authorized scope.
 ---
 

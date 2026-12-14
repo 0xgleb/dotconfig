@@ -1,5 +1,6 @@
 ---
 name: action-critic
+disable-model-invocation: true
 description: Check whether the reader can decide or act from the message alone.
 ---
 

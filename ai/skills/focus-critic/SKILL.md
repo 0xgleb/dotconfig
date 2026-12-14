@@ -1,5 +1,6 @@
 ---
 name: focus-critic
+disable-model-invocation: true
 description: Check relevance, ordering, and density against the caller goal.
 ---
 

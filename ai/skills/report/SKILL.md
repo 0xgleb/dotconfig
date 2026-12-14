@@ -22,10 +22,9 @@ In Pi, queue an authorized owner report with its goal:
 report_owner { text: "<report>", goal: "<what the owner needs from this report>" }
 ```
 
-Omit the goal only when the default (what changed, what needs action, or what
-remains blocked) fits. Pi runs a bounded background critique and may revise the
-draft. Verify facts before enqueueing. The native critics review fidelity and
-relevance against the supplied text.
+Use `report_owner { text: "<report>" }` for the default goal: what changed,
+needs action or remains blocked. Verify facts first. Pi reviews the draft
+against the goal and may revise it.
 
 For either CLI delivery lane below, apply
 [Power Unslop](../power-unslop/SKILL.md) with the audience and goal before
@@ -59,7 +58,8 @@ metadata records sender, timestamp, size, and outcome. Never use this lane for
 status, findings, handoffs, questions, or anything addressed to the owner as
 owner; those remain ordinary provenance-bearing reports.
 
-Accepted native jobs return a job ID. Confirm `status=delivered` in
+Only typed delivery evidence counts. A queued bridge message is not delivery.
+Use the native job ID to confirm `status=delivered` in
 `report_delivery { action: "status", jobId: "<id>" }` or the report UI.
 Stakeholder jobs preserve the exact text. On `needs-revision`, the author
 repairs the draft and resubmits once authorized for the revised text.
@@ -94,16 +94,16 @@ required content fits.
 Lead with what needs the owner. Sort by what they must do, never chronologically
 and never by which agent produced it.
 
-Example structure with placeholder issue links:
+Historical example; verify current status before reusing any item:
 
 ```
-**Needs you**
+**Planning**
 
-- [#75](https://example.com/issues/75) - approve a 30-day retention limit so implementation can proceed.
+- [#75](https://github.com/0xgleb/dotconfig/issues/75) - asynchronous planning across projects.
 
-**In progress**
+**Tooling**
 
-- [#76](https://example.com/issues/76) - finish scoped tooling retirement.
+- [#76](https://github.com/0xgleb/dotconfig/issues/76) - remove obsolete tracker tooling and organization-specific routing.
 ```
 
 Rules that make it scannable:
