@@ -14,11 +14,11 @@
 | Unsafe access on optional data              | `$rec.field` when field may be absent          | `$rec.field?` (+ `default`)           |
 | Non-interpolated `$var` in a string         | `"hello $name"` (literal)                      | `$"hello ($name)"`                    |
 | `print` to return data                      | `print $result` as the last line               | return the value                      |
-| Redundant `echo` to emit a value            | `echo $value`                                  | **STYLE** — just `$value`             |
+| Redundant `echo` to emit a value            | `echo $value`                                  | **STYLE** -- just `$value`            |
 | Bare-string error / silent failure          | returning `"error: ..."` on failure            | `error make {msg: ..}`                |
 | `&&` / `\|\|` as command chains             | treating them like bash                        | `;` to sequence, `and`/`or` on values |
 | Splitting CSV/JSON-shaped text by hand      | `split row ","` over real CSV                  | `from csv` / `from json`              |
-| `where ... \| length` then `> 0`            | existence check via count                      | **STYLE** — `any {\|r\| ...}`         |
+| `where ... \| length` then `> 0`            | existence check via count                      | **STYLE** -- `any {\|r\| ...}`        |
 | `def --wrapped` candidate hand-rolled       | wrapper re-declaring every flag                | `def --wrapped` + `...$rest`          |
 | `let` for a `use`/`source` path             | `let p = ..; use $p`                           | `const p = ..`                        |
 | `get -i` / `--ignore-errors`                | deprecated ignore-errors flag                  | `?` cell-path or `get -o`             |

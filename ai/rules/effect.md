@@ -14,7 +14,7 @@
 | `new ServiceImpl()` wired by hand           | constructing deps manually at call sites            | build a `Layer`, `Effect.provide` it   |
 | `runPromise`/`runSync` deep in logic        | running an Effect inside a helper                   | return the Effect, run at the edge     |
 | `flatMap` pyramid for sequential code       | nested `.pipe(Effect.flatMap(...))` ladder          | `Effect.gen` with `yield*`             |
-| `Effect.gen` wrapping a single transform    | `gen` that just does one `map`                      | **STYLE** — `Effect.map` / `pipe`      |
+| `Effect.gen` wrapping a single transform    | `gen` that just does one `map`                      | **STYLE** -- `Effect.map` / `pipe`     |
 | `Promise.all` for parallelism               | `await Promise.all([...])`                          | `Effect.all([...], { concurrency })`   |
 | `Effect.all` where parallel was intended    | default-sequential array of effects                 | add `{ concurrency }`                  |
 | `let` mutated across effects                | shared mutable counter/accumulator                  | `Ref`                                  |

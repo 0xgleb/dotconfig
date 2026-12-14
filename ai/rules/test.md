@@ -4,7 +4,7 @@
    wouldn't indicate a real bug that affects users, it's noise.
 2. **Real data over mocks.** Mocks are acceptable only at true I/O boundaries
    (network, filesystem, clock). Mocking your own domain objects, services, or
-   helpers is a design smell — the test is coupled to implementation, not
+   helpers is a design smell -- the test is coupled to implementation, not
    behavior.
 3. **Test owned invariants, not language mechanics.** Trivial field assignment
    or generated accessors need no test of the language. Smart constructors,
@@ -21,7 +21,7 @@
    restructuring a module breaks the test (without changing behavior), the test
    is testing implementation details and is a maintenance burden.
 7. **One behavior per test.** Tests asserting unrelated things are opaque when
-   they fail. But don't take this to the extreme of one assertion per test —
+   they fail. But don't take this to the extreme of one assertion per test --
    asserting multiple facets of a single behavior is fine.
 8. **Test names should describe behavior, not methods.** `test_user_login` is
    vague. `test_expired_token_returns_401_and_clears_session` tells you what

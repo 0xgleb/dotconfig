@@ -20,9 +20,9 @@
 | Everything in one `main.tf`           | variables, outputs, resources all in one file      | split `variables.tf` / `outputs.tf`                             |
 | Missing tags                          | resource with no `tags` in a tagged project        | `default_tags` or a `locals` tag map                            |
 | No `prevent_destroy` on a data store  | database/bucket with no `lifecycle` guard          | add `lifecycle { prevent_destroy = true }`                      |
-| Legacy interpolation wrapping         | `region = "${var.region}"` for a bare ref          | **STYLE** — `region = var.region`                               |
+| Legacy interpolation wrapping         | `region = "${var.region}"` for a bare ref          | **STYLE** -- `region = var.region`                              |
 | `.terraform.lock.hcl` not committed   | lock file gitignored or absent                     | commit the lock file                                            |
-| Unformatted HCL                       | inconsistent indentation / alignment               | **STYLE** — run `terraform fmt`                                 |
+| Unformatted HCL                       | inconsistent indentation / alignment               | **STYLE** -- run `terraform fmt`                                |
 
 ## Useful patterns
 

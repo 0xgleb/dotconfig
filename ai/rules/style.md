@@ -17,7 +17,7 @@ declarations.
 
 Within larger bodies, separate meaningful phases: a completed operation chain
 from substantial result handling, or validation from subsequent work. Keep tiny
-two–three-line bodies compact; an assertion followed by a return does not
+two-three-line bodies compact; an assertion followed by a return does not
 mechanically require an intervening blank line. Do not space every statement or
 rewrite formatter-controlled layout by taste.
 
@@ -56,6 +56,12 @@ one exists; otherwise require a readable structure rather than inventing a
 numeric limit. Preserve query behavior, exact wire bytes and fixtures whose
 layout is part of their contract; propose a layout that does not change those
 semantics.
+
+### Keep code and docs ASCII-only
+
+Do not use non-ASCII Unicode characters in Markdown documents, rules, skills,
+comments, or source code. The only exception is string literals in code where
+Unicode is part of rendered UI.
 
 ### Cite copied definitions precisely
 

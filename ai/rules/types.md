@@ -1,8 +1,9 @@
 # Strong typing
 
 1. **If a domain type exists, use it.** A field named `usd_amount: String` in a
-   repo that has a `Usd` newtype is a bug magnet — it bypasses the type system's
-   guarantee that USD values are validated, formatted, and arithmetic-safe.
+   repo that has a `Usd` newtype is a bug magnet -- it bypasses the type
+   system's guarantee that USD values are validated, formatted, and
+   arithmetic-safe.
 2. **Co-occurring primitives of the same shape want a newtype.** When a
    signature has `amount: u64, price: u64, quantity: u64` with no wrappers, the
    compiler cannot prevent a caller from swapping them. A newtype turns a class
@@ -41,7 +42,7 @@ interchangeable alias.
 
 - Wrap two or more primitives of the same underlying type representing distinct
   domain concepts in the same signature or struct when callers can swap them
-  (for example `amount: u64, price: u64, quantity: u64` → `Amount`, `Price`,
+  (for example `amount: u64, price: u64, quantity: u64` -> `Amount`, `Price`,
   `Quantity`). Require real swap risk rather than wrapping unrelated `usize`
   lengths in separate contexts.
 - Give persistent or external identifiers stored or passed through internal APIs

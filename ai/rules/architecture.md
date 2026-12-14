@@ -73,11 +73,11 @@ A dependency recommendation must:
 
 1. Name the current requirement and measured pain.
 2. Cite the incumbent mismatch rather than merely naming a candidate.
-3. Show the candidate’s fit with the existing stack and project direction.
+3. Show the candidate's fit with the existing stack and project direction.
 4. Compare API/type/error/runtime, licensing, maintenance, and supply-chain
    properties relevant to this project.
 5. Bound migration, coexistence, rollback, persisted-state, and consumer work.
-6. Identify the candidate’s new failure modes and operational costs.
+6. Identify the candidate's new failure modes and operational costs.
 7. State the evidence that would falsify the recommendation.
 
 Never recommend a dependency because it is newer, popular, or personally
@@ -85,7 +85,7 @@ preferred.
 
 ## Exceptions
 
-- Taste-based rewrites, generic “clean architecture,” folder layout, naming, or
+- Taste-based rewrites, generic "clean architecture," folder layout, naming, or
   factoring preferences. Wrong-crate behavior ownership and abstraction leakage
   are not mere layout preferences when their dependency or invariant impact is
   demonstrated.

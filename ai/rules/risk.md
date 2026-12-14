@@ -3,16 +3,16 @@
 1. **Every automated money path needs a bound.** Per-order size, position and
    notional caps, daily loss limits, rate limits on order flow, payment amount
    ceilings. Code that can place an order or send a payment with a value that
-   arrived from computation — not from a validated constant — must check it
+   arrived from computation -- not from a validated constant -- must check it
    against a limit before acting. "The strategy would never produce that" is
    what every post-mortem says.
 2. **Fail safe means fail closed.** When a limit check, price feed, position
    lookup, or config load errors out, the money-moving action must NOT proceed.
    Defaulting a failed risk check to "allowed", catching and logging an
-   exception then continuing to send, or treating a missing limit as unlimited —
-   these are the fail-open patterns that turn a bug into an incident.
+   exception then continuing to send, or treating a missing limit as unlimited
+   -- these are the fail-open patterns that turn a bug into an incident.
 3. **There must be a stop.** A system that trades or pays in a loop needs a kill
-   switch it actually consults — a flag, a circuit breaker on error rate or
+   switch it actually consults -- a flag, a circuit breaker on error rate or
    loss, a max-consecutive-failures trip. A kill switch checked once at startup
    is decoration.
 4. **Retries duplicate side effects.** A retry/reconnect wrapped around order
@@ -21,12 +21,12 @@
    have succeeded.
 5. **External inputs that size decisions must be validated.** A price, balance,
    or signal from outside (feed, API, chain, model output) that flows into order
-   size or payment amount needs sanity bounds — staleness,
-   deviation-from-reference, positivity, min/max — before it can steer money.
+   size or payment amount needs sanity bounds -- staleness,
+   deviation-from-reference, positivity, min/max -- before it can steer money.
 6. **Breaches are signals, not noise.** Silently clamping to a limit, swallowing
    a rejected order, or retrying past a breach hides exactly the information an
    operator needs. A tripped limit must be loud (log at error/alert level,
-   metric, halt — per the codebase's observability conventions).
+   metric, halt -- per the codebase's observability conventions).
 7. **Risk is whole-book and scenario-dependent.** Per-order safety does not
    prove aggregate exposure safety. Concentration, correlated positions,
    liquidity/capacity, leverage, drawdown, model uncertainty, and stressed marks
@@ -48,7 +48,7 @@ across the surrounding module:
   unwind capacity, drawdown/loss budgets, stress/scenario limits, and model
   uncertainty margins.
 - **Failure posture:** `catch`/`unwrap_or`/`ok()`/default arms around risk
-  checks, price fetches, and balance lookups — what happens on the error path,
+  checks, price fetches, and balance lookups -- what happens on the error path,
   does the action still fire?
 - **Retries:** retry loops, reconnect handlers, queue redelivery around any
   action above.
@@ -97,7 +97,7 @@ effect across the enclosing module.
 ### Duplicating side effects
 
 - Retry/reconnect/redelivery around order or payment dispatch with no
-  idempotency key, client order ID reuse, or at-most-once guard — especially
+  idempotency key, client order ID reuse, or at-most-once guard -- especially
   retry-on-timeout.
 - Crash-recovery/startup logic that replays a work queue of money-moving actions
   without checking which already executed.
@@ -111,8 +111,8 @@ effect across the enclosing module.
 
 ### Silent breaches
 
-- Limit hits that clamp/skip/continue with no error-level log, metric, or halt —
-  the operator cannot distinguish a quiet day from a muzzled system.
+- Limit hits that clamp/skip/continue with no error-level log, metric, or halt
+  -- the operator cannot distinguish a quiet day from a muzzled system.
 - Rejected orders or failed payments swallowed into a generic retry without
   surfacing the rejection reason.
 

@@ -3,7 +3,7 @@
 1. **Every external boundary is a guess until proven otherwise.** Wire types,
    numeric widths, units/decimals, field names, nullability, enum variants,
    error response shapes, pagination, ordering, status codes, timestamp formats,
-   address/hash encodings — all of it is an assumption unless backed by a doc
+   address/hash encodings -- all of it is an assumption unless backed by a doc
    reference or a real-response test.
 2. **"It deserializes" is not proof.** A struct with `#[derive(Deserialize)]`
    only proves the code can parse _the author's mental model_ of the response.
@@ -12,7 +12,7 @@
    actual recorded response.
 3. **Blast radius sets severity.** A wrong assumption about a numeric width,
    unit, or decimal scaling at a **money or on-chain boundary** can silently
-   corrupt balances or lose funds — that is critical/high. A wrong assumption
+   corrupt balances or lose funds -- that is critical/high. A wrong assumption
    about a cosmetic field is low.
 
 ## External boundaries
@@ -28,7 +28,7 @@ assumptions (type/width, unit, field name, nullability, shape):
   parsing, calldata construction, CCTP / bridge / cross-program message structs.
 - **RPC / SDK:** vendor SDK calls whose return types the code destructures,
   gRPC/protobuf messages, websocket frames.
-- **Units & scaling:** decimals, `* 10^n`, `pow(10, …)`, basis points,
+- **Units & scaling:** decimals, `* 10^n`, `pow(10, ...)`, basis points,
   wei/gwei/lamports, cents-vs-dollars conversions at a boundary.
 - **Config / env from an external producer:** formats of values the code did not
   itself write.
@@ -47,7 +47,7 @@ Every external touchpoint must be backed by **at least one** of:
 - **(b) A test encoding a real response.** A test whose fixture is a real or
   recorded response from the actual system (a captured payload, a golden file, a
   recorded VCR/cassette, an integration test that hits the real
-  endpoint/contract) — not a hand-constructed value that merely re-states the
+  endpoint/contract) -- not a hand-constructed value that merely re-states the
   author's assumption.
 
 An assumption with neither is **unverified** and must be pinned before relying
@@ -61,6 +61,6 @@ on it.
 - Pure refactors that move existing external-boundary code without changing the
   assumed shape.
 - Generated bindings (e.g. `abigen!` output, protobuf-generated code) whose
-  types come directly from the authoritative artifact — the artifact _is_ the
+  types come directly from the authoritative artifact -- the artifact _is_ the
   citation. Hand-written code that _reinterprets_ those types (e.g. casting a
   generated `U256` down to `u64`) still requires verification.

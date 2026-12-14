@@ -36,9 +36,9 @@ old branch-by-branch serial loop, at the cost of some re-review work the user
 has explicitly accepted.
 
 The review engine itself (panel, probes, prompts, the `review-panel` Workflow)
-is the shared `~/.claude/skills/review-core/SKILL.md` that `/review-loop` and
-`/review-pr` also use; the per-branch action around it is `/review-loop`'s
-(author) or `/review-pr`'s (reviewer). This command adds only the traversal, the
+is the shared `../review-core/SKILL.md` that `/review-loop` and `/review-pr`
+also use; the per-branch action around it is `/review-loop`'s (author) or
+`/review-pr`'s (reviewer). This command adds only the traversal, the
 parallelization, and the tool-specific scope/modify operations.
 
 Follow these steps precisely.

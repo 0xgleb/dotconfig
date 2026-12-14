@@ -15,7 +15,7 @@
 | Manual `store.subscribe` + unsubscribe              | hand-managed subscription in a component          | `$store` auto-subscription                                |
 | Plain `let` mutated expecting reactivity            | `let count = 0; count++` driving UI in runes mode | `let count = $state(0)`                                   |
 | `$state` for a purely derived value                 | `let total = $state(0)` then set in effect        | `$derived`                                                |
-| Multi-step logic crammed into `$derived`            | nested ternaries to stay one expression           | `$derived.by(() => {…})`                                  |
+| Multi-step logic crammed into `$derived`            | nested ternaries to stay one expression           | `$derived.by(() => {...})`                                |
 | String-built class attribute                        | `class={active ? 'on' : ''}`                      | `class:on={active}` (or class object)                     |
 | Inline style string interpolation                   | `style="color: {c}"`                              | `style:color={c}`                                         |
 | Hand-wired two-way binding                          | `value={x} oninput={e => x = e.target.value}`     | `bind:value={x}`                                          |

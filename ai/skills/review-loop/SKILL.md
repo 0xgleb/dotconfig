@@ -12,10 +12,10 @@ wrote yourself, to catch issues before reviewers do.
 
 The **review engine** (panel, probes, prompts, the `review-panel` Workflow,
 finding output) is shared with `/review-pr` and `/review-sweep` and lives in
-`~/.claude/skills/review-core/SKILL.md`. This skill **scopes the diff to the
-current branch** and, after the engine returns findings, **takes the fix-loop
-action**: triage → fix → re-review until clean. Read `review-core` when a step
-says "run the review engine".
+`../review-core/SKILL.md`. This skill **scopes the diff to the current branch**
+and, after the engine returns findings, **takes the fix-loop action**: triage →
+fix → re-review until clean. Read `review-core` when a step says "run the review
+engine".
 
 The loop is **automatic by default**. Findings that clearly should be fixed are
 fixed without asking. The loop re-reviews after each fix pass to catch issues
@@ -367,9 +367,9 @@ required. Unread Markdown prevents a clean completion claim.
 
 Use review-core's model assignments for the full panel.
 
-Run the shared engine in `~/.claude/skills/review-core/SKILL.md` (steps 1–7:
-scope → shared rules → reviewer assignments → the `review-panel` Workflow →
-after-workflow handling → print findings). Pass the contract inputs:
+Run the shared engine in `../review-core/SKILL.md` (steps 1–7: scope → shared
+rules → reviewer assignments → the `review-panel` Workflow → after-workflow
+handling → print findings). Pass the contract inputs:
 
 | Contract input                                          | Value for review-loop                                                                                                                                                                                                                            |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

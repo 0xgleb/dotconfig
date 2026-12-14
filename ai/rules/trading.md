@@ -2,11 +2,11 @@
 
 1. **The future is not available.** A signal, feature, or backtest decision may
    only use information with a timestamp strictly before the decision time.
-   Look-ahead bias — using the close of the current bar, filling at a price
-   observed after the signal, normalizing with full-sample statistics — makes
+   Look-ahead bias -- using the close of the current bar, filling at a price
+   observed after the signal, normalizing with full-sample statistics -- makes
    results fictional while looking spectacular.
 2. **Orders are a state machine, not a call.** New, acknowledged, partially
-   filled, filled, cancel-pending, canceled, rejected, expired — code that
+   filled, filled, cancel-pending, canceled, rejected, expired -- code that
    models an order as a boolean or assumes ack means fill will desync its
    position from reality. Every transition the venue can emit must be handled,
    including the out-of-order and duplicate ones.
@@ -19,11 +19,11 @@
    time vs UTC. Any decision on a price must have a story for how old that price
    is allowed to be.
 5. **Sides and signs are where PnL bugs live.** Buy/sell, bid/ask, long/short,
-   maker/taker, base/quote — every convention flip is a chance to negate PnL or
+   maker/taker, base/quote -- every convention flip is a chance to negate PnL or
    double a position. Position math (`signed qty`, `avg entry price` updates on
    partial fills, realized vs unrealized) must be exact.
 6. **The venue has rules.** Tick size, lot size, min notional, price bands,
-   self-trade prevention — an order computed without snapping to the venue's
+   self-trade prevention -- an order computed without snapping to the venue's
    constraints is a rejection (best case) or an unintended price (worst).
 7. **A strategy premise must be pinned before code operationalizes it.** Trace
    the implemented decision rule to a named hypothesis, information set, and
@@ -78,7 +78,7 @@ Apply these rules across all trading logic:
 
 - Backtest or EV math filling at mid or last with zero fees/slippage, or taking
   full displayed size, when the strategy's edge is smaller than realistic costs
-  — model realistic costs explicitly.
+  -- model realistic costs explicitly.
 - Market orders where the logic assumes a known fill price; limit orders where
   the logic assumes immediate fill.
 
@@ -94,7 +94,7 @@ Apply these rules across all trading logic:
 ### Positions and PnL
 
 - Sign/side errors: bid used where ask belongs, buy adds to a short without
-  crossing zero handling, PnL formula that negates for shorts — check every
+  crossing zero handling, PnL formula that negates for shorts -- check every
   formula's directionality on both sides.
 - Average entry price not recomputed correctly across partial fills or position
   flips; realized PnL taken from mark instead of fill price.
@@ -109,4 +109,4 @@ Apply these rules across all trading logic:
 ## Exceptions
 
 - Deliberate simplifications clearly labeled as such (a prototype backtest with
-  a `# no costs modeled` comment) — unless wired into live decisions.
+  a `# no costs modeled` comment) -- unless wired into live decisions.

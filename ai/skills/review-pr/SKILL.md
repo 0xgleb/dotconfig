@@ -12,11 +12,11 @@ and want independent native review lanes before commenting.
 
 The **review engine** (panel, probes, prompts, the `review-panel` Workflow,
 finding output) is shared with `/review-loop` and `/review-sweep` and lives in
-`~/.claude/skills/review-core/SKILL.md`. This skill **scopes the diff to the PR
-(without checking it out)** and, after the engine returns findings, **posts the
-verified findings as a draft (pending) PR review** and then converses so you can
-adjust before submitting. It never modifies code, and never submits the review
-verdict — you do that in the GitHub UI.
+`../review-core/SKILL.md`. This skill **scopes the diff to the PR (without
+checking it out)** and, after the engine returns findings, **posts the verified
+findings as a draft (pending) PR review** and then converses so you can adjust
+before submitting. It never modifies code, and never submits the review verdict
+— you do that in the GitHub UI.
 
 Follow these steps precisely.
 
@@ -161,9 +161,9 @@ external model CLIs or substitute another provider/model. If required execution
 is unavailable, preserve incomplete evidence and the exact blocker, not a clean
 result.
 
-Run the shared engine in `~/.claude/skills/review-core/SKILL.md` (steps 1–7:
-scope → shared rules → reviewer assignments → the `review-panel` Workflow →
-after-workflow handling → print findings). Pass the contract inputs:
+Run the shared engine in `../review-core/SKILL.md` (steps 1–7: scope → shared
+rules → reviewer assignments → the `review-panel` Workflow → after-workflow
+handling → print findings). Pass the contract inputs:
 
 | Contract input                                          | Value for review-pr                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

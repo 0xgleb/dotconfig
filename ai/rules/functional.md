@@ -27,7 +27,7 @@
 - Pure transformation pipelines (`map`/`filter`/`reduce`, no side effects)
 - Sum types / discriminated unions modeling the domain
 - `Result`/`Option`/`Either` for fallible operations
-- Total functions — every case handled, no throw on edge inputs
+- Total functions -- every case handled, no throw on edge inputs
 - `pipe`/`flow` composition of small functions
 - Immutable bindings (`const`, `readonly`, `let` without `mut`)
 - Functional core, imperative shell separation

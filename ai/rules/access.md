@@ -17,7 +17,7 @@ endpoints, or call a metadata service.
 
 For each changed access boundary, identify the allowed and denied principals,
 exact required operations, target resource, and source of that requirement.
-Follow **principal → credential → effective grant or route → operation on
+Follow **principal -> credential -> effective grant or route -> operation on
 resource**. Check both newly reachable operations and required access that is
 removed. Cover applicable paths only:
 

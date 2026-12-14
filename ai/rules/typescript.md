@@ -19,7 +19,7 @@
 | Class with only static-like methods   | `class Utils { static add() {} }`                  | module-level functions               |
 | Class with no real state              | one-method class holding no invariants             | closure or plain function            |
 | Duplicated shape                      | re-declaring a subset of an existing type          | `Pick`/`Omit`/`Partial`/`Record`     |
-| `import` of a type as a value         | `import { User } from "./user"` (type only)        | **STYLE** — `import type { User }`   |
+| `import` of a type as a value         | `import { User } from "./user"` (type only)        | **STYLE** -- `import type { User }`  |
 | `namespace` for code organization     | `namespace Foo { ... }`                            | ES modules                           |
 | `Function` / `object` / `{}` types    | `cb: Function`                                     | precise signature type               |
 | Optional that should be discriminated | `error?: E` paired with a success flag             | model with the union                 |

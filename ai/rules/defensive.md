@@ -15,7 +15,7 @@
    a specific typed/domain error. It never panics, clamps, truncates, invents a
    default, or continues with partial state.
 6. **Test the system identity.** Every invariant needs a valid path, a malformed
-   or boundary path, and—when represented in several places—a cross-view
+   or boundary path, and -- when represented in several places -- a cross-view
    reconciliation test.
 
 ## System invariants
@@ -31,7 +31,7 @@ For each stateful path, make explicit:
 
 Trace each value end to end:
 
-`input → validated domain state → mutation → persisted state → aggregation → API/UI projection → recovery/replay`
+`input -> validated domain state -> mutation -> persisted state -> aggregation -> API/UI projection -> recovery/replay`
 
 Avoid redundant checks when a type, validated constructor, transaction, or
 canonical derivation already enforces the invariant across every entry path.

@@ -11,7 +11,7 @@
    make the choice legible.
 3. **Units and scales are part of the type.** Cents vs dollars, wei vs eth,
    token base units vs display units, 6-decimal USDC vs 18-decimal tokens, basis
-   points vs percentages vs fractions — mixing scales is the classic silent
+   points vs percentages vs fractions -- mixing scales is the classic silent
    money bug. A value's scale must be evident at every use site.
 4. **Operation ordering decides precision.** `a / b * c` and `a * c / b` differ
    in integer and decimal arithmetic. Multiply-before-divide (or an explicit
@@ -20,7 +20,7 @@
 5. **Value is conserved.** Splits must sum to the original (the last share takes
    the remainder), fees plus net must equal gross, double-entry legs must
    balance. Any code that fans a monetary amount out or in must make the
-   conservation invariant checkable — ideally checked.
+   conservation invariant checkable -- ideally checked.
 6. **Money movement must be idempotent.** A transfer, payout, or ledger write
    that can be retried without an idempotency key or dedup guard will eventually
    double-move funds.
@@ -38,7 +38,7 @@ mode, and (for movement) idempotency contract:
 - **Representations:** fields/params/returns named `amount`, `price`, `balance`,
   `fee`, `value`, `cost`, `notional`, `pnl`, `usd`, `payout`, and their types
   (`f64`, `Decimal`, `U256`, `i64`, `BigInt`, `number`).
-- **Arithmetic:** `*`, `/`, `%`, `pow(10, …)`, `10^n` literals,
+- **Arithmetic:** `*`, `/`, `%`, `pow(10, ...)`, `10^n` literals,
   `checked_*`/`saturating_*`/`wrapping_*` (or their absence), casts and
   narrowing conversions near monetary values.
 - **Rounding:** `round`, `floor`, `ceil`, `trunc`, `to_fixed`,
@@ -59,7 +59,7 @@ and (for movement) the idempotency story.
 ### Representation
 
 - Floating point holding or computing a monetary value that feeds anything other
-  than display/logging — including "just one intermediate" float hops
+  than display/logging -- including "just one intermediate" float hops
   (`decimal -> f64 -> decimal`).
 - Monetary values in types too narrow for the domain's range (e.g. `u64` for an
   18-decimal token amount), or signed/unsigned mismatches that make negative
@@ -70,7 +70,7 @@ and (for movement) the idempotency story.
 
 - Division or scaling of money with no explicit rounding mode, or a mode that
   favors the wrong party (e.g. fee computation rounding down in the payer's
-  favor when the spec says otherwise — cite the spec if visible).
+  favor when the spec says otherwise -- cite the spec if visible).
 - Divide-before-multiply on integer/decimal amounts without justification.
 - Summing per-item rounded values where the total is also rounded independently
   (drift), or splitting an amount into shares that don't provably sum back to
@@ -92,7 +92,7 @@ and (for movement) the idempotency story.
   or panics, when checked/saturating variants (or wider intermediates) are the
   codebase's convention.
 - Narrowing casts (`as u64`, `Number(bigint)`, `u128 -> i64`) on values that can
-  exceed the target — the u64-vs-u256 class of bug.
+  exceed the target -- the u64-vs-u256 class of bug.
 
 ### Movement invariants
 
@@ -122,4 +122,4 @@ Reconcile monetary units, rounding, signs and residuals across views.
 - Display/formatting code converting to float or string at the UI edge.
 - Test fixtures using literal numbers as data.
 - Analytics/metrics code explicitly outside the money path (charts, approximate
-  dashboards) — unless its output feeds decisions that move money.
+  dashboards) -- unless its output feeds decisions that move money.
