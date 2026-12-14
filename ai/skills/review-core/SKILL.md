@@ -121,8 +121,8 @@ clean_reason to a one-sentence justification of why the diff is clean.
 
 Resolve all rule paths relative to the trusted skills directory, never the
 reviewed tree. Use the [shared index](rules.md) for both implementation and
-review. Include the relevant sections of matching `rules.md` files directly in
-the assigned prompt, once. Skip standalone SKILL.md wrappers. Use
+review. For each code inspector, the indexed `rules.md` is the entire source of
+its criteria. Put the relevant sections in the assigned prompt once. Use
 project-specific requirements and concrete impact for severity. Required
 conventions are normally low. A missing test for a risky retained behavior can
 be high.

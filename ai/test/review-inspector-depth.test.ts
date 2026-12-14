@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
 
 const skillUrl = (name: string) =>
@@ -20,30 +20,29 @@ test("implementation, panel and standalone inspectors share one rule index", () 
   const skills = readdirSync(new URL("../skills/", import.meta.url))
     .filter(name => name.endsWith("-inspector"))
     .sort()
-  const entries = [...index.matchAll(/^\| [\w-]+ \| `([\w-]+-inspector)`/gm)]
+  const entries = [...index.matchAll(/^\| [\w-]+ +\| `([\w-]+-inspector)`/gm)]
   assert.deepEqual(entries.map(entry => entry[1]).sort(), skills)
   for (const name of skills) {
-    const wrapper = readFileSync(skillUrl(name), "utf8")
-    assert.match(wrapper, /^description: .+/m)
-    assert.match(wrapper, /\(rules\.md\)/)
-    assert.match(wrapper, /review-core\/inspect\.md/)
-    assert.doesNotMatch(readRules(name), /\$ARGUMENTS|NO_FINDINGS/)
+    const rules = readRules(name)
+    assert.ok(rules.trim(), name)
+    assert.doesNotMatch(rules, /\$ARGUMENTS|NO_FINDINGS/)
   }
   assert.match(
     readFileSync(new URL("../../GLOBAL_AGENTS.md", import.meta.url), "utf8"),
     /review-core\/rules\.md/,
   )
   assert.match(reviewCore, /shared index\]\(rules\.md\)/)
-  assert.match(reviewCore, /one.*independent `review` lane/)
-  assert.match(reviewCore, /add one focused inspector/)
+  const inspect = readFileSync(skillUrl("inspect"), "utf8")
+  assert.match(inspect, /\.\.\/review-core\/rules\.md/)
+  assert.match(inspect, /read-only/)
 })
 const financial = readRules("financial-programming-inspector")
 const trading = readRules("quantitative-trading-inspector")
 const risk = readRules("risk-management-inspector")
 
-test("approved higher-level inspector skills exist", () => {
+test("higher-level rules can be selected through the scope index", () => {
   for (const name of approvedSkills)
-    assert.equal(existsSync(skillUrl(name)), true, `${name} must exist`)
+    assert.ok(index.includes(`\`${name}\``), name)
 })
 
 test("defensive inspector reconstructs deterministic system invariants", () => {
