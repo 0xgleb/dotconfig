@@ -55,17 +55,15 @@ across the surrounding module:
 - **Inputs:** externally sourced prices/balances/signals flowing into size or
   amount computation.
 
-For each action in the diff, walk the path from trigger to side effect and list
-which controls exist on it. Read the surrounding module — a limit enforced one
-call above the diff counts; the finding must survive that check.
+For each money-moving action, verify controls end-to-end from trigger to side
+effect across the enclosing module.
 
 ## Defects to avoid
 
 ### Missing bounds
 
-- An order/payment/sizing path in the diff with no per-action cap or aggregate
-  (position/notional/daily) limit anywhere on the path — name the path you
-  walked to conclude it's absent.
+- An order, payment, or sizing path with no per-action cap or aggregate
+  (position/notional/daily) limit anywhere on the path.
 - New configuration for an automated money path that has no limit knobs at all,
   or limits that exist but are not wired into the action path.
 - Loops or event handlers that can emit unbounded actions per unit time (no rate

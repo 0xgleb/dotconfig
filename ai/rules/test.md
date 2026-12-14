@@ -73,32 +73,30 @@ against the following criteria:
 
 ### Anti-patterns (weak or useless tests)
 
-These are inspection signals, not automatic deletion rules. Identify the owned
-contract and the defect the assertions detect before recommending DELETE, WEAK
-or KEEP. Framework-supplied mechanisms can still carry project-owned wiring,
-schema, mapping and invariant behavior.
+Identify the owned contract and the defect the assertions detect before removing
+a test; framework-supplied mechanisms can still carry project-owned wiring,
+schema, mapping, and invariant behavior.
 
-| Signal                                                  | Example                                                         | Verdict                                                   |
-| ------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------- |
-| Trivial accessor/constructor without an owned invariant | Assignment followed by reading the same field                   | **DELETE** only when retesting language mechanics         |
-| Mocks the thing being tested                            | Mocking the service under test, asserting mock was called       | **DELETE** — tests the mock                               |
-| Retests unchanged framework mechanics                   | Default response without an owned wiring/configuration contract | **DELETE** unless real project behavior is protected      |
-| Asserts only that code doesn't crash                    | `assert_nothing_raised { foo.bar() }`                           | **WEAK** — catch real outputs                             |
-| Mock output echoed without an owned contract            | Mocked domain logic returns the expected result                 | **DELETE** when no real application behavior is exercised |
-| Tests private/internal API surface                      | Reaching into internals, will break on refactor                 | **FRAGILE** — test via public API                         |
-| Snapshot test with no assertion of meaning              | `assert_snapshot!(output)` with 500-line snapshot               | **SUSPICIOUS** — prone to rubber-stamp updates            |
+| Anti-pattern                                            | Example                                                         | Guidance                                              |
+| ------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- |
+| Trivial accessor/constructor without an owned invariant | Assignment followed by reading the same field                   | Avoid retesting language mechanics                    |
+| Mocks the thing being tested                            | Mocking the service under test, asserting mock was called       | Test real behavior, not the mock                      |
+| Retests unchanged framework mechanics                   | Default response without an owned wiring/configuration contract | Test only project-owned behavior                      |
+| Asserts only that code doesn't crash                    | `assert_nothing_raised { foo.bar() }`                           | Assert concrete outputs and effects                   |
+| Mock output echoed without an owned contract            | Mocked domain logic returns the expected result                 | Exercise real domain logic                            |
+| Tests private/internal API surface                      | Reaching into internals, will break on refactor                 | Test via public API                                   |
+| Snapshot test with no assertion of meaning              | `assert_snapshot!(output)` with 500-line snapshot               | Assert specific invariants instead of giant snapshots |
 
 ### Valuable tests
 
-KEEP requires meaningful assertions protecting a project contract. Real data, a
-database or multiple layers alone do not establish value.
+Tests earn their keep through meaningful assertions protecting a project
+contract (real data, a database, or multiple layers alone do not establish
+value):
 
-| Signal                                                                   | Verdict  |
-| ------------------------------------------------------------------------ | -------- |
-| Tests an edge case in business logic                                     | **KEEP** |
-| Real fixtures expose an owned mapping, invariant or persistence contract | **KEEP** |
-| Tests error handling paths that affect users                             | **KEEP** |
-| Tests a race condition or concurrency issue                              | **KEEP** |
-| Integration test through multiple real layers                            | **KEEP** |
-| Tests a calculation / algorithm correctness                              | **KEEP** |
-| Tests a state machine transition                                         | **KEEP** |
+- Edge cases in business logic.
+- Real fixtures exercising an owned mapping, invariant, or persistence contract.
+- Error handling paths that affect users.
+- Race conditions and concurrency invariants.
+- Integration paths through multiple real layers.
+- Calculation and algorithm correctness.
+- State machine transitions.

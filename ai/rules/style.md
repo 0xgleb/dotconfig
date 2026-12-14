@@ -47,8 +47,8 @@ Do not introduce gratuitous aliases or break a required module API.
 ### Use readable names and line lengths
 
 Names should communicate a value's role at the use site. Avoid unclear names and
-unexplained abbreviations; representation and newtype choices belong to the
-strong-typing rules.
+unexplained abbreviations; representation and newtype choices belong to
+`types.md`.
 
 Check long embedded SQL queries, JSON snippets and other code that the
 configured formatter does not lay out. Use the project's line-length rule where

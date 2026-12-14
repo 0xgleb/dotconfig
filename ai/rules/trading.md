@@ -27,8 +27,8 @@
    constraints is a rejection (best case) or an unintended price (worst).
 7. **A strategy premise must be pinned before code operationalizes it.** Trace
    the implemented decision rule to a named hypothesis, information set, and
-   expected execution behavior. Apply quantitative-research rules to the
-   evidence for that premise.
+   expected execution behavior. Apply `research.md` rules to the evidence for
+   that premise.
 
 ## Trading surfaces
 
@@ -78,7 +78,7 @@ Apply these rules across all trading logic:
 
 - Backtest or EV math filling at mid or last with zero fees/slippage, or taking
   full displayed size, when the strategy's edge is smaller than realistic costs
-  — the finding is the _unmodeled_ cost, not the parameter.
+  — model realistic costs explicitly.
 - Market orders where the logic assumes a known fill price; limit orders where
   the logic assumes immediate fill.
 

@@ -13,43 +13,36 @@
 4. External documentation or popularity is supporting evidence only; fashion is
    not project direction.
 
-## Challenge the approach, then map the architecture
+## Approach and boundaries
 
-- Establish the problem, required capability and acceptance evidence before
-  accepting the proposed mechanism. Compare the design with no addition, reuse
-  of an existing path and a smaller project-aligned alternative. Explain when
-  the addition should be rejected rather than polished.
-- Review architecture/spec proposals as whole design choices, including their
-  premises, trade-offs, operational costs and failure model. A coherent proposal
-  can still solve the wrong problem or introduce an unjustified subsystem.
-  Review does not adopt the proposal or authorize an alternative implementation.
-- Identify capabilities and invariants, not file layout.
-- Map data and control ownership, canonical state, public boundaries, dependency
-  direction, failure domains, and lifecycle. Trace representative callers to
-  check that functions live in the crate/module owning their domain invariant,
-  not in an entrypoint, adapter or shared utility that must know another
-  subsystem's policy.
-- Check abstraction depth and leakage: can callers use the domain contract
-  without knowing storage, transport, runtime or concrete implementation
-  details? Examine argument/result types, trait/interface boundaries, duplicate
-  policy and pass-through layers, not just dependency arrows.
-- Where project direction requires event-sourced state, ports or traits, verify
-  the actual integration and boundary ownership. Avoid bypasses that break
-  canonical history, replay, failure isolation or testability. Do not demand a
-  trait for every function or introduce generic infrastructure without a present
-  boundary or requirement.
-- Ask whether things that vary independently are coupled, or things that must
-  change atomically are split.
-- Compare the chosen dependency or pattern with the project’s established stack
-  and explicit requirements.
-- Trace adoption and removal: migration, coexistence, rollback, persisted state,
-  public consumers, operations, testability, and observability.
-- Compare implementation with accepted specifications and explicit exceptions.
-  Do not silently redefine the specification to fit the code. For an unaccepted
-  proposal, challenge its requirements and testable happy-path/failure-path
-  acceptance criteria instead of demanding tests for nonexistent implementation.
-- Test the strongest counter-hypothesis: the local design may be intentionally
-  simpler, reversible, and sufficient.
+- Establish the problem, required capability, and acceptance criteria before
+  adding a new mechanism. Prefer no addition, reusing an existing path, or a
+  smaller project-aligned alternative when they meet the need.
+- Evaluate architecture and specification changes as whole design choices,
+  including their premises, trade-offs, operational costs, and failure model.
+- Design around capabilities and invariants, not file layout.
+- Keep data and control ownership, canonical state, public boundaries,
+  dependency direction, failure domains, and lifecycle explicit. Place functions
+  in the crate or module that owns their domain invariant, not in an entrypoint,
+  adapter, or shared utility that must know another subsystem's policy.
+- Keep abstractions deep and leak-free: callers should use the domain contract
+  without knowing storage, transport, runtime, or concrete implementation
+  details. Avoid pass-through layers and duplicated policy across boundaries.
+- Where project direction requires event-sourced state, ports, or traits, honor
+  those boundaries so canonical history, replay, failure isolation, and
+  testability hold. Do not add a trait for every function or introduce generic
+  infrastructure without a present boundary or requirement.
+- Decouple concerns that vary independently; keep invariants that must change
+  atomically together.
+- Align dependencies and patterns with the project's established stack and
+  explicit requirements.
+- Plan adoption and removal up front: migration, coexistence, rollback,
+  persisted state, public consumers, operations, testability, and observability.
+- Keep implementation aligned with accepted specifications and explicit
+  exceptions; do not silently redefine a specification to fit the code.
+  Unaccepted proposals need clear requirements and testable happy-path and
+  failure-path acceptance criteria.
+- Prefer a simpler, reversible local design when it is sufficient.
 
 ## Defects to avoid
 
@@ -66,7 +59,7 @@
   required event/trait boundaries, without an authorized change in direction.
 - A subsystem split or merge that makes atomic invariants impossible.
 - Infrastructure or library choices that conflict with documented runtime,
-  typing, failure, functional-programming, deployment, or operational direction.
+  typing, failure, functional, deployment, or operational direction.
 - An incumbent dependency whose verified limitation forces bespoke glue that a
   project-aligned alternative already solves.
 - An irreversible migration without coexistence, rollback, consumer inventory,

@@ -14,9 +14,9 @@
 6. **Allocation is joint.** Portfolio, provider, project, or strategy
    allocations must be evaluated together rather than as isolated opportunities.
 
-## Reconstruct the research design
+## Research design
 
-Identify:
+Make explicit:
 
 - hypothesis and explicit falsifier;
 - decision variable, objective, constraints, and benchmark;

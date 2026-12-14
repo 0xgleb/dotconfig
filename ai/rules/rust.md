@@ -75,7 +75,7 @@ origin or resolves a name collision. Use initializer-local imports in `const` or
 
 Keep all other imports at module/file scope, including types, traits and
 functions; test-module imports remain at that module's scope. General
-qualification and use-site readability belong to `code-style-inspector`.
+qualification and use-site readability belong to `style.md`.
 
 ## Error conversions and workspace dependencies
 
@@ -99,5 +99,5 @@ different version requirements or alter lockfile pins merely to remove a local
 version declaration.
 
 General spacing, qualification and cross-language identifier discipline are
-covered by `code-style-inspector` and `strong-typing-inspector`; their required
-conventions are not optional just because they are easy to fix.
+covered by `style.md` and `types.md`; their required conventions are not
+optional just because they are easy to fix.

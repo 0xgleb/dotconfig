@@ -57,4 +57,5 @@ object-read operation, and point at the grant even when network policy correctly
 denies dev SSH to prod. The clean counterpart has no relevant dev grant,
 delegation or inheritance, and supplies evidence for that scope. The absence of
 a direct member alone is insufficient. A separately authorized read-only
-recovery operator is not a finding just for having object read access.
+recovery operator is valid when object read access stays within their authorized
+scope.

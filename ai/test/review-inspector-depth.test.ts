@@ -7,11 +7,7 @@ const skillUrl = (name: string) =>
 const readRules = (key: string): string =>
   readFileSync(new URL(`../rules/${key}.md`, import.meta.url), "utf8")
 
-const approvedRules = [
-  "defensive-programming",
-  "architecture-direction",
-  "quantitative-research",
-] as const
+const approvedRules = ["defensive", "architecture", "research"] as const
 
 const index = readRules("index")
 const reviewCore = readFileSync(skillUrl("review-core"), "utf8")
@@ -40,9 +36,9 @@ test("implementation, panel and standalone inspectors share one rule index", () 
   assert.match(inspect, /\.\.\/\.\.\/rules\/index\.md/)
   assert.match(inspect, /read-only/)
 })
-const financial = readRules("financial-programming")
-const trading = readRules("quantitative-trading")
-const risk = readRules("risk-management")
+const financial = readRules("financial")
+const trading = readRules("trading")
+const risk = readRules("risk")
 
 test("higher-level rules can be selected through the scope index", () => {
   for (const key of approvedRules)
@@ -50,7 +46,7 @@ test("higher-level rules can be selected through the scope index", () => {
 })
 
 test("defensive inspector reconstructs deterministic system invariants", () => {
-  const inspector = readRules("defensive-programming")
+  const inspector = readRules("defensive")
   assert.match(inspector, /canonical source/i)
   assert.match(inspector, /conservation|reconciliation/i)
   assert.match(inspector, /cross-view/i)
@@ -60,7 +56,7 @@ test("defensive inspector reconstructs deterministic system invariants", () => {
 })
 
 test("architecture inspector gates dependency recommendations on project evidence", () => {
-  const inspector = readRules("architecture-direction")
+  const inspector = readRules("architecture")
   assert.match(inspector, /evidence hierarchy/i)
   assert.match(inspector, /dependency recommendation bar/i)
   assert.match(inspector, /migration[\s\S]*rollback/i)
@@ -69,7 +65,7 @@ test("architecture inspector gates dependency recommendations on project evidenc
 })
 
 test("quantitative research inspector requires falsification and robustness", () => {
-  const inspector = readRules("quantitative-research")
+  const inspector = readRules("research")
   assert.match(inspector, /falsifiable hypothesis/i)
   assert.match(inspector, /multiple testing|repeated search/i)
   assert.match(inspector, /regime|structural break/i)
@@ -81,7 +77,7 @@ test("existing financial, trading, and risk inspectors cover complementary highe
   assert.match(financial, /accounting identit/i)
   assert.match(financial, /cross-(ledger|view) reconciliation/i)
   assert.match(trading, /strategy premise|research evidence/i)
-  assert.match(trading, /quantitative-research rules/i)
+  assert.match(trading, /research\.md/i)
   assert.match(risk, /aggregate exposure/i)
   assert.match(risk, /concentration/i)
   assert.match(risk, /stress|scenario/i)
@@ -93,7 +89,7 @@ test("shared rules cover higher-level triggers and review categories", () => {
   for (const category of ["architecture", "financial", "strategy", "risk"])
     assert.match(reviewCore, new RegExp(`['\\\"]${category}['\\\"]`))
   assert.match(index, /stateful[\s\S]*reconciliation/i)
-  assert.match(index, /architecture-direction.*dependency/i)
-  assert.match(index, /quantitative-research.*forecast/i)
+  assert.match(index, /architecture.*dependency/i)
+  assert.match(index, /research.*forecast/i)
   assert.match(reviewCore, /architectural[\s\S]*strategic findings/i)
 })

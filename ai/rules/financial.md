@@ -99,7 +99,7 @@ and (for movement) the idempotency story.
 - Retryable money movement with no idempotency key, dedup, or exactly-once
   guard.
 - Ledger/balance updates where the debit and credit can partially apply (no
-  transaction boundary visible in the diff and none referenced).
+  enclosing transaction boundary).
 - Fee-plus-net vs gross, or split-sum vs original, computed independently in two
   places that can diverge.
 

@@ -1,8 +1,8 @@
 # Defensive programming
 
-1. **The system has invariants, not just validated fields.** Reconstruct them
-   from ADRs, specs, domain types, persistence, state transitions, and
-   user-visible projections.
+1. **The system has invariants, not just validated fields.** Derive them from
+   ADRs, specs, domain types, persistence, state transitions, and user-visible
+   projections.
 2. **Every balance sheet has an equation.** Deposits minus withdrawals plus
    realized and unrealized returns minus fees must reconcile to current equity
    on one valuation basis.
@@ -18,9 +18,9 @@
    or boundary path, and—when represented in several places—a cross-view
    reconciliation test.
 
-## Build the invariant map
+## System invariants
 
-For each changed stateful path, identify:
+For each stateful path, make explicit:
 
 - the canonical source or sources of truth;
 - state transitions and cash, value, inventory, or exposure flows;
@@ -33,9 +33,8 @@ Trace each value end to end:
 
 `input → validated domain state → mutation → persisted state → aggregation → API/UI projection → recovery/replay`
 
-Challenge the strongest counter-hypothesis. A type, validated constructor,
-transaction, or canonical derivation may already prove the invariant. Do not
-demand duplicate checks when that proof is real and survives every entry path.
+Avoid redundant checks when a type, validated constructor, transaction, or
+canonical derivation already enforces the invariant across every entry path.
 
 ## Defects to avoid
 
