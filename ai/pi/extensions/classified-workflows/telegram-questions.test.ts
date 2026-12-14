@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout } from "node:timers/promises"
 import test from "node:test"
+import { Effect } from "effect"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { makeRemoteBridgeStore } from "../remote-control/sqlite-store.ts"
 import type { TelegramQuestionTransport } from "../remote-control/telegram-question-delivery.ts"
@@ -61,6 +62,62 @@ const waitFor = async (condition: () => boolean) => {
     await setTimeout(20)
   }
 }
+
+test("manager polling first sends CLI and own cards but leaves native cards to their worker", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-telegram-topic-"))
+  const store = makeRemoteBridgeStore(join(dir, "bridge.sqlite"))
+  const manager = session("manager", "manager-unavailable")
+  const cards: string[] = []
+  try {
+    for (const id of ["worker", "cli:build"]) {
+      const now = Date.now()
+      await Effect.runPromise(
+        store.heartbeatAgent({
+          id,
+          label: id,
+          cwd: "/test",
+          accepting: false,
+          workDelivery: "monitor-only",
+          now,
+          ttlMs: 300_000,
+        }),
+      )
+      await Effect.runPromise(
+        store.syncQuestions({
+          agentId: id,
+          questions: [{ id: 1, question: `For ${id}`, status: "pending" }],
+          now,
+        }),
+      )
+    }
+    registerTelegramQuestionSession(manager.api, store, async () => ({
+      registerTelegramUpdateHandler: () => () => {},
+      async sendTelegramView(view) {
+        const id = cards.push(view.text)
+        return { ok: true, value: { target: { chatId: 77 }, messageIds: [id] } }
+      },
+    }))
+    manager.emit(QUESTION_STATE_EVENT, {
+      questions: [{ id: 1, question: "For manager", status: "pending" }],
+    })
+    manager.start()
+    await waitFor(
+      () =>
+        cards.some(card => card.includes("For manager")) &&
+        cards.some(card => card.includes("For cli:build")),
+    )
+    assert.equal(cards.length, 2)
+    assert.equal(
+      await Effect.runPromise(
+        store.hasTelegramQuestionAttempt({ agentId: "worker", questionId: 1 }),
+      ),
+      false,
+    )
+  } finally {
+    manager.stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 for (const withManager of [false, true])
   test(`a worker receives one bound reply with manager present: ${withManager}`, async () => {
