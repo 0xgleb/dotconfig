@@ -472,3 +472,17 @@
  }
  
  /** @internal */
+--- a/lib/sync.ts
++++ b/lib/sync.ts
+@@ -845,6 +845,10 @@
+         {
+           sessionId: deps.sessionId,
+           provisionProfileKey: leaderProfileKey,
++          ...(!deps.forceFreshUnnamed &&
++          deps.topicTargetStore.hasWorkspaceBinding?.(normalizedLeaderCwd, deps.sessionId)
++            ? { existingBindingOnly: true }
++            : {}),
+           onCapacityUnavailable() {
+             capacityUnavailable = true;
+           },
+

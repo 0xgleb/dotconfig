@@ -48,6 +48,34 @@ test("automatic topic titles identify directories and retain custom names", asyn
   )
 })
 
+test("automatic leader startup cannot allocate over a retained session binding", async () => {
+  const { ensureTelegramLeaderThreadBinding } = await load("sync")
+  for (const remembered of [true, false]) {
+    const claims = []
+    const calls = []
+    await assert.rejects(
+      ensureTelegramLeaderThreadBinding({
+        instanceId: "123:100",
+        cwd: "/project",
+        sessionId: "retained",
+        topicTargetStore: {
+          async load() {},
+          getByProfileKey: () => undefined,
+          hasWorkspaceBinding: (cwd, session) =>
+            remembered && cwd === "/project" && session === "retained",
+          claimWorkspaceIdentity: (_cwd, _id, _previous, options) => {
+            claims.push(options.existingBindingOnly === true)
+          },
+        },
+        callApi: async method => calls.push(method),
+      }),
+      /identity is already claimed/,
+    )
+    assert.deepEqual(claims, [remembered])
+    assert.deepEqual(calls, [])
+  }
+})
+
 test("automatic follower startup restores a remembered session without fresh provisioning", async () => {
   const ctx = { cwd: "/project", sessionId: "same-session" }
   for (const [remembered, manual, expected] of [
