@@ -256,6 +256,51 @@ test("Threaded Mode routes instance delivery only to assigned topics", () => {
   )
 })
 
+test("two extension instances in one process cannot compete for the same session", async () => {
+  const ctx = {
+    mode: "tui",
+    cwd: "/duplicate",
+    sessionManager: {
+      getSessionFile: () => "/duplicate/session",
+      getEntries: () => [],
+    },
+  }
+  const starts = []
+  const create = id =>
+    polling.createTelegramConnectionLifecycle({
+      intent: polling.createTelegramConnectionIntentRuntime({ store: {} }),
+      getGeneration: () => 1,
+      isCurrent: () => true,
+      getProfileName: () => undefined,
+      isConnected: () => false,
+      activateProfile: () => true,
+      start: async () => {
+        starts.push(id)
+        return { ok: true }
+      },
+      recordError: assert.fail,
+    })
+  const a = create("a"),
+    b = create("b"),
+    c = create("c")
+  const start = runtime =>
+    runtime.prepare({ reason: "reload" }, ctx)()?.(() => {})
+  const shutdown = runtime =>
+    runtime.onSessionShutdown({ reason: "reload" }, ctx)
+  await Promise.all([start(a), start(b)])
+  assert.deepEqual(starts, ["a"])
+  shutdown(b)
+  await start(c)
+  assert.deepEqual(starts, ["a"])
+  shutdown(a)
+  await start(c)
+  assert.deepEqual(starts, ["a", "c"])
+  shutdown(a)
+  await start(b)
+  assert.deepEqual(starts, ["a", "c"])
+  shutdown(c)
+})
+
 test("startup and session replacement use one locked reconnect per generation", async () => {
   const ctx = {
     mode: "tui",
@@ -290,6 +335,7 @@ test("startup and session replacement use one locked reconnect per generation", 
   const stale = runtime.prepare({ reason: "reload" }, ctx)()
   generation++
   await stale(connected)
+  runtime.onSessionShutdown({ reason: "quit" }, ctx)
   assert.equal(starts, 5)
   assert.equal(ready, 5)
 })
@@ -351,6 +397,7 @@ test("only readiness timeouts retry, under the original session and profile", as
     })
     const run = runtime.prepare({ reason: "reload" }, ctx)()
     await run(() => ready++)
+    runtime.onSessionShutdown({ reason: "quit" }, ctx)
     assert.equal(
       starts,
       scenario === "ready" ? 2 : scenario === "expired" ? 4 : 1,

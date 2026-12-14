@@ -333,15 +333,25 @@
  type TelegramCarriedReconnect = (onConnected: () => void) => Promise<void>;
  
  export interface TelegramConnectionLifecycle {
-@@ -234,6 +242,7 @@
+@@ -234,10 +242,17 @@
    isConnected(): boolean;
    activateProfile(profileName: string | undefined): boolean;
    start(ctx: ExtensionContext, assertAuthority: () => void): Promise<{ ok: boolean; message?: string }>;
 +  waitForLeaderRetry?(delayMs: number): Promise<void>;
    recordError(error: unknown): void;
  }): TelegramConnectionLifecycle {
++  // The leader lock does not exclude two follower runtimes in one Pi process.
++  const key = Symbol.for("pi-telegram.persistent-session-owner.v1");
++  const host = process as unknown as Record<symbol, symbol | undefined>;
++  const owner = Symbol();
    return {
-@@ -252,14 +261,19 @@
+     onSessionShutdown(event, ctx) {
++      if (host[key] !== owner) return;
++      delete host[key];
+       // Reload has no destination event field; its successor keeps the same session file.
+       const targetSessionFile =
+         event.reason === "reload"
+@@ -252,14 +267,21 @@
        });
      },
      prepare(event, ctx) {
@@ -351,6 +361,8 @@
 +        // Claim startup without scheduling a reconnect or the lock restoration fallback.
 +        return () => undefined;
 +      }
++      if (host[key] !== undefined && host[key] !== owner) return () => undefined;
++      host[key] = owner;
 +      const carried = deps.intent.resume({
          reason: event.reason,
          cwd: ctx.cwd,
@@ -363,7 +375,7 @@
        const generation = deps.getGeneration();
        const isCurrent = () =>
          deps.intent.isActive(intent.id) &&
-@@ -280,11 +294,21 @@
+@@ -280,11 +302,21 @@
                  if (!isSelected()) return;
 -                const result = await deps.start(ctx, () => {
 +                const assertAuthority = () => {
