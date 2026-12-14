@@ -440,6 +440,7 @@ test("startup and session replacement use one locked reconnect per generation", 
 test("only readiness timeouts retry, under the original session and profile", async () => {
   for (const scenario of [
     "ready",
+    "superseded-leader",
     "disconnect",
     "switch",
     "profile",
@@ -482,13 +483,19 @@ test("only readiness timeouts retry, under the original session and profile", as
       async start(_, check) {
         check()
         starts++
-        if (scenario === "ready" && starts === 2) return { ok: true }
+        if (
+          (scenario === "ready" || scenario === "superseded-leader") &&
+          starts === 2
+        )
+          return { ok: true }
         return {
           ok: false,
           message:
             scenario === "denied"
               ? "Denied"
-              : "Timed out waiting for Telegram leader readiness.",
+              : scenario === "superseded-leader"
+                ? "Telegram polling startup was cancelled or superseded."
+                : "Timed out waiting for Telegram leader readiness.",
         }
       },
     })
@@ -497,10 +504,18 @@ test("only readiness timeouts retry, under the original session and profile", as
     runtime.onSessionShutdown({ reason: "quit" }, ctx)
     assert.equal(
       starts,
-      scenario === "ready" ? 2 : scenario === "expired" ? 4 : 1,
+      scenario === "ready" || scenario === "superseded-leader"
+        ? 2
+        : scenario === "expired"
+          ? 4
+          : 1,
       scenario,
     )
-    assert.equal(ready, scenario === "ready" ? 1 : 0, scenario)
+    assert.equal(
+      ready,
+      scenario === "ready" || scenario === "superseded-leader" ? 1 : 0,
+      scenario,
+    )
     assert.equal(
       warnings.length,
       ["expired", "denied"].includes(scenario) ? 1 : 0,

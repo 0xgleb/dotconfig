@@ -395,7 +395,7 @@
        const generation = deps.getGeneration();
        const isCurrent = () =>
          deps.intent.isActive(intent.id) &&
-@@ -280,11 +302,21 @@
+@@ -280,11 +302,22 @@
                  if (!isSelected()) return;
 -                const result = await deps.start(ctx, () => {
 +                const assertAuthority = () => {
@@ -405,7 +405,8 @@
 +                let result = await deps.start(ctx, assertAuthority);
 +                for (const delayMs of [1000, 2000, 4000]) {
 +                  if (!isSelected() || result.ok ||
-+                      result.message !== "Timed out waiting for Telegram leader readiness.") break;
++                      (result.message !== "Timed out waiting for Telegram leader readiness." &&
++                       result.message !== "Telegram polling startup was cancelled or superseded.")) break;
 +                  if (deps.isConnected() || !shouldConnectTelegramSession(ctx)) return;
 +                  if (deps.waitForLeaderRetry) await deps.waitForLeaderRetry(delayMs);
 +                  else await new Promise<void>(resolve => setTimeout(resolve, delayMs));
@@ -419,7 +420,7 @@
                } catch (error) {
                  reportFailure(error);
                } finally {
-@@ -1083,16 +1115,32 @@
+@@ -1083,16 +1116,32 @@
    deps: TelegramLifecycleRegistrationDeps,
  ): void {
 +  const key = Symbol.for("pi-telegram.lifecycle-owner.v1");
