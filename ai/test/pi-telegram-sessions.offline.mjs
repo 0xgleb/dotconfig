@@ -11,6 +11,43 @@ const delivery = await load("delivery")
 const bindings = await load("bindings")
 const { createTelegramThreadAwarePollingPorts } = await load("polling")
 
+test("automatic topic titles identify directories and retain custom names", async () => {
+  const { resolveTelegramThreadDisplayMode } = await load("config")
+  const {
+    resolveTelegramWorkspaceDisplayNames,
+    resolveTelegramInitialWorkspaceDisplayName,
+  } = await load("thread-display")
+  const bindings = [
+    { bindingKey: "manager", cwd: "/demo/workspaces/manager", slot: "A" },
+    { bindingKey: "config", cwd: "/demo/.config", slot: "B" },
+    {
+      bindingKey: "custom",
+      cwd: "/demo/example",
+      slot: "C",
+      manualThreadName: "Review",
+    },
+  ]
+  const mode = resolveTelegramThreadDisplayMode({})
+  assert.deepEqual(
+    [...resolveTelegramWorkspaceDisplayNames(bindings, mode).values()],
+    ["Manager", "Config", "Review"],
+  )
+  assert.equal(
+    resolveTelegramInitialWorkspaceDisplayName({
+      bindings,
+      binding: { bindingKey: "project", cwd: "/demo/api-tools", slot: "D" },
+      mode,
+    }),
+    "Api Tools",
+  )
+  assert.equal(
+    resolveTelegramThreadDisplayMode({
+      threads: { displayMode: "directory-snake" },
+    }),
+    "directory-snake",
+  )
+})
+
 test("startup identifies the public bot and topic mode without logging the API response", async () => {
   for (const [username, enabled, expected] of [
     ["Test_pi_bot", false, "Test_pi_bot"],

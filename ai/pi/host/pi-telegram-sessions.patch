@@ -1,3 +1,12 @@
+--- a/lib/config.ts
++++ b/lib/config.ts
+@@ -153,5 +153,5 @@
+   return TELEGRAM_THREAD_DISPLAY_MODES.includes(mode as TelegramThreadDisplayMode)
+     ? (mode as TelegramThreadDisplayMode)
+-    : "letters";
++    : "directory-title";
+ }
+ 
 --- a/lib/polling.ts
 +++ b/lib/polling.ts
 @@ -854,6 +854,8 @@
