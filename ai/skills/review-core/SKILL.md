@@ -7,6 +7,10 @@ allowed-tools: Read, Write, Agent, Workflow
 
 # Review engine (shared)
 
+`disable-model-invocation: true` keeps this internal reference out of every
+turn's `<available_skills>` prompt list; `review-loop`, `review-pr`,
+`review-sweep`, and `audit` still read this file directly.
+
 ## Native Pi execution
 
 Run all review, inspection, verification, Markdown criticism and synthesis lanes
