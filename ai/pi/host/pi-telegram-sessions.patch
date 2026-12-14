@@ -399,6 +399,42 @@
                } catch (error) {
                  reportFailure(error);
                } finally {
+@@ -1083,16 +1115,32 @@
+   deps: TelegramLifecycleRegistrationDeps,
+ ): void {
++  const key = Symbol.for("pi-telegram.lifecycle-owner.v1");
++  const host = process as unknown as Record<symbol, symbol | undefined>;
++  const owner = Symbol();
+   const isActive = (ctx: ExtensionContext): boolean =>
+-    deps.isSessionActive?.(ctx) !== false;
++    (host[key] === undefined || host[key] === owner) && deps.isSessionActive?.(ctx) !== false;
+   pi.on("input", async (event, ctx) => {
+     if (!isActive(ctx)) return;
+     await deps.onInput?.(event, ctx);
+   });
+   pi.on("session_start", async (event, ctx) => {
+-    await deps.onSessionStart(event, ctx);
++    if (ctx.mode !== "tui" || !getTelegramSessionFile(ctx) || host[key] !== undefined) return;
++    host[key] = owner;
++    let started = false;
++    try {
++      await deps.onSessionStart(event, ctx);
++      started = true;
++    } finally {
++      if (!started && host[key] === owner) delete host[key];
++    }
+   });
+   pi.on("session_shutdown", async (event, ctx) => {
+-    await deps.onSessionShutdown(event, ctx);
++    if (host[key] !== owner) return;
++    try {
++      await deps.onSessionShutdown(event, ctx);
++    } finally {
++      if (host[key] === owner) delete host[key];
++    }
+   });
+   pi.on("session_before_compact", async (event, ctx) => {
+     if (!isActive(ctx)) return;
 --- a/lib/delivery.ts
 +++ b/lib/delivery.ts
 @@ -1332,9 +1332,12 @@
