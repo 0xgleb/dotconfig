@@ -94,6 +94,9 @@ test("automatic follower startup restores a remembered session without fresh pro
         assert.equal(current, ctx)
         assert.equal(owner, "leader")
         options.assertAuthority()
+        if (options.restoreWorkspace) {
+          assert.equal(options.connectionReadiness, undefined)
+        }
         calls.push(
           options.restoreWorkspace
             ? "restore"
@@ -105,11 +108,10 @@ test("automatic follower startup restores a remembered session without fresh pro
       },
     })
     assert.equal(
-      await ports.registerFollowerWithOwner(
-        ctx,
-        "leader",
-        manual ? { recoverConnection: true } : {},
-      ),
+      await ports.registerFollowerWithOwner(ctx, "leader", {
+        ...(manual ? { recoverConnection: true } : {}),
+        readiness: { remainingMs: () => 5000, wait: async () => true },
+      }),
       false,
     )
     assert.deepEqual(calls, [expected])
