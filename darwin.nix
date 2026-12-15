@@ -83,12 +83,13 @@
     rsync
   ];
 
-  # Homebrew for GUI apps that don't work well with Nix on macOS
+  # Homebrew supplies macOS apps and the frequently updated Antigravity CLI.
   homebrew = {
     enable = true;
 
     casks = [
       "amethyst"
+      "antigravity-cli"
       "chatgpt"
       "font-jetbrains-mono-nerd-font"
       "ghostty"
