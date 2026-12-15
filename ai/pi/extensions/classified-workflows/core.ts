@@ -63,6 +63,8 @@ export interface ToolResultRequest {
 }
 
 export interface AgentRequest {
+  /** Explicit tool-free Antigravity route; omission uses native Pi. */
+  readonly backend?: "agy"
   task: string
   cwd?: string
   tools?: string[] | string
@@ -1320,23 +1322,14 @@ export async function runWorkflowScript(
           "AGY does not accept model, tool or other overrides",
         )
 
-      // ACP session/prompt accepts no enforceable ceiling. Optional usage
-      // returned after a turn cannot reserve tokens or prevent paid overage.
-      const reason =
-        "AGY blocked before dispatch: subscription-only billing, a hard token limit and read-only isolation are not verified"
-      dependencies.log?.(reason)
-      return {
-        status: "blocked",
-        output: "",
-        reason,
-        usageTokens: 0,
-      } satisfies AgentResult
+      dependencies.log?.("AGY / Gemini 4 Neon: tool-free classified request")
     }
 
     const rawRequest: AgentRequest =
       typeof requestOrTask === "string"
         ? {
             task: requestOrTask,
+            ...(options?.backend === "agy" ? { backend: "agy" as const } : {}),
             ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
             ...(options?.tools === undefined ? {} : { tools: options.tools }),
             ...(options?.model === undefined ? {} : { model: options.model }),
@@ -1443,7 +1436,8 @@ export async function runWorkflowScript(
     let result: AgentResult | undefined
     let agentUsageTokens = 0
     try {
-      for (let attempt = 0; attempt <= limits.retries; attempt += 1) {
+      const retries = request.backend === "agy" ? 0 : limits.retries
+      for (let attempt = 0; attempt <= retries; attempt += 1) {
         if (workflowController.signal.aborted)
           return failWorkflow("Workflow aborted")
         try {
@@ -1468,12 +1462,12 @@ export async function runWorkflowScript(
             isNonRetryableBudgetFailure(result)
           )
             break
-          if (attempt < limits.retries) {
+          if (attempt < retries) {
             await retryBackoff(attempt, workflowController.signal)
           }
         } catch (error) {
           if (workflowController.signal.aborted) return failWorkflowCause(error)
-          if (attempt >= limits.retries) {
+          if (attempt >= retries) {
             const reason =
               error instanceof Error ? error.message : "Agent failed"
             result = {

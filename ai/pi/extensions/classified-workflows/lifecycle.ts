@@ -278,7 +278,10 @@ export function createClassifiedAgentRunner(
       {
         boundary: "spawn",
         intent,
-        projectInstructions,
+        projectInstructions:
+          request.backend === "agy"
+            ? `${projectInstructions}\nThis dispatch sends the task text to Google via AGY. Require owner authorization for these exact inputs and destination. Authorization for Pi or OpenAI alone is insufficient. The session has no tools or checkout access.`
+            : projectInstructions,
         ...(runtimeWorkflowContext ? { runtimeWorkflowContext } : {}),
         skillProcedures,
         evidence: currentEvidence(),

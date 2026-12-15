@@ -18,25 +18,32 @@ const run = (code: string, dispatched: AgentRequest[]) =>
       checkpoint: async () => "denied",
       runAgent: async request => {
         dispatched.push(request)
+        if ("backend" in request)
+          return {
+            status: "failed",
+            output: "",
+            reason: "quota",
+            usageTokens: 0,
+          }
         return { status: "completed", output: "Pi", usageTokens: 1 }
       },
     },
   )
 
-test("explicit AGY requests never fall through to Pi when ACP cannot enforce the budget", async () => {
+test("AGY requests reach classified dispatch once without a quota retry", async () => {
   const calls: AgentRequest[] = []
   for (const code of [
     'return agent("review", {backend:"agy", cwd:"/repo"})',
     'return agent({task:"review", backend:"agy", cwd:"/repo"})',
   ]) {
     const result = await run(code, calls)
-    assert.deepEqual(calls, [])
-    assert.ok(result && typeof result === "object" && "reason" in result)
-    assert.match(String(result.reason), /AGY.*subscription.*token limit/)
+    assert.deepEqual(calls.splice(0), [
+      { task: "review", backend: "agy", cwd: "/repo" },
+    ])
     assert.deepEqual(result, {
-      status: "blocked",
+      status: "failed",
       output: "",
-      reason: result.reason,
+      reason: "quota",
       usageTokens: 0,
     })
   }
