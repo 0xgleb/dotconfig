@@ -121,7 +121,7 @@ test("evaluateAcpShellApproval fails closed to ask on missing context, warnings,
   assert.equal(userQuestion.verdict, "ask")
   assert.equal(userQuestion.reply, undefined)
 
-  const warningPresent = await evaluateAcpShellApproval(
+  const warned = await evaluateAcpShellApproval(
     {
       input: validInput,
       options: [
@@ -134,8 +134,77 @@ test("evaluateAcpShellApproval fails closed to ask on missing context, warnings,
     },
     failingDeps,
   )
-  assert.equal(warningPresent.verdict, "ask")
-  assert.equal(warningPresent.reply, undefined)
+  assert.equal(warned.verdict, "ask")
+  assert.equal(warned.reply, undefined)
+
+  const malformedOption = await evaluateAcpShellApproval(
+    {
+      input: validInput,
+      options: [
+        { optionId: "opt-allow-once", kind: "allow_once" },
+        { optionId: "   ", kind: "reject_once" },
+      ],
+    },
+    failingDeps,
+  )
+  assert.equal(malformedOption.verdict, "ask")
+  assert.equal(malformedOption.reply, undefined)
+
+  const malformedWarning = await evaluateAcpShellApproval(
+    {
+      input: validInput,
+      options: [
+        {
+          optionId: "opt-allow-once",
+          kind: "allow_once",
+          warning: { title: "Danger" } as unknown as string,
+        },
+      ],
+    },
+    failingDeps,
+  )
+  assert.equal(malformedWarning.verdict, "ask")
+  assert.equal(malformedWarning.reply, undefined)
+
+  const malformedKind = await evaluateAcpShellApproval(
+    {
+      input: validInput,
+      options: [
+        {
+          optionId: "opt-allow-once",
+          kind: 123 as unknown as string,
+        },
+      ],
+    },
+    failingDeps,
+  )
+  assert.equal(malformedKind.verdict, "ask")
+  assert.equal(malformedKind.reply, undefined)
+
+  const malformedContainer = await evaluateAcpShellApproval(
+    {
+      input: validInput,
+      options: {
+        optionId: "opt-allow-once",
+      } as unknown as readonly AcpPermissionOption[],
+    },
+    failingDeps,
+  )
+  assert.equal(malformedContainer.verdict, "ask")
+  assert.equal(malformedContainer.reply, undefined)
+
+  const duplicateOptionId = await evaluateAcpShellApproval(
+    {
+      input: validInput,
+      options: [
+        { optionId: "same-id", kind: "allow_once" },
+        { optionId: "same-id", kind: "allow_always" },
+      ],
+    },
+    failingDeps,
+  )
+  assert.equal(duplicateOptionId.verdict, "ask")
+  assert.equal(duplicateOptionId.reply, undefined)
 
   const semanticFailure = await evaluateAcpShellApproval(
     {
