@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { retainTournamentReturns } from "./tournament-return.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { basename, isAbsolute, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -1538,7 +1539,12 @@ const classifiedWorkflows = (
       { background: true, workflowId: id },
     )
     const runAgent = auditedAgentRunner(
-      classifiedRunAgent,
+      retainTournamentReturns(
+        label,
+        ctx.cwd,
+        artifactPaths(artifactProvenance),
+        classifiedRunAgent,
+      ),
       childAudits,
       sanitizeProcessDiagnostic,
       event => {

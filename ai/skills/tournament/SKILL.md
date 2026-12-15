@@ -20,8 +20,10 @@ Neon is unavailable. Verify the active classified workflow supports explicit AGY
 dispatch before sending a brief; older versions can ignore the backend. Never
 substitute another backend after a failure.
 
-Under an ignored, provenance-recorded project `.tmp/` directory, save an
-immutable `config.json` and a working `run.json` initialized like this:
+From the repository root, create `.tmp/tournament-<run>` with
+`artifact_provenance create_directory`. Use a unique alphanumeric run ID of up
+to 48 characters. Save an immutable `config.json` and a working `run.json`
+initialized like this:
 
 ```json
 {
@@ -49,7 +51,9 @@ count. Omit cohorts for unrestricted entrants.
 ## Generate and judge
 
 Submit independent background batches of up to eight calls. Label each
-`Tournament: generate` or `Tournament: judge`. Start each batch with
+`Tournament: generate <run>` or `Tournament: judge <run>` using the same ID. The
+background runner saves each classified success as `return-<tag>.json` before
+releasing it to the batch. Start each batch with
 `phase("R1 Neon: 0 judged, 0 advanced")` using the actual round, model and
 cumulative validated counts from the ledger at batch start. Live child returns
 are not validated judgments or foreground decisions. Use `R0 Astra` for
@@ -109,15 +113,17 @@ saved batch and `results` from that array on stdin to
 batch artifact. Stop on duplicate or unexpected IDs. Only `complete` entries may
 proceed to proposal or verdict validation.
 
-On interruption, preserve existing artifacts. If a full result is unavailable,
-use `workflow_audit` for the recorded workflow ID. For each uniquely matched
-child, supply `{id, reply: child}` using its original `outputCharacters` and
-`retainedOutput`. Match the exact `Reference <tag>:` prefix in `child.task`
-against the saved jobs, never by finish order. Do not recompute lengths from
-previews. Omit ambiguous children. Audit previews are limited to 2,000
-characters; a longer result cannot be reconstructed from the preview. Report
-`unfinished` IDs and reasons. Never award those matches or retry quota failures.
-Preserve the run directory for resumption.
+On interruption, preserve existing artifacts. For each saved job, use its
+`return-<tag>.json` payload as `reply` with the original `id`. Prefer this
+complete return over an audit preview. Do not reuse tags. If a full result is
+unavailable, use `workflow_audit` for the recorded workflow ID. For each
+uniquely matched child, supply `{id, reply: child}` using its original
+`outputCharacters` and `retainedOutput`. Match the exact `Reference <tag>:`
+prefix in `child.task` against the saved jobs, never by finish order. Do not
+recompute lengths from previews. Omit ambiguous children. Audit previews are
+limited to 2,000 characters; a longer result cannot be reconstructed from the
+preview. Report `unfinished` IDs and reasons. Never award those matches or retry
+quota failures. Preserve the run directory for resumption.
 
 Pipe only the raw judge output into
 `node <skill-directory>/bracket.mjs --verdict`. Copy its output into
