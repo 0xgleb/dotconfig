@@ -103,7 +103,59 @@ export const bracket = (run, proposals, matches) => {
   return { winner: active[0], judged, advanced }
 }
 
-if (import.meta.main && process.argv[2] === "--verdict") {
+const recover = input => {
+  if (
+    !record(input) ||
+    !Array.isArray(input.ids) ||
+    !Array.isArray(input.results) ||
+    input.ids.length < 1 ||
+    input.ids.length > 8 ||
+    !input.ids.every(text) ||
+    new Set(input.ids).size !== input.ids.length
+  )
+    return { error: "Invalid batch manifest" }
+
+  const received = new Map()
+  for (const result of input.results) {
+    if (
+      !record(result) ||
+      !input.ids.includes(result.id) ||
+      received.has(result.id)
+    )
+      return { error: "Unexpected or duplicate return" }
+    received.set(result.id, result)
+  }
+
+  const complete = []
+  const unfinished = []
+  for (const id of input.ids) {
+    const result = received.get(id)
+    if (!result) {
+      unfinished.push({ id, reason: "Missing return" })
+      continue
+    }
+    const { reply, error } = result
+    const output = reply?.output ?? reply?.retainedOutput
+    if (
+      error === undefined &&
+      reply?.status === "completed" &&
+      text(output) &&
+      output.length === reply.outputCharacters
+    ) {
+      complete.push({ id, output })
+    } else {
+      const reason = [error, reply?.reason].find(text) ?? "Incomplete output"
+      unfinished.push({ id, reason })
+    }
+  }
+  return { complete, unfinished }
+}
+
+if (import.meta.main && process.argv[2] === "--recover") {
+  const result = recover(await json(process.stdin).catch(() => null))
+  console.log(JSON.stringify(result))
+  if (result.error) process.exitCode = 1
+} else if (import.meta.main && process.argv[2] === "--verdict") {
   const item = await json(process.stdin).catch(() => null)
   if (
     record(item) &&

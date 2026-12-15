@@ -69,22 +69,30 @@ request; reduce batch size or report the specific oversize match.
   B. Require a complete standalone synthesis and a comparison against the
   rubric. Keep pair IDs outside the brief.
 
-Use this batch body with literal JSON inputs `jobs` (id and brief), `cwd`,
-`phaseLabel` and `route` from the frozen run. Use `astra` for generation.
+Use this batch body with literal JSON inputs `jobs` (id, opaque tag and brief),
+`cwd`, `phaseLabel` and `route` from the frozen run. Use `astra` for generation.
+Save a unique random tag per job before dispatch. It must reveal nothing about
+the slot, cohort or pair. This distinguishes otherwise identical open briefs.
 
 ```javascript
 if (route !== "agy" && route !== "astra") return { error: "Invalid route" };
+if (
+  !jobs.every(({ tag }) =>
+    typeof tag === "string" && /^[a-zA-Z0-9-]{1,64}$/.test(tag)
+  ) || new Set(jobs.map((job) => job.tag)).size !== jobs.length
+) return { error: "Invalid job tags" };
 phase(phaseLabel);
-return parallel(jobs.map(({ id, brief }) => async () => {
+return parallel(jobs.map(({ id, tag, brief }) => async () => {
   try {
+    const prompt = `Reference ${tag}: ${brief}`;
     const reply = route === "agy"
-      ? await agent(brief, { backend: "agy", cwd })
-      : await agent(brief, {
+      ? await agent(prompt, { backend: "agy", cwd })
+      : await agent(prompt, {
         model: "openai-codex/gpt-6.3-astra",
         tools: ["read"],
         cwd,
       });
-    return { id, reply };
+    return { id, reply: { outputCharacters: reply.output.length, ...reply } };
   } catch (error) {
     return { id, error: error.message };
   }
@@ -93,11 +101,22 @@ return parallel(jobs.map(({ id, brief }) => async () => {
 
 ## Advance in the foreground
 
-Save every full classified return by ID before the next batch. Only accept
-complete, nonempty output. Inspect `/workflows result` for details; never use an
-abbreviated preview as an artifact. On interruption, recover available complete
-returns from workflow audit, preserving previously saved results. List
-unfinished slots or matches and their reasons. Never award an incomplete match.
+Before dispatch, save the ordered string IDs and briefs for this batch. Record
+its workflow ID separately. Save the full classified result array from
+`/workflows result` before starting another batch. Pass JSON with `ids` from the
+saved batch and `results` from that array on stdin to
+`node <skill-directory>/bracket.mjs --recover`. Save its full output in a new
+batch artifact. Stop on duplicate or unexpected IDs. Only `complete` entries may
+proceed to proposal or verdict validation.
+
+On interruption, preserve existing artifacts. If a full result is unavailable,
+use `workflow_audit` for the recorded workflow ID. For each uniquely matched
+child, supply `{id, reply: child}` using its original `outputCharacters` and
+`retainedOutput`. Match the exact `Reference <tag>:` prefix in `child.task`
+against the saved jobs, never by finish order. Do not recompute lengths from
+previews. Omit ambiguous children. Audit previews are limited to 2,000
+characters; a longer result cannot be reconstructed from the preview. Report
+`unfinished` IDs and reasons. Never award those matches or retry quota failures.
 Preserve the run directory for resumption.
 
 Pipe only the raw judge output into
