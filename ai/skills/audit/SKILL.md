@@ -14,11 +14,11 @@ like `/review-loop`, fixes the findings; but instead of leaving fixes
 uncommitted it opens one PR per coherent fix-cluster using whatever VCS/stacking
 tool the repo uses.
 
-The **review engine** is the shared `~/.claude/skills/review-core/SKILL.md`. The
-**fix discipline** (triage, surgical fixes, compile gate, delta re-review,
-discovered check command) is `/review-loop`'s. The **tool detection and stack
-primitives** are `/review-sweep`'s. This skill adds only: a whole-repo scope
-(via a synthetic diff) and a branch-per-cluster, open-a-PR action.
+The **review engine** is the shared `../review-core/SKILL.md`. The **fix
+discipline** (triage, surgical fixes, compile gate, delta re-review, discovered
+check command) is `/review-loop`'s. The **tool detection and stack primitives**
+are `/review-sweep`'s. This skill adds only: a whole-repo scope (via a synthetic
+diff) and a branch-per-cluster, open-a-PR action.
 
 Follow these steps precisely.
 
