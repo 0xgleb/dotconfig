@@ -8,8 +8,15 @@ These workflows are specific to dotconfig. Shared global policy is defined in
 - Use background classified workflows for parallelizable investigation, review,
   and verification. Keep parallel agents read-only; apply dependent edits
   centrally and keep processing foreground work.
-- Pi source and shared Pi extensions belong in this repository and remain
-  visible to version control. Fix the local implementation directly.
+- Dotconfig-owned Pi configuration and extensions belong in this repository and
+  remain visible to version control. Fix the Dotconfig-owned source directly.
+- Never patch build artifacts. This includes generated or compiled files,
+  installed copies, and package distribution files. Change owned source and
+  rebuild through the normal build instead.
+- Get Gleb's explicit approval before patching external systems, including Pi
+  itself or any third-party package. This applies to source patches carried in
+  Dotconfig, forks, and patches applied during a build. A request to fix an
+  integration is not permission to patch an external system.
 - Preserve callable extension exports while any loaded runtime still depends on
   them. Test mixed-version import and call compatibility before changing live
   modules, activate the change as a coherent unit, and verify real tool
