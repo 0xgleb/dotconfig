@@ -18,6 +18,8 @@ const run = (code: string, dispatched: AgentRequest[]) =>
       checkpoint: async () => "denied",
       runAgent: async request => {
         dispatched.push(request)
+        if (request.backend === "agy" && request.task === "long")
+          return { status: "completed", output: "Neon", usageTokens: 200_000 }
         if ("backend" in request)
           return {
             status: "failed",
@@ -62,6 +64,18 @@ test("invalid routes and ambiguous AGY options fail before dispatch", async () =
     await assert.rejects(run(`return agent(${args})`, calls), /backend|AGY/)
     assert.deepEqual(calls, [])
   }
+})
+
+test("AGY subscription usage is reported without consuming the Pi allocation", async () => {
+  const calls: AgentRequest[] = []
+  const result = await run(
+    'return [await agent("long", {backend:"agy", cwd:"/repo"}), await agent("native")] ',
+    calls,
+  )
+  assert.deepEqual(result, [
+    { status: "completed", output: "Neon", usageTokens: 200_000 },
+    { status: "completed", output: "Pi", usageTokens: 1 },
+  ])
 })
 
 test("omitting the backend preserves native Pi delegation", async () => {

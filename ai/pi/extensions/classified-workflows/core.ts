@@ -1425,6 +1425,15 @@ export async function runWorkflowScript(
       )
     }
     phaseAgentCount += 1
+    if (request.backend === "agy") {
+      // ACP reports separate subscription usage. Keep the shared concurrency,
+      // timeout and cancellation path without reserving or charging Pi tokens.
+      try {
+        return await runOnce(request, 0)
+      } finally {
+        inFlightAgentCalls -= 1
+      }
+    }
     let agentTokenLimit: number
     try {
       agentTokenLimit = await reserveAgentTokens()
@@ -1436,7 +1445,7 @@ export async function runWorkflowScript(
     let result: AgentResult | undefined
     let agentUsageTokens = 0
     try {
-      const retries = request.backend === "agy" ? 0 : limits.retries
+      const retries = limits.retries
       for (let attempt = 0; attempt <= retries; attempt += 1) {
         if (workflowController.signal.aborted)
           return failWorkflow("Workflow aborted")
