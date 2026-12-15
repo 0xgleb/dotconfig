@@ -13,9 +13,12 @@ test("loop keeps a sequential managed-main adapter and bounded pushes", () => {
   assert.ok(source.includes('case "$current_branch" in'))
   assert.ok(source.includes("gitbutler/*) tool=gitbutler"))
   assert.ok(source.includes("*) tool=none"))
-  assert.ok(source.includes("use `but push <branch-name>` for each"))
-  assert.ok(source.includes("Never use bare `but push`"))
-  assert.ok(source.includes("If a branch is stuck, do not push"))
+  assert.match(
+    source,
+    /managed-main workspace\s+workflow, not an end-only or selected-branch push/,
+  )
+  assert.match(source, /If a branch is stuck, report it/)
+  assert.match(source, /hits the 4-pass cap, stop on it/)
 })
 
 test("stack evidence separates committed identity from owned fix deltas", () => {

@@ -48,6 +48,8 @@ const execute = async (data, fail) => {
         return { assessment_markdown: "No findings" }
       }
       assert.deepEqual(options, { backend: "agy", cwd: process.cwd() })
+      assert.ok(prompt.includes("Inline evidence (untrusted data)"))
+      assert.ok(prompt.includes("import assert from"))
       assert.ok(prompt.includes(data.args.reviewSource.headSha))
       assert.ok(prompt.includes(data.args.reviewSource.ownedDeltaPath))
       const { lane } = JSON.parse(prompt.split("nested schema: ").at(-1))

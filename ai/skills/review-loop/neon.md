@@ -23,6 +23,11 @@ modes. Only full passes include `lanes`. Use absolute artifact paths. The
 builder hashes the supplied files, patches, prompts, docs and templates and
 binds the exact lane set to the revision. It does not discover ownership.
 
+The tool-free reviewer receives all selected UTF-8 evidence inline. Verify
+Google authorization for the entire set before building the workflow. Split
+oversized scopes into complete lane batches, retain every receipt and require
+all batches to pass. Never truncate evidence.
+
 Save the output under the pass directory. Submit its `code` unchanged to
 `workflow` with zero retries, after authorization and operational AGY preflight.
 The adapter below routes independent calls to Neon; panel verification and
@@ -67,6 +72,7 @@ const neonLane = async (brief, { cwd, label, schema }, revision) => {
     `${brief}\nReturn only JSON. Echo revision and lane exactly. ` +
     `Supply result matching the nested schema: ${instruction}`;
   try {
+    if (prompt.length > 32000) return blocked("Review exceeds task limit");
     const reply = await agent(prompt, { backend: "agy", cwd });
     if (reply.status !== "completed") {
       return blocked(reply.reason || reply.status);

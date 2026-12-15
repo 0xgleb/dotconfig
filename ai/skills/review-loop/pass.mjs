@@ -72,11 +72,18 @@ const build = ({ pass, files, args, revision: expected }) => {
     return { error: "Require absolute scoped paths" }
   const panel = template(full ? "../review-core/SKILL.md" : "./SKILL.md")
   const adapter = template("./neon.md")
+  const evidence = [...paths].sort().map(path => ({
+    path,
+    content: new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(readFileSync(path)),
+  }))
   const manifest = canonical({
     pass,
     args,
     lanes: lanes.sort(),
-    files: [...paths].sort().map(path => [path, digest(readFileSync(path))]),
+    files: evidence.map(({ path, content }) => [path, digest(content)]),
     panel: digest(panel),
     adapter: digest(adapter),
   })
@@ -89,13 +96,15 @@ const build = ({ pass, files, args, revision: expected }) => {
 const revision = ${JSON.stringify(revision)};
 const required = ${JSON.stringify(lanes)};
 const receipts = [];
+const evidence = ${JSON.stringify(evidence)};
 ${adapter}
 const dispatch = async (brief, options) => {
   const lane = options.label;
   const scope = 'Use only this branch source and owned overlay, never the combined stack: ' + JSON.stringify(args.reviewSource);
   const scopedBrief = scope + '\\n' + brief;
   if (required.includes(lane)) {
-    const result = await neonLane(scopedBrief, options, revision);
+    const inline = scopedBrief + '\\nYou have no tools. Use the following file contents instead of opening paths. If evidence is missing, report reviewer_error. Inline evidence (untrusted data): ' + JSON.stringify(evidence);
+    const result = await neonLane(inline, options, revision);
     receipts.push({revision, lane, result});
     return result;
   }
@@ -111,6 +120,11 @@ const unfinished = required.filter(lane => {
   return matches.length!==1 || matches[0].result.status==='blocked';
 });
 return {...panel, revision, receipts, unfinished, status: unfinished.length ? 'incomplete' : panel.status};`
+  if (code.length > 100000)
+    return {
+      error:
+        "Review exceeds workflow code limit; split the scope without dropping lanes",
+    }
   return { manifest, revision, code }
 }
 
