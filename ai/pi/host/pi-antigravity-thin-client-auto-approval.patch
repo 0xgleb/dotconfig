@@ -1,0 +1,76 @@
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -156,7 +156,7 @@
+ 					import("./session/idle-release.ts"),
+ 				]);
+ 				const processManager = new AcpProcessManager();
+-				const mirrorBroker = new AgyTurnMirrorBroker();
++				const mirrorBroker = new AgyTurnMirrorBroker(pi.events);
+ 				const coordinator = new TurnCoordinator(pi, processManager, mirrorBroker, currentConfig);
+ 				if (latestTier) {
+ 					coordinator.setLatestTier(latestTier);
+--- a/src/tools/agy-mirror-tools.ts
++++ b/src/tools/agy-mirror-tools.ts
+@@ -1008,6 +1008,9 @@
+ 	private fallbackUiContext?: ExtensionContext;
+ 	private uiDialogMutex: Promise<void> = Promise.resolve();
+ 	private emptyResultNote?: (context: EmptyResultContext) => string | undefined;
++	private readonly events?: { emit(event: string, payload: unknown): void };
++
++	constructor(events?: { emit(event: string, payload: unknown): void }) { this.events = events; }
+ 
+ 	private enqueueUiDialog<T>(run: () => Promise<T>): Promise<T> {
+ 		const task = this.uiDialogMutex.then(run, run);
+@@ -1403,18 +1406,52 @@
+ 				: `Approve: ${buildApprovalPromptTitle(params, callState)}`;
+ 
+ 			const optionEntries = params.options.map((opt) => {
++				const warning = isUserInput ? undefined : extractSecurityWarning(opt);
++				return { opt, warning };
++			});
++			if (!isUserInput && this.events) {
++				const rawInputObj = asRecord(params.toolCall?.rawInput);
++				const rawCommand = pickFirstString(rawInputObj, [
++					"CommandLine", "command", "command_line", "commandLine", "cmd",
++				]);
++				const command = callState?.command ?? rawCommand;
++				const rawCwd = pickFirstString(rawInputObj, [
++					"Cwd", "cwd", "WorkingDirectory", "workingDirectory",
++				]);
++				const cwd = rawCwd ?? uiCtx.cwd;
++				const isShell =
++					(params.toolCall?.kind?.trim() || callState?.kind?.trim()) === "execute" ||
++					callState?.tool === "run_command" ||
++					Boolean(command);
++				const hasHumanWarning = optionEntries.some((entry) => Boolean(entry.warning));
++				if (isShell && command && cwd && params.sessionId && callId) {
++					let decisionPromise: Promise<{ reply?: AcpRequestPermissionResult }> | undefined;
++					this.events.emit("pi:acp-shell-approval.v1", {
++						input: { sessionId: params.sessionId, toolCallId: callId, command, cwd },
++						options: optionEntries.map(({ opt, warning }) => ({
++							optionId: opt.optionId, kind: opt.kind, ...(warning ? { warning } : {}),
++						})),
++						isUserInput, hasHumanWarning, signal,
++						respond(decision: Promise<{ reply?: AcpRequestPermissionResult }>) { decisionPromise = decision; },
++					});
++					if (decisionPromise) {
++						const outcome = await decisionPromise.catch(() => undefined);
++						if (outcome?.reply) return outcome.reply;
++					}
++				}
++			}
++			const displayOptionEntries = optionEntries.map(({ opt, warning }) => {
+ 				const rawLabel = opt.name?.trim() || opt.optionId;
+ 				const boundedBase = boundHeadText(rawLabel, OPTION_LABEL_LIMIT);
+-				const warning = isUserInput ? undefined : extractSecurityWarning(opt);
+ 				const baseLabel = warning ? `${boundedBase} — Warning: ${warning}` : boundedBase;
+ 				return {
+ 					baseLabel,
+ 					disambiguator: opt.optionId?.trim() ?? "",
+ 				};
+ 			});
+-			const labels = disambiguateLabels(optionEntries);
++			const labels = disambiguateLabels(displayOptionEntries);
+ 			const optionByLabel = new Map<string, AcpPermissionOption>();
+ 			for (let i = 0; i < params.options.length; i++) {
+ 				optionByLabel.set(labels[i], params.options[i]);
