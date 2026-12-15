@@ -128,6 +128,14 @@ the harness, and suppress duplicates without agent polling.
 - Execute the requested operation, not a preferred redesign. An unchanged code
   move does not authorize refactoring, hardening, adjacent repairs, or invented
   prerequisites. Coordination and planning do not substitute for delivery.
+- Avoid overengineering: choose the simplest solution that solves the problem at
+  hand and meets the requirements. When a direct configuration or manual step
+  solves the problem cleanly, state it rather than building code, automation, or
+  third-party patches.
+- Start with the simplest explanation before running code changes or deep
+  technical investigations. When an obvious cause already explains the behavior,
+  verify or rule out that explanation first; escalate to debugging code or
+  deeper investigation only if it fails to resolve the issue.
 - Document implemented behavior, not conversational suggestions or catalogues of
   absent and deferred features merely because they were discussed.
 - Report an actual execution restriction precisely, including the blocked action
