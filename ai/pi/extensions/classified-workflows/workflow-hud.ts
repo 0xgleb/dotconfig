@@ -72,22 +72,37 @@ export const activeWorkflowHudLines = (
       "timed-out": "◷",
     })[status]
 
+  const tournament = running.some(item => item.label.startsWith("Tournament:"))
   const workflowRows = running.flatMap(
-    ({ id, label, elapsed, limits, progress, phase, children = [] }) => [
-      `● ${id}  ·  ${label}  ·  running ${elapsed}`,
-      `↳ ${phase ? `phase ${phase}  ·  ` : ""}${limits}`,
-      ...(children.length === 0
-        ? [progress ?? "initializing"]
-        : children.flatMap(child => [
-            `${childMark(child.status)} child ${String(child.index).padStart(2, "0")}  ·  ${child.status}  ·  ${child.model}  ·  ${child.elapsed}  ·  tools ${child.tools}`,
-            `  task  ${child.task}`,
-            ...(child.status === "running" && child.latest
-              ? [`  now   ${child.latest}`]
-              : []),
-          ])),
-    ],
+    ({ id, label, elapsed, limits, progress, phase, children = [] }) => {
+      if (label.startsWith("Tournament:")) {
+        const completed = children.filter(
+          child => child.status === "completed",
+        ).length
+        const failed = children.filter(
+          child => child.status !== "completed" && child.status !== "running",
+        ).length
+        return [
+          `${id} ${phase ?? label}`,
+          `${completed} returned, ${failed} failed / ${children.length} started`,
+        ]
+      }
+      return [
+        `● ${id}  ·  ${label}  ·  running ${elapsed}`,
+        `↳ ${phase ? `phase ${phase}  ·  ` : ""}${limits}`,
+        ...(children.length === 0
+          ? [progress ?? "initializing"]
+          : children.flatMap(child => [
+              `${childMark(child.status)} child ${String(child.index).padStart(2, "0")}  ·  ${child.status}  ·  ${child.model}  ·  ${child.elapsed}  ·  tools ${child.tools}`,
+              `  task  ${child.task}`,
+              ...(child.status === "running" && child.latest
+                ? [`  now   ${child.latest}`]
+                : []),
+            ])),
+      ]
+    },
   )
-
+  const space = framed(`│  ${pad("")}  │`)
   return [
     framed(
       `╭─ ${rule(inner, {
@@ -95,7 +110,9 @@ export const activeWorkflowHudLines = (
         right: "/workflows",
       })} ─╮`,
     ),
+    ...(tournament ? [space] : []),
     ...workflowRows.map(row => framed(`│  ${pad(row)}  │`)),
+    ...(tournament ? [space, framed(`╰${"─".repeat(frameWidth - 2)}╯`)] : []),
   ]
 }
 
