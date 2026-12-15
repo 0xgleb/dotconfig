@@ -6,10 +6,10 @@ import {
   decodeApprovalInput,
   evaluateAcpShellApproval,
   mapApprovalVerdictToAcpReply,
-  type AcpPermissionOption,
+  type RawAcpPermissionOption,
 } from "./acp-approval.ts"
 
-const standardOptions: readonly AcpPermissionOption[] = [
+const standardOptions: readonly RawAcpPermissionOption[] = [
   { optionId: "opt-allow-once", kind: "allow_once" },
   { optionId: "opt-allow-always", kind: "allow_always" },
   { optionId: "opt-reject-once", kind: "reject_once" },
@@ -92,6 +92,7 @@ test("evaluateAcpShellApproval denies blocked commands via reject_once or cancel
     {
       classifySemantic: async () => {
         assert.fail("deterministic secret block must not invoke semantic model")
+        return undefined
       },
     },
   )
@@ -186,7 +187,7 @@ test("evaluateAcpShellApproval fails closed to ask on missing context, warnings,
       input: validInput,
       options: {
         optionId: "opt-allow-once",
-      } as unknown as readonly AcpPermissionOption[],
+      } as unknown as readonly RawAcpPermissionOption[],
     },
     failingDeps,
   )

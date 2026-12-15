@@ -277,7 +277,9 @@ export const evaluateAcpShellApproval = async (
     toolName: "bash",
     input: { command: input.command },
     cwd: input.cwd,
-    agentArtifacts: deps.agentArtifacts,
+    ...(deps.agentArtifacts === undefined
+      ? {}
+      : { agentArtifacts: deps.agentArtifacts }),
   })
   if (deterministic) return outcomeFromDecision(deterministic, options)
 
