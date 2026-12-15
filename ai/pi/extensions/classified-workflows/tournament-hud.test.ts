@@ -33,3 +33,54 @@ test("a tournament shows one enclosed progress summary instead of every proposal
   assert.match(rows.at(-2) ?? "", /^\s*\u2502 +\u2502\s*$/)
   assert.match(rows.at(-1) ?? "", /^\s*\u2570\u2500+\u256f\s*$/)
 })
+
+test("split panes separate failed tournament calls from ordinary workflow detail", () => {
+  const child = {
+    index: 1,
+    task: "Proposal body",
+    model: "Astra",
+    tools: "read",
+    elapsed: "2s",
+  }
+  const statuses = [
+    "completed",
+    "failed",
+    "blocked",
+    "timed-out",
+    "running",
+  ] as const
+  const items = [
+    {
+      id: "wf-2",
+      label: "Tournament: generate",
+      status: "running" as const,
+      elapsed: "3s",
+      limits: "5 entrants",
+      children: statuses.map((status, i) => ({
+        ...child,
+        index: i + 1,
+        status,
+      })),
+    },
+    {
+      id: "wf-3",
+      label: "Inspect",
+      status: "running" as const,
+      elapsed: "2s",
+      limits: "1 child",
+      children: [{ ...child, task: "Check diff", status: "running" as const }],
+    },
+  ]
+
+  for (const width of [40, 48, 80]) {
+    const rows = activeWorkflowHudLines(items, width)
+    const text = rows.join("\n")
+    assert.ok(rows.every(row => visibleWidth(row) === width))
+    assert.match(text, /wf-2 Tournament: generate/)
+    assert.match(text, /1 returned, 3 failed/)
+    assert.doesNotMatch(text, /Proposal body|judged|advanced/)
+    assert.match(text, /wf-3.*Inspect/)
+    assert.match(text, /task +Check diff/)
+    assert.match(rows.at(-1) ?? "", /^\s*\u2570\u2500+\u256f\s*$/)
+  }
+})
