@@ -1303,6 +1303,36 @@ export async function runWorkflowScript(
   ): Promise<unknown> => {
     if (options !== undefined && !isRecord(options))
       return failWorkflow("agent options must be an object")
+    const route = typeof requestOrTask === "string" ? options : requestOrTask
+    if (typeof requestOrTask !== "string" && options !== undefined)
+      return failWorkflow("Specify agent backend options in one request only")
+    if (route && "backend" in route) {
+      if (route.backend !== "agy")
+        return failWorkflow("Unsupported agent backend")
+      if (typeof route.cwd !== "string" || !path.isAbsolute(route.cwd))
+        return failWorkflow("AGY requires an absolute workspace path")
+      if (
+        Object.keys(route).some(
+          key => !["backend", "cwd", "task"].includes(key),
+        )
+      )
+        return failWorkflow(
+          "AGY does not accept model, tool or other overrides",
+        )
+
+      // ACP session/prompt accepts no enforceable ceiling. Optional usage
+      // returned after a turn cannot reserve tokens or prevent paid overage.
+      const reason =
+        "AGY blocked before dispatch: subscription-only billing, a hard token limit and read-only isolation are not verified"
+      dependencies.log?.(reason)
+      return {
+        status: "blocked",
+        output: "",
+        reason,
+        usageTokens: 0,
+      } satisfies AgentResult
+    }
+
     const rawRequest: AgentRequest =
       typeof requestOrTask === "string"
         ? {

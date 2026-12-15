@@ -1,0 +1,64 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { runWorkflowScript, type AgentRequest } from "./core.ts"
+
+const run = (code: string, dispatched: AgentRequest[]) =>
+  runWorkflowScript(
+    code,
+    {
+      maxAgents: 2,
+      concurrency: 1,
+      agentTimeoutMs: 180_000,
+      workflowTimeoutMs: 361_000,
+      tokenBudget: 160_000,
+      retries: 1,
+    },
+    {
+      availableMemoryBytes: () => Number.MAX_SAFE_INTEGER,
+      checkpoint: async () => "denied",
+      runAgent: async request => {
+        dispatched.push(request)
+        return { status: "completed", output: "Pi", usageTokens: 1 }
+      },
+    },
+  )
+
+test("explicit AGY requests never fall through to Pi when ACP cannot enforce the budget", async () => {
+  const calls: AgentRequest[] = []
+  for (const code of [
+    'return agent("review", {backend:"agy", cwd:"/repo"})',
+    'return agent({task:"review", backend:"agy", cwd:"/repo"})',
+  ]) {
+    const result = await run(code, calls)
+    assert.deepEqual(calls, [])
+    assert.ok(result && typeof result === "object" && "reason" in result)
+    assert.match(String(result.reason), /AGY.*subscription.*token limit/)
+    assert.deepEqual(result, {
+      status: "blocked",
+      output: "",
+      reason: result.reason,
+      usageTokens: 0,
+    })
+  }
+})
+
+test("invalid routes and ambiguous AGY options fail before dispatch", async () => {
+  const calls: AgentRequest[] = []
+  for (const args of [
+    '"task", {backend:"other"}',
+    '"task", {backend:"agy"}',
+    '"task", {backend:"agy", cwd:"relative"}',
+    '"task", {backend:"agy", cwd:"/repo", model:"astra"}',
+    '"task", {backend:"agy", cwd:"/repo", tools:["write"]}',
+    '{task:"task"}, {backend:"agy", cwd:"/repo"}',
+  ]) {
+    await assert.rejects(run(`return agent(${args})`, calls), /backend|AGY/)
+    assert.deepEqual(calls, [])
+  }
+})
+
+test("omitting the backend preserves native Pi delegation", async () => {
+  const calls: AgentRequest[] = []
+  await run('return agent("review", {cwd:"/repo"})', calls)
+  assert.deepEqual(calls, [{ task: "review", cwd: "/repo" }])
+})
