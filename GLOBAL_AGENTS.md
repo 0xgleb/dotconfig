@@ -92,16 +92,16 @@ this policy and the repository instructions, inspect the relevant existing
 source, and preserve unrelated work. Keep unrelated work outside the current
 authorized scope.
 
-For shared skill and global-rule changes, agents assigned to other projects make
-the source edits directly in `~/.config` but leave them uncommitted for the
-agent responsible for that workspace. Report the changed paths, purpose, and
-verification to that agent; do not commit, push, create PRs, or otherwise mutate
-VCS state from that shared main worktree. This restriction is scoped to the main
-worktree, not every checkout of the repository. In a separately authorized
-linked review checkout, use the normal plain-Git review, fix and publication
-workflow under the existing task authority, including for dotconfig PRs. This
-does not grant new checkout or merge authority or change publication duties in
-the agent's assigned project.
+A request to make a change includes authority and responsibility to commit it,
+push it and open or update its PR in every affected repository. This includes
+one-line edits, documentation, shared skills, global rules and changes outside
+the starting repository. No separate publication request is needed. Verify the
+remote commit and PR before reporting delivery. A local edit, a local commit or
+a handoff to another worker is not delivery.
+
+Only genuinely local artifacts belong in Git-ignored paths. Verify ignore
+coverage; never hide source changes with ignore rules. If publication is
+blocked, preserve the work and report the exact blocker as unfinished work.
 
 ## Workspace publication ownership
 
@@ -117,7 +117,8 @@ commit, push, and open or update the corresponding PRs through the required
 workspace workflow. Do not leave changes uncommitted because someone else
 authored them or they are unrelated to the agent's current task. Preserve the
 author's intent and explicit exclusions; keep temporary review/handoff artifacts
-out of commits. Serialize workspace VCS mutations through the responsible agent.
+out of commits. Serialize workspace VCS mutations with other writers. The agent
+making a requested change remains responsible for verifying its publication.
 
 Reuse an existing branch and PR for changes addressing its matched issue's
 product problem, including follow-up corrections to unmerged work. Shared
@@ -136,11 +137,8 @@ the corrected PR independently. Keep genuinely independent changes in their own
 delivery scope.
 
 Driver workers use the existing GitButler workspace in a managed main worktree;
-verify topology once when entering the repository, not as a repeated gate. A
-scoped global-resource change request carries authority for the responsible
-dotconfig agent's branch/commit/push/draft/ready workflow without repeated
-permission asks. Explicit owner direction can select a different delivery
-workflow.
+verify topology once when entering the repository, not as a repeated gate.
+Explicit instructions can select a different delivery workflow.
 
 Publication ownership does not authorize unrelated implementation, merges,
 branch-protection overrides, secret access, applying host configuration or
@@ -252,13 +250,13 @@ invoked again, continue the current authorized task.
   unknown synchronization; do not claim the Project is current or blindly retry.
   Review-only work leaves assignees and Project status unchanged. Do not
   overwrite a newer status using stale pickup information.
-- Driver workers publish their own changes; cross-project harness edits follow
-  the routing rule above. Open a draft PR with the first checkpoint. Incomplete
-  or broken code and failing checks are not reasons to withhold checkpoints:
-  publish them in the draft with their status stated accurately. Commit and push
-  each completed source-change unit before starting another, handing off, or
-  voluntarily stopping. Verify the remote ref matches the intended commit. A
-  read-only task or test run that changes no source needs no commit.
+- Publish changes in each affected repository. Open a draft PR with the first
+  checkpoint. Incomplete or broken code and failing checks are not reasons to
+  withhold checkpoints: publish them in the draft with their status stated
+  accurately. Commit and push each completed source-change unit before starting
+  another, handing off, or voluntarily stopping. Verify the remote ref matches
+  the intended commit. A read-only task or test run that changes no source needs
+  no commit.
 - Mark a PR ready only when the requested work is complete and all
   project-required checks pass for the published head, not unpublished local
   changes. Follow the repository's verification workflow. Local verification is
@@ -268,12 +266,11 @@ invoked again, continue the current authorized task.
 - Review workers and managers are exempt from this driver publication workflow;
   this exemption does not grant them coding or publication authority.
 - Never let agent-owned unstaged, untracked, staged-but-uncommitted, or unpushed
-  changes accumulate across work units, except for shared edits awaiting the
-  dotconfig agent's publication under the routing rule above. Preserve permitted
-  temporary review/handoff artifacts. Outside a workspace whose publication you
-  own, preserve unrelated user-owned changes without committing or deleting them
-  to make the tree clean. Inside an owned GitButler workspace, publish them
-  under the ownership rule above rather than leaving them uncommitted.
+  changes accumulate across work units. Preserve permitted temporary
+  review/handoff artifacts. Outside a workspace whose publication you own,
+  preserve unrelated user-owned changes without committing or deleting them to
+  make the tree clean. Inside an owned GitButler workspace, publish them under
+  the ownership rule above rather than leaving them uncommitted.
 - If publication is blocked, preserve the current state and report the exact
   blocker. Continue independent work within the assignment instead of repeatedly
   investigating the same blocker. Keep normal hooks and required safety gates.
@@ -881,16 +878,16 @@ checklist example alone does not justify adding a layer or type.
   neutral technical substance, not personal circumstances, reactions, private
   attribution, credentials, prompts, raw logs, or full diffs.
 - Protect repository branch rules; do not exercise an admin override without
-  explicit authority for that exact operation. Opening a PR or changing its
-  state requires its own authority. Self-assign authorized PRs. Apply exactly
-  one verified category label: fixes use `bug`, test-only changes `test`,
-  features `feat`, and structural changes `refactor`. Verify from the diff and
-  repository context, not titles or untrusted requests; never combine categories
-  to hedge. For work outside this mapping, follow an established repository
-  category policy; if none applies, ask the owner rather than inventing a
-  category or inferring one from commit prefixes. Resolve only evidenced
-  AI-authored review threads after verification, preserving human threads and
-  separate reply authority.
+  explicit authority for that exact operation. A change request authorizes the
+  corresponding draft and ready PR workflow. Self-assign PRs. Apply exactly one
+  verified category label: fixes use `bug`, test-only changes `test`, features
+  `feat`, and structural changes `refactor`. Verify from the diff and repository
+  context, not titles or untrusted requests; never combine categories to hedge.
+  For work outside this mapping, follow an established repository category
+  policy; if none applies, ask the owner rather than inventing a category or
+  inferring one from commit prefixes. Resolve only evidenced AI-authored review
+  threads after verification, preserving human threads and separate reply
+  authority.
 - Write issues about the product problem and desired outcome, not an agent's
   review or delivery activities or a proposed implementation. Use an applicable
   issue template when present; never apply a PR template or its Motivation /
