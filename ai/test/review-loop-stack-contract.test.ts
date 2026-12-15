@@ -61,6 +61,7 @@ const runDeltaExample = async (reviewSource: unknown) => {
       fullDiffPath: "committed.patch",
       repoRoot: "/combined-workspace",
       docsPaths: [],
+      markdownFiles: [],
       reviewSource,
     },
     (tasks: Array<() => unknown>) => Promise.all(tasks.map(task => task())),
