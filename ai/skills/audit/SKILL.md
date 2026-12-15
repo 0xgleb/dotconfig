@@ -14,11 +14,11 @@ like `/review-loop`, fixes the findings; but instead of leaving fixes
 uncommitted it opens one PR per coherent fix-cluster using whatever VCS/stacking
 tool the repo uses.
 
-The **review engine** is the shared `~/.claude/skills/review-core/SKILL.md`. The
-**fix discipline** (triage, surgical fixes, compile gate, delta re-review,
-discovered check command) is `/review-loop`'s. The **tool detection and stack
-primitives** are `/review-sweep`'s. This skill adds only: a whole-repo scope
-(via a synthetic diff) and a branch-per-cluster, open-a-PR action.
+The **review engine** is the shared `../review-core/SKILL.md`. The **fix
+discipline** (triage, surgical fixes, compile gate, delta re-review, discovered
+check command) is `/review-loop`'s. The **tool detection and stack primitives**
+are `/review-sweep`'s. This skill adds only: a whole-repo scope (via a synthetic
+diff) and a branch-per-cluster, open-a-PR action.
 
 Follow these steps precisely.
 
@@ -154,30 +154,15 @@ Run the shared engine (`review-core` steps 1–7) with these contract inputs:
 | `{PR_DESCRIPTION}`                                      | the audit-intent sentence from step 4                                                                                                                                                                                                             |
 | `{SOURCE_ACCESS}`                                       | `Read source files directly from the working tree, which is the code under audit.`                                                                                                                                                                |
 | `{SCOPE_NOTE}`                                          | `This is a full audit, not a change review: the diff renders the entire scoped codebase as additions, so ALL of it is standing code under audit. "Pre-existing, on lines the diff did not modify" does not apply — everything shown is in scope.` |
-| `{INSPECTOR_ARG}`                                       | empty string                                                                                                                                                                                                                                      |
 | `{REPORT_HEADER}`                                       | `# Audit — SCOPE\n**Repo:** REPO_ROOT\n**Commit:** HEAD_SHA\n**Files:** N\n**Size:** LOC lines`                                                                                                                                                   |
 | `{TERMINAL_HEADER}`                                     | `Audit — SCOPE\nN files, LOC lines`                                                                                                                                                                                                               |
 | `{SYNTHESIS_EXTRA}`                                     | empty string                                                                                                                                                                                                                                      |
 | `{INCLUDE_ATTRIBUTION}`                                 | `true`                                                                                                                                                                                                                                            |
 
-**Chunk HARDER than a review — that is the whole point of audit-vs-review.** A
-review sees a small diff; an audit sees the entire tree, so split aggressively
-for maximum parallelism: aim for **~1,500-2,000 lines per chunk** (not
-review-core's ~3,500 review default), and give a single large file its own chunk
-rather than bundling it. Group by crate / directory / feature so each chunk is
-coherent. Generate each chunk's diff with the same empty-tree command plus a
-path filter, duplicate the reviewer lanes per chunk, and run the
-**context-selected inspectors** (review-core step 3 — only the languages
-actually present) once over the full target. Pass ALL chunk lanes to one
-workflow invocation: the executor caps real concurrency, but more, smaller
-chunks keep every slot busy and keep each reviewer well within quality range.
-Scale up rather than down — a large repo wants dozens of lanes, not a handful.
-Report the chunk plan first.
-
-**Usage limits / native-only:** if step 1 lands on `native-only` (typical on
-limit-blown days), batch workflow passes (~40 lanes each) for whole-repo audits.
-Tell the user once; do not re-probe. `/review-pr`-scale diffs run one
-native-only pass — five reviewers + inspectors is sufficient.
+Apply review-core steps 1–5 to the synthetic diff. Group large scopes by feature
+and use the empty-tree command with path filters for each chunk. Check complete
+file coverage and assign cross-feature invariants explicitly. Use the same
+risk-based reviewer count as for changes.
 
 The engine writes `review.md` / `findings.json` and prints the summary. Only
 `status: completed` with empty `findings` establishes a clean audit. A missing
@@ -313,8 +298,8 @@ each exact draft and obtain confirmation before creating it.
 6. The audit target is a synthetic diff against the empty tree — everything
    shown is in scope; "pre-existing/out of scope" never applies.
 7. The review runs as a single `Workflow` invocation per pass (review-core),
-   using read-only authenticated `openai-codex/gpt-6.2-sol` lanes through the
-   active harness's classified workflow. Do not launch external model CLIs.
+   using review-core's read-only authenticated lanes through the active
+   harness's classified workflow. Do not launch external model CLIs.
 8. **Filing deferred findings is gated**: show drafts, confirm, then create. Use
    GitHub issues with problem-only descriptions.
 

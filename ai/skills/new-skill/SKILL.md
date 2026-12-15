@@ -1,6 +1,7 @@
 ---
 name: new-skill
-description: Create or update shared agent skills directly in ~/.config/ai/skills, with portable metadata, review, live-link verification and the repository's branch/PR delivery workflow.
+disable-model-invocation: true
+description: Create or update shared agent skills in ~/.config/ai/skills.
 user-invocable: true
 allowed-tools:
   - Read
@@ -34,7 +35,12 @@ changing the canonical source.
 3. Edit the canonical skill directly. Use a precise activation description,
    concrete workflow and stopping conditions. Names use lowercase letters,
    digits and hyphens, at most 64 characters; descriptions are at most 1024
-   characters. Avoid angle brackets in descriptions for portability.
+   characters. Avoid angle brackets in descriptions for portability. Set
+   `disable-model-invocation: true` on internal reference skills or
+   explicit-only skills so they are omitted from every turn's
+   `<available_skills>` system prompt list; other skills and runtime loaders can
+   still read those files directly, and `/skill:<name>` still invokes them
+   explicitly.
 4. Keep tool metadata narrow. It does not create capabilities: use available
    native equivalents while preserving scope, exclusions and mutation limits. No
    blanket shell/tool grants, secret access or unclassified workers.

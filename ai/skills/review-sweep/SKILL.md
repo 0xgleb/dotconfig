@@ -36,9 +36,9 @@ old branch-by-branch serial loop, at the cost of some re-review work the user
 has explicitly accepted.
 
 The review engine itself (panel, probes, prompts, the `review-panel` Workflow)
-is the shared `~/.claude/skills/review-core/SKILL.md` that `/review-loop` and
-`/review-pr` also use; the per-branch action around it is `/review-loop`'s
-(author) or `/review-pr`'s (reviewer). This command adds only the traversal, the
+is the shared `../review-core/SKILL.md` that `/review-loop` and `/review-pr`
+also use; the per-branch action around it is `/review-loop`'s (author) or
+`/review-pr`'s (reviewer). This command adds only the traversal, the
 parallelization, and the tool-specific scope/modify operations.
 
 Follow these steps precisely.
@@ -128,7 +128,7 @@ out any applied series. Resolve names and order from current metadata.
 
 Common: confirm the review tooling is available exactly as `/review-loop` step 1
 requires, then resolve review-core step 1 once for the whole sweep. Use the
-native `openai-codex/gpt-6.2-sol` lanes for every branch, including inspection,
+native lanes assigned by review-core for every branch, including inspection,
 verification, Markdown review and synthesis. Do not probe or launch external
 model CLIs or substitute providers mid-sweep; preserve a concrete unavailable
 execution blocker instead.
@@ -401,10 +401,10 @@ modify/submit rule below is **author-mode only**.
    branch that failed to converge — their scope is built on unsettled code.
 8. **Per branch, the shared engine owns the review.** Each panel is
    `review-core` (single `review-panel` Workflow, verify + synthesize inside it,
-   read-only authenticated `openai-codex/gpt-6.2-sol` lanes, no external model
-   CLIs). The per-branch action is `/review-loop`'s fix loop (author) or
-   `/review-pr`'s draft flow (reviewer). Do not hand-roll the fan-out or relax
-   those rules.
+   read-only authenticated lanes with review-core's model assignments, no
+   external model CLIs). The per-branch action is `/review-loop`'s fix loop
+   (author) or `/review-pr`'s draft flow (reviewer). Do not hand-roll the
+   fan-out or relax those rules.
 9. **GitButler workspace mode is a precondition, not something you create.** If
    `but status` fails, stop and tell the user; never switch onto/off the
    `gitbutler/*` branch yourself.

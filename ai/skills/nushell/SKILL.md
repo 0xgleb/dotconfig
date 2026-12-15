@@ -139,7 +139,7 @@ Debugging types: `... | describe` tells you whether a value is a `record`,
 | Regex extract                 | `"v1.2" \| parse --regex '(?<maj>\d+)\.(?<min>\d+)'`                    |
 | if / match (expressions)      | `if $x > 0 { "pos" } else { "neg" }`                                    |
 | Env var, safe read            | `$env.FOO? \| default "x"` ; set: `$env.FOO = "x"`                      |
-| Scoped env                    | `with-env { TOKEN: $t } { ^tool fetch }`                                |
+| Scoped env                    | `with-env { TOKEN: $t } { tool fetch }`                                 |
 
 ### `get` vs `select`
 
@@ -159,14 +159,15 @@ like `where`; in `each`/`reduce` you name your own param.
 ### Calling external commands
 
 ```bash
-nu -c '^curl -s https://api.example.com | from json | get results'
+nu -c 'curl -s https://api.example.com | from json | get results'
 # Capture stdout + stderr + exit_code together; wrap externals in `do {}`:
-nu -c 'let r = (do { ^my-tool --json } | complete)
+nu -c 'let r = (do { my-tool --json } | complete)
        if $r.exit_code != 0 { error make {msg: $r.stderr} }
        $r.stdout | from json'
 ```
 
-- `^name` forces the system binary when a nu builtin shadows it (`^ls` vs `ls`).
+- Call unshadowed programs directly (`git`, `curl`). Use `^name` only when a
+  Nushell command or alias shadows the intended external binary (`^ls` vs `ls`).
 - Stderr prints to the screen and is **not** piped by default. Capture it with
   `complete`, or redirect: `o>` (stdout), `e>` (stderr), `o+e>` (both to a
   file), `o+e>|` (both into the next command). Discard with `| ignore`.

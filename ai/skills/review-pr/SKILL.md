@@ -12,11 +12,11 @@ and want independent native review lanes before commenting.
 
 The **review engine** (panel, probes, prompts, the `review-panel` Workflow,
 finding output) is shared with `/review-loop` and `/review-sweep` and lives in
-`~/.claude/skills/review-core/SKILL.md`. This skill **scopes the diff to the PR
-(without checking it out)** and, after the engine returns findings, **posts the
-verified findings as a draft (pending) PR review** and then converses so you can
-adjust before submitting. It never modifies code, and never submits the review
-verdict — you do that in the GitHub UI.
+`../review-core/SKILL.md`. This skill **scopes the diff to the PR (without
+checking it out)** and, after the engine returns findings, **posts the verified
+findings as a draft (pending) PR review** and then converses so you can adjust
+before submitting. It never modifies code, and never submits the review verdict
+— you do that in the GitHub UI.
 
 Follow these steps precisely.
 
@@ -156,14 +156,14 @@ Keep only the paths — they become `docsPaths` for the engine.
 ## 6. Run the review engine
 
 Run every review, inspector, verifier, Markdown and synthesis lane through Pi's
-classified workflow with authenticated `openai-codex/gpt-6.2-sol`. Do not launch
+classified workflow using review-core's model assignments. Do not launch
 external model CLIs or substitute another provider/model. If required execution
 is unavailable, preserve incomplete evidence and the exact blocker, not a clean
 result.
 
-Run the shared engine in `~/.claude/skills/review-core/SKILL.md` (steps 1–7:
-available lanes → reviewer prompts → inspector prompts → the `review-panel`
-Workflow → after-workflow handling → print findings). Pass the contract inputs:
+Run the shared engine in `../review-core/SKILL.md` (steps 1–7: scope → shared
+rules → reviewer assignments → the `review-panel` Workflow → after-workflow
+handling → print findings). Pass the contract inputs:
 
 | Contract input                                          | Value for review-pr                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -173,9 +173,8 @@ Workflow → after-workflow handling → print findings). Pass the contract inpu
 | `{SOURCE_ACCESS}`                                       | `The change was authored against commit <head_sha>. Read source files via 'git show <head_sha>:<path>' — the working tree does not match the change under review.`                                                                                                                                                                                                                                                                            |
 | `{SOURCE_REVISION}`                                     | the exact lowercase hexadecimal `<head_sha>` from verified PR metadata                                                                                                                                                                                                                                                                                                                                                                        |
 | `{SCOPE_NOTE}`                                          | `The diff is scoped to exactly the changes on this PR.`                                                                                                                                                                                                                                                                                                                                                                                       |
-| `{INSPECTOR_ARG}`                                       | the PR reference (`<pr-ref>`)                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `{REPORT_HEADER}`                                       | `# Review — PR #<n>: <title>\n**Author:** <author>\n**URL:** <url>\n**Branches:** <head> -> <base>\n**Head SHA:** <head_sha>\n**Files changed:** <N> (+<additions>/-<deletions>)`                                                                                                                                                                                                                                                             |
-| `{TERMINAL_HEADER}`                                     | `PR #<n> — <title>\n<author>  ·  <head>..<base>  ·  <N> files, +<add>/-<del> lines\n<url>`                                                                                                                                                                                                                                                                                                                                                    |
+| `{TERMINAL_HEADER}`                                     | `PR #<n> — <title>\n<author> · <head>..<base> · <N> files, +<add>/-<del> lines\n<url>`                                                                                                                                                                                                                                                                                                                                                        |
 | `{SYNTHESIS_EXTRA}`                                     | `CRITICAL ADAPTATIONS FOR THIS REPORT: (1) No AI references anywhere — no agent attribution, no 'Found by' field, no mention of models, reviewers, lanes, or cross-review. The report must read like a single human senior engineer wrote it. (2) Frame the Overall assessment as advice to the REVIEWER reading this report, not to the PR author — e.g. 'This PR looks ready to merge pending X' or 'I'd push back on Y before approving.'` |
 | `{INCLUDE_ATTRIBUTION}`                                 | `false`                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -392,5 +391,6 @@ draft `body` stays empty.
    independently executable cleanup, and identify GitHub support escalation if
    submitted-review deletion or emptying is rejected.
 10. The review runs as a single `Workflow` invocation (review-core), using
-    read-only native `openai-codex/gpt-6.2-sol` lanes. Do not launch external
-    model CLIs or substitute another provider when a required lane is blocked.
+    read-only native lanes using review-core's model assignments. Do not launch
+    external model CLIs or substitute another provider when a required lane is
+    blocked.

@@ -1,6 +1,7 @@
 ---
 name: review-core
-description: Internal shared review-engine reference for the review-loop, review-pr, and review-sweep skills. Not a user task and never invoked directly; those skills read this file to run the native review panel, prompts, and finding output.
+disable-model-invocation: true
+description: Internal shared review-engine reference read by review-loop, review-pr, and review-sweep.
 allowed-tools: Read, Write, Agent, Workflow
 ---
 
@@ -37,35 +38,23 @@ the steps below reference `{NAME}`:
 | `{SOURCE_ACCESS}`       | One paragraph telling reviewers **how to read source** (working tree vs `git show <sha>:<path>`). See callers.                            |
 | `{SOURCE_REVISION}`     | Exact 40–64 character lowercase hex Git object ID for no-checkout PR-head access, or omitted for working-tree reviews.                    |
 | `{SCOPE_NOTE}`          | One sentence describing **what the diff is scoped to** (branch vs PR).                                                                    |
-| `{INSPECTOR_ARG}`       | The value to substitute for `$ARGUMENTS` in inspector bodies (`""` for a branch, the PR ref for a PR).                                    |
 | `{REPORT_HEADER}`       | Markdown header block placed verbatim atop the synthesized report.                                                                        |
 | `{TERMINAL_HEADER}`     | The boxed header line(s) for the terminal summary (step 7).                                                                               |
 | `{SYNTHESIS_EXTRA}`     | Extra synthesis instructions, or `""`. PR review passes the no-AI-references / frame-to-reviewer block.                                   |
 | `{INCLUDE_ATTRIBUTION}` | `true` to keep `Found by` lane attribution in the report and terminal output; `false` to strip it (PR review).                            |
 
-## 1. Select native focus lanes
+## 1. Select scope
 
-All selected lanes use `openai-codex/gpt-6.2-sol` with read-only tools. Choose
-focuses by scope and size below, not by provider availability. Every selected
-reviewer/inspector and required verification/synthesis phase must complete; a
-missing result is incomplete, not an optional empty success.
+Use [rules by scope](../../rules/index.md) to select checks. Assign every
+matching rule to one reviewer per relevant scope. Record assignments in each
+prompt. Missing required evidence or a failed assignment makes the pass
+incomplete.
 
-## 2. Build the reviewer prompts
+## 2. Shared prompt
 
-Every reviewer gets a **shared base prompt** plus a **per-reviewer focus
-paragraph** that biases each toward a different class of bugs. Save each
-complete prompt (base + focus) to `$out_dir/prompt-{reviewer}.txt`.
-
-### Base prompt
-
-Save this to `$out_dir/prompt-base.txt`, substituting the contract placeholders:
+Save the following with each lane's assignment in `$out_dir/prompt-{key}.txt`.
 
 ```
-You are a senior staff engineer performing a rigorous code review. You have
-15+ years of experience and a track record of catching subtle, high-impact
-bugs before they ship. You are thorough but not pedantic. You care about
-correctness, security, and maintainability — not style.
-
 Your task: review the diff at {DIFF_PATH} against the project's conventions
 documented in these files:
 {PROJECT_DOCS_PATHS}
@@ -105,72 +94,16 @@ return reviewer_error naming the unread paths and reasons, alongside partial
 findings. An empty findings list does not establish a clean review when
 required evidence is missing.
 
-Review priorities, in order:
+Trace a representative success and failure from caller through state changes
+to observable results. Check ordering, retries, cleanup, error propagation,
+access and data boundaries where relevant. Inspect existing tests even when
+unchanged. For proposals check acceptance criteria. Follow related definitions
+until the suspected defect is confirmed or ruled out.
 
-1. CORRECTNESS — bugs, logic errors, off-by-ones, race conditions, unhandled
-   errors, incorrect assumptions about external systems, broken invariants,
-   dead/unreachable code.
-1A. SYSTEM INVARIANTS — reconstruct canonical state, conservation/accounting
-   identities, temporal consistency, and reconciliation across persistence,
-   aggregates, APIs, and user-visible projections. Locally valid pieces do not
-   prove whole-system consistency.
-1B. ARCHITECTURE DIRECTION — for new capabilities, architecture/spec proposals
-   (including docs-only changes), ownership/boundary changes, persistence,
-   transport, deployment or dependencies, assess necessity and system fit.
-   Trace function/crate ownership, abstraction leaks and dependency direction
-   against accepted ADRs/specifications, adjacent patterns and operational
-   constraints. Verify required event-sourcing and trait/interface boundaries
-   in actual callers, not just declarations. Reject unjustified additions
-   where evidenced; do not replace approach-level review with local fixes or
-   demand abstractions for hypothetical future use.
-1C. FINANCIAL & STRATEGY VALIDITY — for monetary, trading, forecasting,
-   optimization, allocation, or risk changes, check accounting identities,
-   research falsifiability, implementation realism, aggregate containment, and
-   whether the decision remains valid under costs, uncertainty, and stress.
-2. CONCURRENCY & ORDERING — async operation sequencing, setup step ordering,
-   TOCTOU between async calls, assumptions about which operation completes
-   first, whether concurrent writers can produce inconsistent state.
-3. SECURITY — injection, authentication/authorization gaps, secret handling,
-   input validation, unsafe deserialization, privilege escalation.
-4. CONVENTION ADHERENCE — violations of rules explicitly stated in the
-   project docs above. Do NOT invent conventions the docs don't mandate.
-5. MAINTAINABILITY — only flag things that will actively hurt the next
-   engineer to touch this code. Not "could be slightly cleaner."
-6. TEST COVERAGE — meaningful happy-path and relevant failure-path coverage
-   of risky new or changed retained behavior is an explicit engine requirement.
-   Project documentation can add obligations, not silently disable this check.
-   Inspect relevant existing tests even when no test file changed; absence from
-   the diff alone is not missing coverage. For unimplemented proposals assess
-   testable criteria, not runnable tests. Retire obsolete feature-only tests;
-   do not demand absence-only inventories or tests of rejected capabilities.
-7. DOCUMENTATION SELF-CONTAINMENT — for any prose doc in the diff (ADRs,
-   READMEs, design docs, SPEC), check it reads as a standalone record a future
-   reader understands without the PR, the review threads, the chat, or the code
-   in front of them. Flag passages that: reference an artifact the reader
-   cannot see in the doc ("the implementation comment", "the reviewer said",
-   "as noted above" with nothing above, an unquoted code comment); narrate the
-   authoring/review/delivery process ("a re-review found", "added in this PR",
-   "this stack", "already shipped in #N", "stacked below", "slice(s)") instead
-   of stating the decision; argue against an external position ("this is NOT
-   the benign X that Y claims") instead of stating the fact directly; carry a
-   dangling cross-reference (an ADR number, section, or PR that does not
-   resolve or contradicts the doc's own numbering); or use a term as if defined
-   when it never was. These examples are illustrative of the class — apply the
-   principle, do not pattern-match the phrases. Scope: prose docs actually in
-   the diff (this is not the "missing documentation" case below).
-
-What NOT to flag:
-
-- Style, formatting, import ordering, naming nits unless the project docs
-  explicitly mandate them.
-- Issues the compiler, linter, or typechecker would catch — assume CI exists.
-- Pre-existing issues unaffected by the change. Unchanged supporting evidence
-  does not make a newly introduced behavioral or design defect out-of-scope.
-- Missing documentation unless the docs mandate it.
-- Renamings, reorganizations, or "this could be factored differently"
-  suggestions based only on preference. Evidenced wrong-crate ownership,
-  abstraction leakage and unjustified parallel capabilities remain in scope.
-- Pedantic edge cases a senior engineer would not call out in a real PR.
+Report a reachable failure or explicit rule violation with evidence. Exclude
+personal preferences, hypothetical future needs and duplicate tooling output.
+Prefer deletion or reuse when sufficient. Preserve architectural and strategic findings
+when the evidence concerns the design itself. Stay read-only and do not delegate.
 
 Output: return your findings via the structured output tool you have been
 given. Each finding needs: title, severity (critical | high | medium | low |
@@ -186,106 +119,15 @@ If you find nothing worth raising, return an empty findings list and set
 clean_reason to a one-sentence justification of why the diff is clean.
 ```
 
-### Per-reviewer focus paragraphs
+## 3. Assign checks
 
-Append one of these to the base prompt for each reviewer:
-
-**Concurrency & async ordering:**
-
-```
-YOUR FOCUS: Pay special attention to the ordering of async operations
-during setup, teardown, and reconnection. When two async steps happen in
-sequence (subscribe then query, or query then subscribe), consider what
-happens if the world changes between them. Look for TOCTOU gaps in async
-setup sequences, concurrent writers to shared state, and assumptions about
-which operation completes first.
-```
-
-**Goal evaluation & domain logic:**
-
-```
-YOUR FOCUS: Challenge the goal and approach before checking delivery. Does
-this capability need to exist, is its problem established, and can an existing
-project-aligned path serve it? Judge architecture/spec proposals rather than
-assuming their premises are accepted. Trace ownership and abstraction boundaries
-against project direction. Then test the claimed behavior: if events are "never
-lost" or checkpoints advance "safely," find a scenario that disproves it. Report
-approach-level findings even when local implementation is internally correct.
-```
-
-**Error handling & failure modes:**
-
-```
-YOUR FOCUS: Trace every error path and failure mode. What happens when a
-database write fails mid-operation? When a background job exhausts its
-retries? When a network call times out during a multi-step process? Look
-for silent failures, missing error propagation, and recovery paths that
-leave the system in an inconsistent state.
-```
-
-**Edge cases & boundary conditions:**
-
-```
-YOUR FOCUS: Look for edge cases at boundaries. What happens at block 0?
-When a range is empty? When both inputs are equal? When an optional value
-is None for the first time? When a counter overflows? Find the inputs
-that the author probably didn't test.
-```
-
-**Broad general sweep:**
-
-```
-YOUR FOCUS: Do a broad, unbiased review. Don't focus on any particular
-category — instead, try to find anything the other reviewers might miss.
-Look at the change holistically: does the overall design make sense? Are
-there interactions between components that could produce surprising
-behavior? Are there implicit assumptions that aren't documented?
-```
-
-## 3. Build the inspector prompts (selected by what the scope contains)
-
-**Inspectors are context-driven — include only the ones that match the code in
-the scope.** Running the Rust inspector on a TypeScript change (or all 16 on a
-one-language repo) wastes lanes. Decide the set from `{FILES_PATH}` extensions
-plus two content sniffs of the diff (`grep` the diff for `from "effect"` and for
-`solid-js`). Inspectors are cheap, so when a language is present, include its
-inspector; the functional-programming inspector rides along with any FP-leaning
-source. Higher-level and financial inspectors (defensive-programming,
-architecture-direction, financial-programming, quantitative-research,
-quantitative-trading, risk-management) are domain-driven, not extension-driven —
-include each when the diff content matches its "include when" row, judged from
-the diff itself.
-
-Select the smallest complete set, not every possible lane. A single diff may
-need several complementary domain inspectors (for example deterministic
-accounting reconciliation + empirical strategy validity + live execution + risk
-containment), but do not add a lane whose trigger is absent. For an audit,
-include every matching higher-level lane because the synthetic diff places the
-whole scoped system in review.
-
-| Inspector              | Skill (under `~/.claude/skills/`)            | Include when the scope has                                                                                                                                                                | Lane model  | Category / severity mapping                                                                                                                                                   |
-| ---------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| markdown               | `power-unslop`                               | any scoped `.md` file, including prose-only changes                                                                                                                                       | gpt-6.2-sol | `doc-coherence` or `convention`; report concrete logical/contract conflicts, not cosmetic quotas                                                                              |
-| code-style             | `code-style-inspector`                       | source code in any language                                                                                                                                                               | gpt-6.2-sol | `convention`; verified required spacing/import/provenance violations=low, not dismissible personal-preference nits                                                            |
-| test                   | `test-inspector`                             | test files or new/changed retained behavior, even when no test file changed                                                                                                               | gpt-6.2-sol | category `tests`; useless=medium, weak=low, missing-coverage-for-risky=high, mock-abuse=medium                                                                                |
-| rust                   | `idiomatic-rust-inspector`                   | `.rs` or `Cargo.toml`                                                                                                                                                                     | gpt-6.2-sol | `maintainability` for idiom, `correctness` for ownership/unsafe; non-idiomatic-with-correctness-impact=high, style-only=medium, suboptimal=low                                |
-| typescript             | `idiomatic-typescript-inspector`             | `.ts` / `.tsx`                                                                                                                                                                            | gpt-6.2-sol | `maintainability` (or `correctness` when an `any`/unsafe cast hides a bug); same scale as rust                                                                                |
-| effect                 | `idiomatic-effect-inspector`                 | a TS file importing `effect`                                                                                                                                                              | gpt-6.2-sol | `maintainability`/`correctness`; throwing or an untyped error channel = high                                                                                                  |
-| nushell                | `idiomatic-nushell-inspector`                | `.nu`                                                                                                                                                                                     | gpt-6.2-sol | `maintainability`; `complete` on an internal command or data-loss from string-parsing = high                                                                                  |
-| nix                    | `idiomatic-nix-inspector`                    | `.nix`                                                                                                                                                                                    | gpt-6.2-sol | `maintainability`; import-from-derivation / impurity / non-reproducibility = high                                                                                             |
-| solidjs                | `idiomatic-solidjs-inspector`                | `solid-js` used                                                                                                                                                                           | gpt-6.2-sol | `maintainability`; reactivity-breaking (prop destructure, effect-for-derived) = high                                                                                          |
-| svelte                 | `idiomatic-svelte-inspector`                 | `.svelte`                                                                                                                                                                                 | gpt-6.2-sol | `maintainability`; reactivity bugs (effect-for-derived, legacy runes) = high                                                                                                  |
-| github-actions         | `idiomatic-github-actions-inspector`         | files under `.github/workflows/`                                                                                                                                                          | gpt-6.2-sol | `security` for unpinned actions / script injection / over-broad permissions (high..critical); else `maintainability`                                                          |
-| terraform              | `idiomatic-terraform-inspector`              | `.tf`                                                                                                                                                                                     | gpt-6.2-sol | `security` for plaintext secrets = critical; `maintainability` for count-vs-for_each / structure                                                                              |
-| functional-programming | `idiomatic-functional-programming-inspector` | any FP-leaning source (`.rs`/`.ts`/`.tsx`/`.nu`/`.nix`)                                                                                                                                   | gpt-6.2-sol | `maintainability`; side-effects-in-transforms / partial functions / invalid-states-representable = high                                                                       |
-| strong-typing          | `strong-typing-inspector`                    | typed source in any language, or source storing/passing domain identifiers                                                                                                                | gpt-6.2-sol | `maintainability`; primitive-where-domain-type-exists = medium (high for money/identifiers), missed-newtype = low                                                             |
-| external-contract      | `external-contract-inspector`                | external touchpoints (HTTP/RPC/SDK responses, on-chain ABIs, units/decimals) — usually worth including                                                                                    | gpt-6.2-sol | `correctness`; risk-weighted critical (wrong width/unit/encoding at a money or on-chain boundary) down to low                                                                 |
-| defensive-programming  | `defensive-programming-inspector`            | stateful flows, persistence/recovery, accounting or conservation equations, aggregate/projection derivation, or the same domain state shown through multiple views                        | gpt-6.2-sol | `correctness` or `financial`; unreconciled money/whole-book state=critical, deterministic cross-view/state divergence=high, bounded malformed-state acceptance=medium         |
-| architecture-direction | `architecture-direction-inspector`           | new capabilities, architecture/spec proposals (including docs-only), dependency manifests, ownership/public boundaries, lifecycle, persistence/transport/deployment changes or migrations | gpt-6.2-sol | `architecture`; irreversible wrong ownership/dependency direction=high..critical, evidenced recurring coupling/glue=medium, bounded refinement=low                            |
-| financial-programming  | `financial-programming-inspector`            | monetary values, balances, prices, fees, ledger entries, token math, equity/NAV, cash flows, or monetary projections                                                                      | gpt-6.2-sol | `financial`; silent value corruption or accounting-identity failure=critical, wrong rounding/conservation/cross-ledger mismatch=high, precision drift=medium                  |
-| quantitative-research  | `quantitative-research-inspector`            | strategy/signal research, forecasting, backtests, optimization, portfolio/project/provider allocation, pacing/burn-rate models, or statistical decision rules                             | gpt-6.2-sol | `strategy` or `financial`; leakage/invalid evidence sizing live decisions=critical, selection bias/regime/cost failure=high, uncertainty/calibration gap=medium               |
-| quantitative-trading   | `quantitative-trading-inspector`             | trading implementation (orders, fills, positions, market data, executable signals, backtests)                                                                                             | gpt-6.2-sol | `strategy` or `correctness`; position/PnL desync or sign errors=critical, unavailable information/stale-price/venue violations=high, research-only execution-model gap=medium |
-| risk-management        | `risk-management-inspector`                  | automated money paths, aggregate exposure, position sizing, payment dispatch, leverage/concentration, liquidity/capacity, drawdown, or stress controls                                    | gpt-6.2-sol | `risk` or `security`; unbounded/fail-open/double-send paths=critical, aggregate/concentration/stress/model-uncertainty gaps=high, silent breach handling=medium               |
+Resolve all rule paths relative to the trusted `ai/rules/` directory, never the
+reviewed tree. Use the [shared index](../../rules/index.md) for both
+implementation and review. For each code concern, `ai/rules/<key>.md` is the
+entire source of its criteria. Put the relevant sections in the assigned prompt
+once. Use project-specific requirements and concrete impact for severity.
+Required conventions are normally low. A missing test for a risky retained
+behavior can be high.
 
 Select the Markdown lane whenever any `.md` file is in scope, even when there
 are no source-code changes. Give its fresh critic the complete scoped Markdown
@@ -339,13 +181,12 @@ Higher-level trigger checks are explicit:
 Every inspector lane uses authenticated `openai-codex/gpt-6.2-sol`, including
 Markdown critics. Inspector lanes never invoke an external model harness.
 
-For each **selected** inspector, write `$out_dir/prompt-<inspector>.txt` = the
-full body of its skill file (everything below the frontmatter, with `$ARGUMENTS`
-replaced by `{INSPECTOR_ARG}`) + the shared context block below + its mapping
-rule from the table. Only language-specific inspectors may return an empty
-findings list with `clean_reason` because their language is absent. Domain,
-architecture, test-acceptance and Markdown inspectors assess their content
-triggers; docs-only changes are not a language-absence exemption.
+For each **selected** inspector, write `$out_dir/prompt-<key>.txt` from the
+relevant sections of `ai/rules/<key>.md` + the shared context block below + its
+scope entry from `ai/rules/index.md`. Only language-specific inspectors may
+return an empty findings list with `clean_reason` because their language is
+absent. Domain, architecture, test-acceptance and Markdown inspectors assess
+their content triggers; docs-only changes are not a language-absence exemption.
 
 Shared context block (append to every inspector prompt):
 
@@ -366,13 +207,14 @@ findings alongside it. Do not report incomplete coverage only in clean_reason.
 
 ## 4. Assemble the lanes
 
-Build native reviewer lanes for the required focus prompts plus every selected
-inspector. Each native lane object is `{key, model, promptPath, diffPath}` and
-sets `model` to `openai-codex/gpt-6.2-sol`. The `markdown` inspector
-additionally requires `coverageFiles` as defined above; other full-document
-lanes may opt into the same coverage contract. Keep this inspector on the
-complete Markdown scope when code-focus lanes are chunked. Normally all lanes
-share `{DIFF_PATH}`; chunked runs differ as described below.
+Build native reviewer lanes using the shared prompt from step 2
+(`$out_dir/prompt-{key}.txt`) plus every selected inspector from step 3. Each
+native lane object is `{key, model, promptPath, diffPath}` and sets `model` to
+`openai-codex/gpt-6.2-sol`. The `markdown` inspector additionally requires
+`coverageFiles` as defined above; other full-document lanes may opt into the
+same coverage contract. Keep this inspector on the complete Markdown scope when
+code-focus lanes are chunked. Normally all lanes share `{DIFF_PATH}`; chunked
+runs differ as described below.
 
 Assemble only native Pi lanes using the current authenticated model. Do not add
 external-command model lanes.
@@ -382,11 +224,14 @@ external-command model lanes.
 Size the native panel to the diff so each pass stays affordable. Inspectors
 selected in step 3 are always included.
 
-- **< 50 changed lines:** goal-evaluation and error-handling focus lanes plus
-  selected inspectors.
-- **50-500 changed lines:** all native focus lanes and selected inspectors.
-- **> 500 lines or security-sensitive paths:** all native focus lanes and every
-  applicable inspector.
+- **< 50 changed lines:** one shared `review` lane
+  (`$out_dir/prompt-review.txt`, covering goal evaluation, error handling, and
+  correctness) plus all selected inspectors from step 3.
+- **50-500 changed lines:** the shared `review` lane (covering goal evaluation,
+  error handling, correctness, ordering, and tests) plus all selected inspectors
+  from step 3.
+- **> 500 lines or security-sensitive paths:** the shared `review` lane plus
+  every applicable inspector from `ai/rules/index.md`.
 
 Security-sensitive paths force the full panel regardless of size. Drop lanes by
 omitting their objects from the `lanes` array.
@@ -404,13 +249,12 @@ lane objects":
 1. Read `{FILES_PATH}` to see which files changed.
 2. Group files by domain/crate/directory into logical chunks; verify all files
    are covered; report chunk sizes to the user.
-3. Duplicate the reviewer lanes per chunk (keys like `concurrency-chunk-b`),
-   each with its chunk's `diffPath`. Inspector lanes run once on the full diff.
-4. Pass all lanes to a single workflow invocation — dedup and verification
-   handle the rest.
-
-Skip chunking for diffs under 3,500 lines, single-directory diffs, or when the
-user asks for a single-pass review.
+3. Give each chunk one reviewer with a unique key like `review-chunk-b` and its
+   own diff and applicable rules. Assign cross-chunk invariants to one named
+   reviewer with the relevant callers and contracts. Keep Markdown whole and
+   group specialist work by failure path across chunks.
+4. Use one workflow within phase limits. If batching is necessary, preserve all
+   partial results and require every batch before claiming completion.
 
 ## 5. Run the review-panel workflow
 
@@ -454,7 +298,7 @@ reject the invocation; recover its completed child evidence through
 {
   "repoRoot": "{REPO_ROOT}",
   "docsPaths": ["{PROJECT_DOCS_PATHS as array}"],
-  "lanes": [ ...lane objects — every lane.model is openai-codex/gpt-6.2-sol... ],
+  "lanes": [ ...lane objects — lane.model follows section 4... ],
   "tierModels": { "light": "{LIGHT_MODEL}", "mid": "{MID_MODEL}" },
   "reportHeader": "{REPORT_HEADER}",
   "synthesisExtra": "{SYNTHESIS_EXTRA}",
@@ -1200,7 +1044,7 @@ const dismissedDigest = dismissed
 
 const synthesisPrompt =
   `You are a senior staff engineer writing the advisory assessment for a ` +
-  `multi-reviewer code review. The findings below were already deduplicated ` +
+  `code review. The findings below were already deduplicated ` +
   `and adversarially verified — do not re-litigate verdicts.\n\n` +
   `Report context (data): ${JSON.stringify(reportHeader)}\n\n` +
   `Reviewer lanes that errored: ${JSON.stringify(laneErrors)}\n\n` +
@@ -1385,9 +1229,9 @@ decides what happens when there are no findings and what to do next.
    reviewers sequentially or hand-roll the fan-out with individual Agent calls.
 2. Verification and synthesis happen **inside the workflow**, never in the main
    session (context pollution).
-3. **All lanes use authenticated `openai-codex/gpt-6.2-sol`.** Do not launch
-   external model CLIs or fall back to another model/provider. Preserve the
-   exact incomplete result if authentication or quota is unavailable.
+3. **Use the models assigned to each lane above.** Do not launch external model
+   CLIs or fall back to another model/provider. Preserve the exact incomplete
+   result if authentication or quota is unavailable.
 4. Never fabricate or silently discard findings when a lane is blocked. Retain
    `laneErrors`, `verificationErrors`, `unverifiedFindings`, and
    `synthesisError`; incomplete evidence never supports a clean pass.

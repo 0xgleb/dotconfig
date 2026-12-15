@@ -1,29 +1,52 @@
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
 
 const skillUrl = (name: string) =>
   new URL(`../skills/${name}/SKILL.md`, import.meta.url)
-const readSkill = (name: string): string => readFileSync(skillUrl(name), "utf8")
+const readRules = (key: string): string =>
+  readFileSync(new URL(`../rules/${key}.md`, import.meta.url), "utf8")
 
-const approvedSkills = [
-  "defensive-programming-inspector",
-  "architecture-direction-inspector",
-  "quantitative-research-inspector",
-] as const
+const approvedRules = ["defensive", "architecture", "research"] as const
 
-const reviewCore = readSkill("review-core")
-const financial = readSkill("financial-programming-inspector")
-const trading = readSkill("quantitative-trading-inspector")
-const risk = readSkill("risk-management-inspector")
+const index = readRules("index")
+const reviewCore = readFileSync(skillUrl("review-core"), "utf8")
 
-test("approved higher-level inspector skills exist", () => {
-  for (const name of approvedSkills)
-    assert.equal(existsSync(skillUrl(name)), true, `${name} must exist`)
+test("implementation, panel and standalone inspectors share one rule index", () => {
+  const ruleFiles = readdirSync(new URL("../rules/", import.meta.url))
+    .filter(name => name.endsWith(".md") && name !== "index.md")
+    .map(name => name.replace(/\.md$/, ""))
+    .sort()
+  const entries = [...index.matchAll(/^\| ([a-z][a-z-]*) +\|/gm)]
+    .map(entry => entry[1]!)
+    .sort()
+  assert.deepEqual(entries, ruleFiles)
+  for (const key of ruleFiles) {
+    const rules = readRules(key)
+    assert.ok(rules.trim(), key)
+    assert.doesNotMatch(rules, /\$ARGUMENTS|NO_FINDINGS/)
+    assert.doesNotMatch(rules, /^#{2,3}\s+What (NOT |not )?to flag/im)
+  }
+  assert.match(
+    readFileSync(new URL("../../GLOBAL_AGENTS.md", import.meta.url), "utf8"),
+    /ai\/rules\/index\.md/,
+  )
+  assert.match(reviewCore, /shared index\]\(\.\.\/\.\.\/rules\/index\.md\)/)
+  const inspect = readFileSync(skillUrl("inspect"), "utf8")
+  assert.match(inspect, /\.\.\/\.\.\/rules\/index\.md/)
+  assert.match(inspect, /read-only/)
+})
+const financial = readRules("financial")
+const trading = readRules("trading")
+const risk = readRules("risk")
+
+test("higher-level rules can be selected through the scope index", () => {
+  for (const key of approvedRules)
+    assert.match(index, new RegExp(`^\\| ${key}\\b`, "m"), key)
 })
 
 test("defensive inspector reconstructs deterministic system invariants", () => {
-  const inspector = readSkill("defensive-programming-inspector")
+  const inspector = readRules("defensive")
   assert.match(inspector, /canonical source/i)
   assert.match(inspector, /conservation|reconciliation/i)
   assert.match(inspector, /cross-view/i)
@@ -33,16 +56,16 @@ test("defensive inspector reconstructs deterministic system invariants", () => {
 })
 
 test("architecture inspector gates dependency recommendations on project evidence", () => {
-  const inspector = readSkill("architecture-direction-inspector")
+  const inspector = readRules("architecture")
   assert.match(inspector, /evidence hierarchy/i)
   assert.match(inspector, /dependency recommendation bar/i)
   assert.match(inspector, /migration[\s\S]*rollback/i)
-  assert.match(inspector, /newer, popular, or personally preferred/i)
+  assert.match(inspector, /newer, popular, or personally\s+preferred/i)
   assert.match(inspector, /project direction/i)
 })
 
 test("quantitative research inspector requires falsification and robustness", () => {
-  const inspector = readSkill("quantitative-research-inspector")
+  const inspector = readRules("research")
   assert.match(inspector, /falsifiable hypothesis/i)
   assert.match(inspector, /multiple testing|repeated search/i)
   assert.match(inspector, /regime|structural break/i)
@@ -54,19 +77,19 @@ test("existing financial, trading, and risk inspectors cover complementary highe
   assert.match(financial, /accounting identit/i)
   assert.match(financial, /cross-(ledger|view) reconciliation/i)
   assert.match(trading, /strategy premise|research evidence/i)
-  assert.match(trading, /quantitative-research inspector/i)
+  assert.match(trading, /research\.md/i)
   assert.match(risk, /aggregate exposure/i)
   assert.match(risk, /concentration/i)
   assert.match(risk, /stress|scenario/i)
   assert.match(risk, /model uncertainty/i)
 })
 
-test("review core selects and preserves the new higher-level lanes", () => {
-  for (const name of approvedSkills) assert.match(reviewCore, new RegExp(name))
+test("shared rules cover higher-level triggers and review categories", () => {
+  for (const key of approvedRules) assert.match(index, new RegExp(key))
   for (const category of ["architecture", "financial", "strategy", "risk"])
     assert.match(reviewCore, new RegExp(`['\\\"]${category}['\\\"]`))
-  assert.match(reviewCore, /stateful[\s\S]*reconciliation/i)
-  assert.match(reviewCore, /dependency[\s\S]*architecture-direction/i)
-  assert.match(reviewCore, /forecast[\s\S]*quantitative-research/i)
+  assert.match(index, /stateful[\s\S]*reconciliation/i)
+  assert.match(index, /architecture.*dependency/i)
+  assert.match(index, /research.*forecast/i)
   assert.match(reviewCore, /architectural[\s\S]*strategic findings/i)
 })

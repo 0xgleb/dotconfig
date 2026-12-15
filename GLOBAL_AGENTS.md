@@ -500,10 +500,13 @@ the harness, and suppress duplicates without agent polling.
 - Keep code readable across languages: choose clear names, separate independent
   declarations with blank lines, and keep lines readable, including embedded SQL
   and JSON. Separate meaningful phases inside larger bodies, but keep tiny
-  two–three-line bodies compact rather than inserting mechanical inner blank
+  two-to-three-line bodies compact rather than inserting mechanical inner blank
   lines. Code-style inspection owns these readability rules; typing inspection
   owns newtypes, domain types and opaque-versus-primitive representation
   choices.
+- Keep Markdown documents, skills, rules, and source code strictly ASCII. Do not
+  use non-ASCII Unicode characters in prose, comments, or code; the only
+  exception is string literals in code when Unicode is part of rendered UI.
 - In TypeScript and JavaScript, prefer `const`-bound arrow functions over
   `function` declarations, with explicit callable types when they clarify the
   contract. Keep declarations for overloads, generators, or required semantics.
@@ -534,6 +537,11 @@ the harness, and suppress duplicates without agent polling.
   other imports at module/file scope.
 
 ## Shared development and communication requirements
+
+Before designing or editing code, read `~/.config/ai/rules/index.md` and apply
+only the matching rule files. Recheck scope when behavior changes. Use the same
+rules for review. Prefer the smallest change that meets the contract. A
+checklist example alone does not justify adding a layer or type.
 
 - Use `deno fmt` for Markdown, not Prettier. Follow the project's configured
   formatters for other file types.
@@ -732,8 +740,7 @@ the harness, and suppress duplicates without agent polling.
   blank lines between paragraphs. Transport Markdown as real bytes, not literal
   shell escape sequences; verify the remote body after publication and repair
   transport errors without expanding content authority. Keep descriptions free
-  of process journals and empty sections; use concise bullets. Use
-  `@path/to/file.md` references in prose intended for Claude-compatible tooling.
+  of process journals and empty sections; use concise bullets.
 - Use the shared reporting, question, and editorial procedures where available.
   Owner-facing questions need enough context to decide and clickable resource
   links. Agent-authored Telegram content requires independent review; use a

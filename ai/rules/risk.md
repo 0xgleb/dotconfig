@@ -1,0 +1,126 @@
+# Risk management
+
+1. **Every automated money path needs a bound.** Per-order size, position and
+   notional caps, daily loss limits, rate limits on order flow, payment amount
+   ceilings. Code that can place an order or send a payment with a value that
+   arrived from computation -- not from a validated constant -- must check it
+   against a limit before acting. "The strategy would never produce that" is
+   what every post-mortem says.
+2. **Fail safe means fail closed.** When a limit check, price feed, position
+   lookup, or config load errors out, the money-moving action must NOT proceed.
+   Defaulting a failed risk check to "allowed", catching and logging an
+   exception then continuing to send, or treating a missing limit as unlimited
+   -- these are the fail-open patterns that turn a bug into an incident.
+3. **There must be a stop.** A system that trades or pays in a loop needs a kill
+   switch it actually consults -- a flag, a circuit breaker on error rate or
+   loss, a max-consecutive-failures trip. A kill switch checked once at startup
+   is decoration.
+4. **Retries duplicate side effects.** A retry/reconnect wrapped around order
+   placement or payment dispatch without idempotency or at-most-once semantics
+   will eventually double-send. Timeout is not failure: the first attempt may
+   have succeeded.
+5. **External inputs that size decisions must be validated.** A price, balance,
+   or signal from outside (feed, API, chain, model output) that flows into order
+   size or payment amount needs sanity bounds -- staleness,
+   deviation-from-reference, positivity, min/max -- before it can steer money.
+6. **Breaches are signals, not noise.** Silently clamping to a limit, swallowing
+   a rejected order, or retrying past a breach hides exactly the information an
+   operator needs. A tripped limit must be loud (log at error/alert level,
+   metric, halt -- per the codebase's observability conventions).
+7. **Risk is whole-book and scenario-dependent.** Per-order safety does not
+   prove aggregate exposure safety. Concentration, correlated positions,
+   liquidity/capacity, leverage, drawdown, model uncertainty, and stressed marks
+   must be bounded across the whole book and across time.
+
+## Risk surfaces
+
+Walk each action from trigger to side effect and verify the controls around it
+across the surrounding module:
+
+- **Actions:** order placement/replacement, payment/payout/transfer dispatch,
+  position sizing, withdrawal processing, on-chain transaction submission,
+  anything in a loop or event handler that can fire repeatedly.
+- **Controls (or their absence):** limit checks, caps, `max_*`/`min_*` config,
+  kill-switch/halt flags, circuit breakers, cooldowns, rate limiters, approval
+  gates.
+- **Whole-book controls:** aggregate exposure and leverage, concentration by
+  asset/protocol/venue/counterparty/strategy, correlated risk, liquidity and
+  unwind capacity, drawdown/loss budgets, stress/scenario limits, and model
+  uncertainty margins.
+- **Failure posture:** `catch`/`unwrap_or`/`ok()`/default arms around risk
+  checks, price fetches, and balance lookups -- what happens on the error path,
+  does the action still fire?
+- **Retries:** retry loops, reconnect handlers, queue redelivery around any
+  action above.
+- **Inputs:** externally sourced prices/balances/signals flowing into size or
+  amount computation.
+
+For each money-moving action, verify controls end-to-end from trigger to side
+effect across the enclosing module.
+
+## Defects to avoid
+
+### Missing bounds
+
+- An order, payment, or sizing path with no per-action cap or aggregate
+  (position/notional/daily) limit anywhere on the path.
+- New configuration for an automated money path that has no limit knobs at all,
+  or limits that exist but are not wired into the action path.
+- Loops or event handlers that can emit unbounded actions per unit time (no rate
+  limit, no max-in-flight) toward a venue or payment rail.
+
+### Aggregate, concentration, and scenario risk
+
+- Per-position checks pass while aggregate exposure, leverage, or loss budget
+  can exceed its bound across positions, protocols, venues, strategies, or time
+  windows.
+- Concentration is unbounded by asset, protocol, venue, counterparty, maturity,
+  collateral, or correlated risk factor.
+- Limits use mark liquidity as if it were executable capacity, with no depth,
+  unwind horizon, slippage, borrow, or funding stress.
+- A model-derived limit or hedge ratio is used without uncertainty margin,
+  sensitivity bound, fallback policy, or independent hard ceiling.
+- No stress/scenario test covers price gaps, correlation convergence, stale or
+  missing marks, venue/protocol outage, depeg, liquidity collapse, or delayed
+  unwind relevant to the changed exposure.
+
+### Fail-open posture
+
+- A failed/errored/timed-out risk check, price fetch, or balance lookup after
+  which the action still proceeds (default-allow, log-and-continue,
+  `unwrap_or(ok)`, missing-limit-means-unlimited).
+- Kill-switch/halt flag read once and cached for the process lifetime, or
+  checked before a queue that keeps draining after the trip.
+- Error handling that disables the risk check itself (e.g. on limit-service
+  outage, bypass the check).
+
+### Duplicating side effects
+
+- Retry/reconnect/redelivery around order or payment dispatch with no
+  idempotency key, client order ID reuse, or at-most-once guard -- especially
+  retry-on-timeout.
+- Crash-recovery/startup logic that replays a work queue of money-moving actions
+  without checking which already executed.
+
+### Unvalidated decision inputs
+
+- An external price/balance/signal used to size an action with no staleness,
+  positivity, or deviation bound (fat-finger/bad-tick guard) on the path.
+- Model or strategy output flowing directly into order size with no clamp
+  between them.
+
+### Silent breaches
+
+- Limit hits that clamp/skip/continue with no error-level log, metric, or halt
+  -- the operator cannot distinguish a quiet day from a muzzled system.
+- Rejected orders or failed payments swallowed into a generic retry without
+  surfacing the rejection reason.
+
+## Exceptions
+
+- Paths that demonstrably cannot move money or accumulate exposure (read-only
+  analytics, verified simulation-only code).
+- Controls already enforced at an enclosing boundary on the same path
+  end-to-end.
+- Generic reliability concerns (missing retries, slow queries) with no exposure
+  consequence.
