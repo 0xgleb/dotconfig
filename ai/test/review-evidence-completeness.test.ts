@@ -231,7 +231,7 @@ test("legacy external-command metadata stays native and its blocked lane remains
     ],
     {
       inspectRequest: request => {
-        assert.equal(request.model, "openai-codex/gpt-6.2-sol")
+        assert.equal(request.model, "openai-codex/gpt-6.3-astra")
         assert.doesNotMatch(request.task, /Use Bash to run external/)
         assert.doesNotMatch(request.task, /fixture-only-command/)
       },

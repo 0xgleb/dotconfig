@@ -45,7 +45,7 @@ test("narrow footer preserves a short home path without embedded color resets", 
       ...input,
       cwd: "~/.config",
       branch: "gitbutler/workspace",
-      modelId: "gpt-6.2-sol",
+      modelId: "gpt-6.3-astra",
       contextWindow: 500_000,
       contextPercent: 72.6,
     },
@@ -54,7 +54,7 @@ test("narrow footer preserves a short home path without embedded color resets", 
   assert.equal(visibleWidth(line), 70)
   assert.ok(line.includes("~/.config (gitbutler/workspace)"))
   assert.ok(line.includes("500k") && line.includes("72.6%"))
-  assert.ok(line.includes("gpt-6.2-sol") && line.includes("high"))
+  assert.ok(line.includes("gpt-6.3-astra") && line.includes("high"))
   assert.ok(!line.includes("\x1b"))
 })
 

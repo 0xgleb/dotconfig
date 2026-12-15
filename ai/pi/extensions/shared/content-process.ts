@@ -58,6 +58,7 @@ export interface ContentProcessContext {
   }
   readonly cwd: string
   readonly getModel?: () => { provider: string; id: string } | undefined
+  readonly model?: "openai-codex/gpt-6.3-astra"
 }
 export interface ContentTask {
   readonly role: "critic" | "author"
@@ -91,10 +92,12 @@ export const runContentProcess: ContentProcess = async (ctx, task) => {
   if (Either.isLeft(admission))
     return unavailable({ code: "lease-denied", reason: admission.left.code })
   const session = ctx.getModel?.()
-  const model = tierCandidates("light", {
-    now: () => Date.now(),
-    ...(session ? { sessionModel: `${session.provider}/${session.id}` } : {}),
-  })[0]
+  const model =
+    ctx.model ??
+    tierCandidates("light", {
+      now: () => Date.now(),
+      ...(session ? { sessionModel: `${session.provider}/${session.id}` } : {}),
+    })[0]
   if (!model) return unavailable({ code: "model-unavailable" })
   const args = [
     "--mode",

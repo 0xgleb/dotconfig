@@ -20,7 +20,7 @@ const registered = () => ({
   kind: "registered" as const,
   role: "worker" as const,
   capabilities: {
-    model: "openai-codex/gpt-6.2-sol",
+    model: "openai-codex/gpt-6.3-astra",
     reasoning: "medium" as const,
     tools: ["read", "grep", "workflow_audit"],
   },
