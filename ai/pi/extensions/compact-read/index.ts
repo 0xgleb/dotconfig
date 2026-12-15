@@ -47,7 +47,7 @@ export default function compactRead(pi: ExtensionAPI): void {
   delete process.env[HOST_MIGRATION_DISCLOSURE_ENV]
   pi.on("session_start", (event, ctx) => {
     if (event.reason === "startup" && ctx.mode === "tui") {
-      ctx.ui.setToolsExpanded(replacingHost ? toolsExpanded === "1" : true)
+      ctx.ui.setToolsExpanded(replacingHost ? toolsExpanded === "1" : false)
     }
   })
 

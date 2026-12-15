@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import compactRead from "../pi/extensions/compact-read/index.ts"
 
-test("compact read expands at initial startup but preserves disclosure on reload", () => {
+test("compact read starts collapsed at initial startup and preserves disclosure on reload", () => {
   const handlers = new Map<string, unknown>()
   Reflect.apply(compactRead, undefined, [
     {
@@ -15,7 +15,7 @@ test("compact read expands at initial startup but preserves disclosure on reload
   ])
   const start = handlers.get("session_start")
   assert.ok(typeof start === "function")
-  let expanded = false
+  let expanded = true
   const ctx = {
     mode: "tui",
     ui: {
@@ -25,7 +25,7 @@ test("compact read expands at initial startup but preserves disclosure on reload
     },
   }
   start({ reason: "startup" }, ctx)
-  assert.equal(expanded, true)
+  assert.equal(expanded, false)
   for (const reason of ["reload", "new", "resume", "fork"]) {
     for (const choice of [false, true]) {
       expanded = choice
