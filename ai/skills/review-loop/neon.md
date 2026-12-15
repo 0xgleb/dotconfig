@@ -11,17 +11,27 @@ AGY directly or substitute an Astra review.
 
 Include owned untracked files as additions in the patch and manifest. Encode as
 compact UTF-8 JSON with recursively sorted object keys, sorted file paths and
-sorted lane keys. Use lowercase hex SHA-256 digests. For fix checks append the
-finding's frozen array index to its label, even for identical titles.
+sorted lane keys. Use lowercase hex SHA-256 digests. Fix checks use
+`verify-fix:<frozen array index>` even for identical titles.
 
-In the shared panel workflow insert the following adapter after `args`. Bind
-`revision` from the frozen manifest. Replace `agent(prompt, options)` for
-`review:` lanes with `neonLane(prompt, options, revision)`. Make the same
-replacement for all three independent call sites in `review-delta` (fix checks,
-sweep and Markdown). Keep their prompts, schemas and lane keys. Set retries to
-zero. The adapter takes only the checkout root from the old routing options;
-model, tools and reasoning overrides do not cross into AGY. Use the standard
-Astra verification and synthesis steps; neither counts as independent coverage.
+Run `node <review-loop-directory>/pass.mjs` with JSON on stdin:
+`{pass, files, args}`. Use pass 1 through 4, counting failed attempts. Supply
+`files` as the complete nonempty array of absolute authorized scoped source and
+instruction paths, including owned new files. Exclude protected files. Supply
+the existing panel or delta arguments with `reviewSource` from step 2 in both
+modes. Only full passes include `lanes`. Use absolute artifact paths. The
+builder hashes the supplied files, patches, prompts, docs and templates and
+binds the exact lane set to the revision. It does not discover ownership.
+
+Save the output under the pass directory. Submit its `code` unchanged to
+`workflow` with zero retries, after authorization and operational AGY preflight.
+The adapter below routes independent calls to Neon; panel verification and
+synthesis remain Astra. Preserve the returned `receipts` even on incomplete
+coverage. Before acceptance refresh branch and parent SHAs, regenerate the
+patches and file list from current ownership, and run the builder again with
+these current inputs and the frozen `revision` as an additional top-level field.
+Require exit zero and equality with the workflow's returned revision. Never
+recheck stale snapshots instead of current sources.
 
 ```javascript
 const neonLane = async (brief, { cwd, label, schema }, revision) => {
