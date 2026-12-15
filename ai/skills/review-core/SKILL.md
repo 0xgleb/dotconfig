@@ -181,13 +181,12 @@ Higher-level trigger checks are explicit:
 Every inspector lane uses authenticated `openai-codex/gpt-6.2-sol`, including
 Markdown critics. Inspector lanes never invoke an external model harness.
 
-For each **selected** inspector, write `$out_dir/prompt-<inspector>.txt` = the
-full body of its skill file (everything below the frontmatter, with `$ARGUMENTS`
-replaced by `{INSPECTOR_ARG}`) + the shared context block below + its mapping
-rule from the table. Only language-specific inspectors may return an empty
-findings list with `clean_reason` because their language is absent. Domain,
-architecture, test-acceptance and Markdown inspectors assess their content
-triggers; docs-only changes are not a language-absence exemption.
+For each **selected** inspector, write `$out_dir/prompt-<key>.txt` from the
+relevant sections of `ai/rules/<key>.md` + the shared context block below + its
+scope entry from `ai/rules/index.md`. Only language-specific inspectors may
+return an empty findings list with `clean_reason` because their language is
+absent. Domain, architecture, test-acceptance and Markdown inspectors assess
+their content triggers; docs-only changes are not a language-absence exemption.
 
 Shared context block (append to every inspector prompt):
 
@@ -208,13 +207,14 @@ findings alongside it. Do not report incomplete coverage only in clean_reason.
 
 ## 4. Assemble the lanes
 
-Build native reviewer lanes for the required focus prompts plus every selected
-inspector. Each native lane object is `{key, model, promptPath, diffPath}` and
-sets `model` to `openai-codex/gpt-6.2-sol`. The `markdown` inspector
-additionally requires `coverageFiles` as defined above; other full-document
-lanes may opt into the same coverage contract. Keep this inspector on the
-complete Markdown scope when code-focus lanes are chunked. Normally all lanes
-share `{DIFF_PATH}`; chunked runs differ as described below.
+Build native reviewer lanes using the shared prompt from step 2
+(`$out_dir/prompt-{key}.txt`) plus every selected inspector from step 3. Each
+native lane object is `{key, model, promptPath, diffPath}` and sets `model` to
+`openai-codex/gpt-6.2-sol`. The `markdown` inspector additionally requires
+`coverageFiles` as defined above; other full-document lanes may opt into the
+same coverage contract. Keep this inspector on the complete Markdown scope when
+code-focus lanes are chunked. Normally all lanes share `{DIFF_PATH}`; chunked
+runs differ as described below.
 
 Assemble only native Pi lanes using the current authenticated model. Do not add
 external-command model lanes.
@@ -224,11 +224,14 @@ external-command model lanes.
 Size the native panel to the diff so each pass stays affordable. Inspectors
 selected in step 3 are always included.
 
-- **< 50 changed lines:** goal-evaluation and error-handling focus lanes plus
-  selected inspectors.
-- **50-500 changed lines:** all native focus lanes and selected inspectors.
-- **> 500 lines or security-sensitive paths:** all native focus lanes and every
-  applicable inspector.
+- **< 50 changed lines:** one shared `review` lane
+  (`$out_dir/prompt-review.txt`, covering goal evaluation, error handling, and
+  correctness) plus all selected inspectors from step 3.
+- **50-500 changed lines:** the shared `review` lane (covering goal evaluation,
+  error handling, correctness, ordering, and tests) plus all selected inspectors
+  from step 3.
+- **> 500 lines or security-sensitive paths:** the shared `review` lane plus
+  every applicable inspector from `ai/rules/index.md`.
 
 Security-sensitive paths force the full panel regardless of size. Drop lanes by
 omitting their objects from the `lanes` array.
