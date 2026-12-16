@@ -2652,7 +2652,12 @@ const classifiedWorkflows = (
     if (goalState?.status !== "active") return
     const reply =
       settledReply?.goal === goalState && goalState.held
-        ? { text: settledReply.text, reason: goalState.lastReason }
+        ? {
+            text: settledReply.text,
+            ...(goalState.lastReason !== undefined
+              ? { reason: goalState.lastReason }
+              : {}),
+          }
         : undefined
     settledReply = undefined
     if (goalState.held && !reply) {
