@@ -61,9 +61,11 @@ export const runtimeProactiveHandoverContext = (
 }
 
 export interface RuntimeProjectPolicyContext {
+  /** Exact repository instruction path attested by the host. */
   readonly sourcePath: string
+  /** SHA-256 of the complete loaded text, including restrictions. */
   readonly policySha256: string
-  readonly validatedChangesMustBeCommittedAndPushed: true
+  /** Source evidence only, not a precomputed grant for any operation. */
   readonly policyText: string
 }
 
@@ -382,117 +384,6 @@ const loadedProjectInstructionBlocks = (
   return inProjectContext || active ? [] : blocks
 }
 
-const visibleHtmlCommentText = (
-  line: string,
-  inComment: boolean,
-): { readonly text: string; readonly inComment: boolean } => {
-  let text = ""
-  let cursor = 0
-  let hidden = inComment
-  while (cursor < line.length) {
-    if (hidden) {
-      const end = line.indexOf("-->", cursor)
-      if (end < 0) return { text, inComment: true }
-      hidden = false
-      cursor = end + 3
-      continue
-    }
-    const start = line.indexOf("<!--", cursor)
-    if (start < 0) return { text: text + line.slice(cursor), inComment: false }
-    text += line.slice(cursor, start)
-    hidden = true
-    cursor = start + 4
-  }
-  return { text, inComment: hidden }
-}
-
-const agentDeliverySection = (content: string): string | undefined => {
-  const selected: string[] = []
-  const paragraphs: string[][] = []
-  let paragraph: string[] = []
-  let selectedLength = 0
-  let deliveryLevel: number | undefined
-  let fence: { readonly marker: "`" | "~"; readonly length: number } | undefined
-  let inHtmlComment = false
-  const finishParagraph = (): void => {
-    if (paragraph.length > 0) paragraphs.push(paragraph)
-    paragraph = []
-  }
-  const select = (line: string): boolean => {
-    selected.push(line)
-    selectedLength += line.length + (selected.length > 1 ? 1 : 0)
-    return selectedLength <= 16_000
-  }
-
-  for (const line of content.split("\n")) {
-    if (fence) {
-      const closing = /^( {0,3})(`+|~+)[ \t]*$/.exec(line)
-      if (
-        closing?.[2]?.[0] === fence.marker &&
-        closing[2].length >= fence.length
-      )
-        fence = undefined
-      if (deliveryLevel !== undefined && !select(line)) return undefined
-      continue
-    }
-    const commentLine = inHtmlComment || line.includes("<!--")
-    const visible = visibleHtmlCommentText(line, inHtmlComment)
-    inHtmlComment = visible.inComment
-    const visibleLine = visible.text
-    if (commentLine && visibleLine.trim()) return undefined
-    if (
-      /^( {0,3})<(?:\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t/>]|$)|\?|![A-Z]|!\[CDATA\[)/i.test(
-        visibleLine,
-      )
-    )
-      return undefined
-    const opening = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(visibleLine)
-    if (
-      opening?.[2] &&
-      !(opening[2][0] === "`" && (opening[3] ?? "").includes("`"))
-    ) {
-      finishParagraph()
-      fence = {
-        marker: opening[2][0] as "`" | "~",
-        length: opening[2].length,
-      }
-      if (deliveryLevel !== undefined && !select(line)) return undefined
-      continue
-    }
-    const heading = /^( {0,3})(#{1,6})(?:[ \t]+(.*)|[ \t]*)$/.exec(visibleLine)
-    if (heading?.[2]) {
-      finishParagraph()
-      const level = heading[2].length
-      const title = (heading[3] ?? "").replace(/[ \t]+#+[ \t]*$/, "").trim()
-      if (deliveryLevel !== undefined && level <= deliveryLevel) break
-      if (deliveryLevel === undefined && /^Agent Delivery$/i.test(title))
-        deliveryLevel = level
-    }
-    if (deliveryLevel === undefined) continue
-    if (!select(line)) return undefined
-    if (heading) continue
-    const prose = visibleLine.trim()
-    if (prose) paragraph.push(prose)
-    else finishParagraph()
-  }
-  finishParagraph()
-  if (
-    deliveryLevel === undefined ||
-    selected.length === 0 ||
-    fence ||
-    inHtmlComment
-  )
-    return undefined
-  const requiredPolicy =
-    "Validated changes in this repository must be committed and pushed on the active feature branch unless the user explicitly says not to publish them. Committing and pushing are routine completion steps here; do not stop to hand them back to the user or request redundant authorization."
-  const hasPositivePolicyParagraph = paragraphs.some(lines => {
-    const normalized = lines.join(" ").replace(/\s+/g, " ").trim()
-    const prose = normalized.replace(/^(?:[-*+]|\d+[.)])[ \t]+/, "")
-    return prose === requiredPolicy
-  })
-  return hasPositivePolicyParagraph ? selected.join("\n") : undefined
-}
-
 export const runtimeProjectPolicyContext = (
   systemPrompt: string,
   projectContexts: {
@@ -502,9 +393,9 @@ export const runtimeProjectPolicyContext = (
   },
 ): RuntimeProjectPolicyContext | undefined => {
   const projects = [
-    projectContexts.runtimeCommandProjectContext?.project,
-    projectContexts.runtimeTargetProjectContext?.project,
-    projectContexts.runtimeProjectContext,
+    projectContexts.runtimeTargetProjectContext?.project ??
+      projectContexts.runtimeCommandProjectContext?.project ??
+      projectContexts.runtimeProjectContext,
   ]
   const sourcePaths = new Set(
     projects.flatMap(project => {
@@ -514,18 +405,16 @@ export const runtimeProjectPolicyContext = (
       return roots.map(root => `${root.replace(/\/$/, "")}/AGENTS.md`)
     }),
   )
-  for (const block of loadedProjectInstructionBlocks(systemPrompt)) {
-    if (!sourcePaths.has(block.sourcePath)) continue
-    const policyText = agentDeliverySection(block.content)
-    if (!policyText) continue
-    return {
-      sourcePath: block.sourcePath,
-      policySha256: createHash("sha256").update(policyText).digest("hex"),
-      validatedChangesMustBeCommittedAndPushed: true,
-      policyText,
-    }
+  const matches = loadedProjectInstructionBlocks(systemPrompt).filter(block =>
+    sourcePaths.has(block.sourcePath),
+  )
+  const [block] = matches
+  if (matches.length !== 1 || !block?.content.trim()) return undefined
+  return {
+    sourcePath: block.sourcePath,
+    policySha256: createHash("sha256").update(block.content).digest("hex"),
+    policyText: block.content,
   }
-  return undefined
 }
 
 export const boundedProjectInstructions = (
@@ -536,8 +425,8 @@ export const boundedProjectInstructions = (
   const blocks = loadedProjectInstructionBlocks(systemPrompt)
   const appendixBody = blocks.map(block => block.wrapped).join("\n")
   const appendix = `\n\nSOURCE-FIXED COMPLETE PROJECT INSTRUCTION BLOCKS\n${appendixBody}`
-  if (!appendixBody || appendix.length >= maxCharacters)
-    return systemPrompt.slice(0, maxCharacters)
+  if (!appendixBody) return systemPrompt.slice(0, maxCharacters)
+  if (appendix.length >= maxCharacters) return appendix
   return `${systemPrompt.slice(0, maxCharacters - appendix.length)}${appendix}`
 }
 
@@ -560,7 +449,7 @@ ${request.intent.length > 0 ? request.intent.map(item => `- ${item}`).join("\n")
 LOADED PROJECT INSTRUCTIONS:
 ${request.projectInstructions || "No project instructions were loaded."}
 
-VERIFIED RUNTIME PROJECT POLICY CONTEXT (source-fixed only from the complete unfenced Agent Delivery section of the exact repository AGENTS.md; when present it is standing authority subject to every retained constraint and newer human cancellation):
+VERIFIED RUNTIME PROJECT POLICY CONTEXT (only source identity and complete contents of the applicable repository AGENTS.md are verified. Apply operative rules, not examples, code, quotes, comments or unrelated projects. Respect constraints and newer human direction):
 ${request.runtimeProjectPolicyContext ? JSON.stringify(request.runtimeProjectPolicyContext, null, 2) : "No exact repository delivery policy context was verified."}
 
 VERIFIED RUNTIME PROJECT CONTEXT (extension-computed; authoritative for cwd and Git boundaries):

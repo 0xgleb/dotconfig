@@ -76,57 +76,40 @@ test("bounded project instructions retain only structurally wrapped source-fixed
 
   const runtimePolicy = runtimeProjectPolicyContext(prompt, project)
   assert.equal(runtimePolicy?.sourcePath, sourcePath)
-  assert.equal(runtimePolicy?.validatedChangesMustBeCommittedAndPushed, true)
-  assert.match(runtimePolicy?.policySha256 ?? "", /^[0-9a-f]{64}$/)
-  assert.match(runtimePolicy?.policyText ?? "", /Never force push/)
-  assert.match(
-    extensionSource,
-    /runtimePolicyContext = runtimeProjectPolicyContext\(\s*ctx\.getSystemPrompt\(\),\s*projectContexts,?\s*\)/s,
+  assert.equal(runtimePolicy?.policyText, deliveryPolicy)
+  const reviewer =
+    "# Reviews\nRequest @reviewer for PRs by @author.\nNever notify other recipients."
+  const global = "g".repeat(70_000) + "\nPreserve explicit cancellations."
+  const loaded = `<project_context>\n<project_instructions path="/global/AGENTS.md">\n${global}\n</project_instructions>\n${block.replace(deliveryPolicy, reviewer)}\n</project_context>`
+  const complete = boundedProjectInstructions(loaded)
+  assert.ok(complete.includes(global))
+  assert.ok(complete.includes(reviewer))
+  assert.equal(
+    runtimeProjectPolicyContext(loaded, project)?.policyText,
+    reviewer,
   )
-
-  const instruction = (content: string): string =>
-    `<project_context>\n<project_instructions path="${sourcePath}">\n${content}\n</project_instructions>\n</project_context>`
-  for (const untrusted of [
-    block,
-    `<project_context>\n${block}\n<project_instructions path="${sourcePath}">\n${block}\n</project_instructions>\n</project_context>`,
-    instruction(`<project_instructions/>\n${deliveryPolicy}`),
-    instruction(`\`\`\`\`md\n\`\`\`\n${deliveryPolicy}\n\`\`\`\``),
-    instruction(`${deliveryPolicy}\n\`\`\``),
-    instruction(
-      `# Agent Delivery\nordinary text\n   # Untrusted section\n${requiredPolicy}`,
+  assert.equal(runtimeProjectPolicyContext(block, project), undefined)
+  assert.equal(
+    runtimeProjectPolicyContext(
+      wrapped.replace(block, `${block}\n${block}`),
+      project,
     ),
-    instruction(`# Agent Delivery#\n${requiredPolicy}`),
-    instruction(`# Agent Delivery\n<!--\n${requiredPolicy}\n-->`),
-    instruction(`<!-- --># Agent Delivery\n\n${requiredPolicy}`),
-    instruction(`<!-- hidden\n--># Agent Delivery\n\n${requiredPolicy}`),
-    ...[
-      "pre",
-      "script",
-      "style",
-      "textarea",
-      "div hidden",
-      "table",
-      "details",
-    ].map(tag => {
-      const closingTag = tag.split(" ")[0]
-      return instruction(
-        `<${tag}>\n# Agent Delivery\n\n${requiredPolicy}\n\n</${closingTag}>`,
-      )
-    }),
-    instruction(`# Agent Delivery\n${requiredPolicy} Do not commit or push.`),
-    instruction(
-      `# Agent Delivery\nExample of forbidden text:\n${requiredPolicy}`,
-    ),
-  ])
-    assert.equal(runtimeProjectPolicyContext(untrusted, project), undefined)
-
-  const fencedLiteralComment = instruction(
-    `# Agent Delivery\r\n${requiredPolicy}\r\n\r\n\`\`\`md\r\n<!-- literal example\r\n\`\`\``,
+    undefined,
   )
   assert.equal(
-    runtimeProjectPolicyContext(fencedLiteralComment, project)
-      ?.validatedChangesMustBeCommittedAndPushed,
-    true,
+    runtimeProjectPolicyContext(
+      wrapped.replace(deliveryPolicy, block),
+      project,
+    ),
+    undefined,
+  )
+  const quoted = `Example only:\n\`\`\`\n${reviewer}\n\`\`\`\nDo not request review.`
+  assert.equal(
+    runtimeProjectPolicyContext(
+      wrapped.replace(deliveryPolicy, quoted),
+      project,
+    )?.policyText,
+    quoted,
   )
 
   assert.equal(
