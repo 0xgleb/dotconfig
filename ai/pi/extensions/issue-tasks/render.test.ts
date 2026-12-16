@@ -109,7 +109,7 @@ const render = (
     readonly state?: Record<string, unknown>
     readonly theme?: typeof plainTheme
   } = {},
-) => {
+): string => {
   assert.ok(tool.renderResult, "Task results need a registered SDK renderer")
   const width = options.width ?? 100
   const details: TaskToolDetails = {
@@ -450,7 +450,7 @@ test("compact rows truncate visibly without wrapping at narrow widths and apply 
   }
 
   for (const width of [36, 48, 80]) {
-    const lines = render(outcome, { width }).split("\n")
+    const lines: string[] = render(outcome, { width }).split("\n")
     // Header + counts + 3 single-line tasks (+ optional expand hint when blocker truncated)
     const taskRows = lines.slice(2, 5)
     assert.equal(taskRows.length, 3)
@@ -544,16 +544,14 @@ test("completed result suppresses call preview via shared renderer state while p
       details: {
         outcome: {
           kind: "next_progress",
-          progress: { stage: "read", reads: 1 },
+          progress: { stage: "tasks", reads: 1 },
         },
         output: "complete",
       },
     },
     { expanded: false, isPartial: true },
     plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
-    { args, state: sharedState, toolCallId: "c1" } as Parameters<
-      NonNullable<typeof tool.renderResult>
-    >[3],
+    { ...renderContext("c1"), args, state: sharedState, isPartial: true },
   )
   assert.match(callPartial.render(80).join("\n"), /Duplicate preview check/)
 
@@ -603,9 +601,7 @@ test("completed result suppresses call preview via shared renderer state while p
     },
     { expanded: false, isPartial: false },
     plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
-    { args, state: sharedState, toolCallId: "c1" } as Parameters<
-      NonNullable<typeof tool.renderResult>
-    >[3],
+    { ...renderContext("c1"), args, state: sharedState },
   )
   assert.deepEqual(callFinal.render(80), [])
   assert.match(resultFinal.render(80).join("\n"), /\+ Duplicate preview check/)
@@ -633,6 +629,36 @@ test("saved local writes keep remote failures and retry warnings visible", () =>
   const expanded = render(outcome, { expanded: true })
   assert.match(expanded, /Saved locally/)
   assert.doesNotMatch(expanded, new RegExp(batchId))
+})
+
+test("host refusals and missing receipts identify the call without claiming a write", () => {
+  assert.ok(tool.renderResult)
+  for (const expanded of [false, true]) {
+    for (const blocked of [true, false]) {
+      const card = tool
+        .renderResult(
+          {
+            content: [{ type: "text", text: "Project access denied" }],
+            details: JSON.parse(
+              blocked ? '{"blockedBeforeExecution":true}' : "{}",
+            ),
+          },
+          { expanded, isPartial: false },
+          plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
+          {
+            ...renderContext("denial", expanded),
+            args: { action: "apply", issues: [issue] },
+            isError: true,
+          },
+        )
+        .render(56)
+        .join("\n")
+      assert.match(card, /apply.*dotconfig#228/)
+      assert.match(card, blocked ? /not run/i : /unconfirmed/i)
+      assert.match(card, /Project access denied/)
+      assert.doesNotMatch(card, /saved|unreadable/i)
+    }
+  }
 })
 
 test("historical blocker-only changes retain their saved receipt without inventing a status", () => {
@@ -682,7 +708,7 @@ test("an edited and completed task takes one row; malformed records stay bounded
       } as unknown as TaskExecutionOutcome,
       { expanded, width: 24 },
     )
-    assert.match(bad, /unreadable/)
+    assert.match(bad, /unconfirmed/)
     assert.doesNotMatch(bad, /payload/)
     assert.ok(bad.split("\n").length <= 2)
   }
@@ -954,11 +980,11 @@ test("real verified pickup receipts render, while missing or mismatched evidence
   malformed.result.observation.selected = null
   delete malformed.result.receipt.observed
   const text = render(malformed)
-  assert.match(text, /unreadable/i)
+  assert.match(text, /unconfirmed/i)
   assert.doesNotMatch(text, /Picked up|In progress verified/i)
   const stale = JSON.parse(JSON.stringify(valid))
   stale.result.receipt.observed.status.optionId = "other-status"
-  assert.match(render(stale), /unreadable/i)
+  assert.match(render(stale), /unconfirmed/i)
 })
 
 test("renderer escapes terminal controls and bounds long Unicode task names", () => {

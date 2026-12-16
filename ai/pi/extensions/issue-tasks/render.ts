@@ -1,4 +1,4 @@
-import type { Theme } from "@earendil-works/pi-coding-agent"
+import type { Theme, ToolRenderers } from "@earendil-works/pi-coding-agent"
 import {
   truncateToWidth,
   visibleWidth,
@@ -17,7 +17,7 @@ import {
   RevisionSchema,
   MutationBatchIdSchema,
 } from "./model.ts"
-import type { IssueTaskTool } from "./tool.ts"
+import type { TaskToolDetails } from "./tool.ts"
 import { GitHubUserSchema } from "./github-user.ts"
 import {
   GitHubInProgressTargetSchema,
@@ -312,7 +312,7 @@ type RenderProjection<Projection, _Live extends Projection> = Projection
 
 type DecodedDetails = RenderProjection<
   typeof DetailsSchema.Type,
-  import("./tool.ts").TaskToolDetails
+  TaskToolDetails
 >
 type SavedOutcome = Extract<DecodedOutcome, { readonly kind: "saved" }>
 
@@ -1688,8 +1688,61 @@ export const registerTaskPresentation = (
   })
 }
 
+type TaskResultRenderer = NonNullable<ToolRenderers["renderResult"]>
+
+const renderExternalResult = (
+  result: Parameters<TaskResultRenderer>[0],
+  context: Parameters<TaskResultRenderer>[3],
+  theme: Theme,
+  width: number,
+  expanded: boolean,
+  partial: boolean,
+): string[] => {
+  const args = record(context?.args)
+  const query = record(args?.query)
+  const targets = Array.isArray(args?.issues)
+    ? args.issues
+    : Array.isArray(args?.queries)
+      ? args.queries.map(row => record(row)?.issue)
+      : [args?.issue ?? query?.issue]
+  const target = targets
+    .filter(value => Either.isRight(decodeIssueReference(value)))
+    .map(issueLabel)
+  const scope = target.length
+    ? target.join(", ")
+    : typeof query?.repository === "string"
+      ? label(query.repository)
+      : ""
+  const action = typeof args?.action === "string" ? label(args.action) : "task"
+  const blocked = record(result.details)?.blockedBeforeExecution === true
+  const status = blocked
+    ? "Blocked - not run"
+    : partial
+      ? "In progress"
+      : "Result unconfirmed"
+  const lines = [
+    clampLine(theme.fg("warning", status), width),
+    clampLine(`${action} ${scope}`.trim(), width),
+  ]
+  const reason = result.content.find(part => part.type === "text")
+  if (
+    (blocked || context?.isError) &&
+    reason?.type === "text" &&
+    reason.text.trim() &&
+    !/^[\s]*[\[{]/.test(reason.text)
+  ) {
+    const text = label(reason.text)
+    lines.push(
+      ...(expanded ? wrapTextWithAnsi(text, width) : [clampLine(text, width)]),
+    )
+  } else if (!partial) {
+    lines.push(clampLine("Check /task-details", width))
+  }
+  return lines
+}
+
 export const taskRenderers: Required<
-  Pick<IssueTaskTool, "renderCall" | "renderResult">
+  Pick<ToolRenderers, "renderCall" | "renderResult">
 > = {
   renderCall: (args, theme, context) => {
     const state = cardState(context)
@@ -1714,9 +1767,13 @@ export const taskRenderers: Required<
       const lines: string[] = []
       if (Either.isLeft(decoded)) {
         lines.push(
-          clampLine(
-            renderHeader(theme, "unreadable details", "warning"),
+          ...renderExternalResult(
+            result,
+            context,
+            theme,
             width,
+            expanded,
+            isPartial,
           ),
         )
       } else {
