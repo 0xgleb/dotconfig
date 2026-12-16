@@ -190,6 +190,27 @@ const withStore = async (work: (store: SqliteTaskStore) => Promise<void>) => {
   }
 }
 
+test("scope excludes a suspended outcome before evaluating dependencies", async () => {
+  await withStore(async tasks => {
+    const source = ports([
+      projectPayload([
+        { number: 1, priority: 1, effort: 1 },
+        { number: 2, priority: 2, effort: 2 },
+      ]),
+    ])
+    const scoped = {
+      ...source,
+      tasks,
+      eligibility: () => (project: string, key: string) =>
+        project === "personal" && key === `${repository}#2`,
+    }
+    const observed = await run(createIssueNextReader(scoped).read(query))
+    assert.ok(observed.selection.kind === "selected")
+    assert.equal(observed.selection.issue.number, 2)
+    assert.ok(!source.calls.includes("issue:1"))
+  })
+})
+
 for (const mode of [undefined, "implementation"] as const) {
   test(`implementation next excludes In review before ranking: ${mode ?? "default"}`, async () => {
     await withStore(async tasks => {

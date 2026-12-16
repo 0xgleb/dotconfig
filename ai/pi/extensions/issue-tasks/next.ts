@@ -64,6 +64,11 @@ export type IssueNextObserver = (
 ) => Effect.Effect<void, IssueNextReadError>
 
 export interface IssueNextReaderOptions {
+  /** Snapshot session eligibility before scanning the project. */
+  readonly eligibility?: () => (
+    project: GitHubSchedulingProject,
+    issueKey: string,
+  ) => boolean
   readonly projects: GitHubProjectReader
   readonly github: Pick<GitHubIssueReader, "get">
   readonly tasks: Pick<TaskStore, "readTasks" | "readTask">
@@ -144,6 +149,7 @@ export const createIssueNextReader = (
 ): IssueNextReader => {
   const captured = Either.try({
     try: () => ({
+      eligibility: options.eligibility,
       project: options.projects.read,
       issue: options.github.get,
       pages: options.tasks.readTasks,
@@ -157,6 +163,7 @@ export const createIssueNextReader = (
       yield* Effect.yieldNow()
       const query = yield* decodeIssueNextQuery(input)
       const ports = yield* captured
+      const eligible = ports.eligibility?.()
       let reads = 0
       let taskCount = 0
       let relationCount = 0
@@ -448,6 +455,7 @@ export const createIssueNextReader = (
             return yield* Effect.fail(readError("inconsistent_readback"))
           issueIds.add(key)
           if (item.issue.repository !== query.repository) continue
+          if (eligible && !eligible(query.project, key)) continue
           if (item.status !== null && refineOptions.has(item.status)) continue
           if (
             query.mode !== "review" &&

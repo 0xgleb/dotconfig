@@ -5,7 +5,7 @@ import {
   createGitHubCliPickupClient,
   createGitHubCliProjectPlacement,
 } from "./github-cli.ts"
-import { createIssueNextReader } from "./next.ts"
+import { createIssueNextReader, type IssueNextReaderOptions } from "./next.ts"
 import { createIssueNextPicker } from "./pickup.ts"
 import { createIssueTaskReader } from "./issue-view.ts"
 import {
@@ -25,12 +25,19 @@ type HumanBacklog = Pick<
   "issueReader" | "nextPicker" | "placeAffected"
 >
 
-const githubBacklog = (cwd: string, tasks: TaskStore): HumanBacklog => {
+type Eligibility = NonNullable<IssueNextReaderOptions["eligibility"]>
+
+const githubBacklog = (
+  cwd: string,
+  tasks: TaskStore,
+  eligibility?: Eligibility,
+): HumanBacklog => {
   const github = createGitHubCliReader({ cwd })
   return {
     issueReader: createIssueTaskReader({ github, tasks }),
     nextPicker: createIssueNextPicker({
       reader: createIssueNextReader({
+        ...(eligibility ? { eligibility } : {}),
         projects: createGitHubCliProjectReader({ cwd }),
         github,
         tasks,
@@ -54,7 +61,13 @@ export interface NativeTaskToolOptions
     cwd: string,
   ) => Effect.Effect<TaskStore, TaskStoreError, Scope.Scope>
   /** Bind ticket lookup and pickup to the same plan source as the HUD. */
-  readonly backlog?: (cwd: string, tasks: TaskStore) => HumanBacklog
+  readonly backlog?: (
+    cwd: string,
+    tasks: TaskStore,
+    eligibility?: Eligibility,
+  ) => HumanBacklog
+  /** Read the active scope anew for each native pickup. */
+  readonly eligibility?: Eligibility
   /** Report release failures after draining active calls. */
   readonly onCloseFailure: (error: TaskStoreError) => Effect.Effect<void>
 }
@@ -67,6 +80,7 @@ export const acquireNativeTaskTool = (
     busyTimeoutMs,
     acquireStore,
     backlog = githubBacklog,
+    eligibility,
     cwd,
     contextForCall,
     renderOutput,
@@ -99,7 +113,7 @@ export const acquireNativeTaskTool = (
         }),
     )
     const tool = createTaskTool({
-      ...backlog(cwd, store),
+      ...backlog(cwd, store, eligibility),
       store,
       contextForCall,
       renderOutput,
