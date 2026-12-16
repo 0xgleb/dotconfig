@@ -81,9 +81,8 @@ stacks only if no one is actively using them, then preview the exact push refs.
 If another worker still needs a stack applied, leave it alone and use the
 independent-publication fallback if its checks are met.
 
-"Next revision" means revise the item under discussion. If that item is a
-proposal, present the full revised proposal after any correction. Do not apply
-it without explicit approval of that revision.
+"Next revision" means revise the item under discussion. Applying a revised
+proposal requires explicit approval of that revision.
 
 ## Execute corrections immediately
 
@@ -156,6 +155,17 @@ When explaining an interface, prefer a short typed signature in its native
 language if it conveys the contract more clearly than prose. Distinguish an
 existing signature from a proposed sketch. Use prose for what the types leave
 out, such as side effects or ordering guarantees.
+
+After feedback, discuss the changed points and their consequences. Refer to
+settled decisions by name. Restate the whole proposal only when requested or
+needed to understand the revision.
+
+For issues, proposals, goals and execution, derive acceptance criteria from the
+requested outcome and applicable constraints. Never invent requirements or treat
+agent suggestions as approved. Keep verification proportional to the decision or
+risk. Before requiring a check, confirm it is feasible and say how to run it. If
+a required check is unavailable, identify the specific gap and what the
+available evidence establishes.
 
 ## Effort estimates
 

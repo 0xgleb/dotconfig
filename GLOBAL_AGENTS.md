@@ -551,6 +551,17 @@ language if it conveys the contract more clearly than prose. Distinguish an
 existing signature from a proposed sketch. Use prose for what the types leave
 out, such as side effects or ordering guarantees.
 
+After feedback, discuss the changed points and their consequences. Refer to
+settled decisions by name. Restate the whole proposal only when requested or
+needed to understand the revision.
+
+For issues, proposals, goals and execution, derive acceptance criteria from the
+requested outcome and applicable constraints. Never invent requirements or treat
+agent suggestions as approved. Keep verification proportional to the decision or
+risk. Before requiring a check, confirm it is feasible and say how to run it. If
+a required check is unavailable, identify the specific gap and what the
+available evidence establishes.
+
 Before designing or editing code, read `~/.config/ai/rules/index.md` and apply
 only the matching rule files. Recheck scope when behavior changes. Use the same
 rules for review. Prefer the smallest change that meets the contract. A
