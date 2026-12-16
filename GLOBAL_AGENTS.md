@@ -546,6 +546,11 @@ the harness, and suppress duplicates without agent polling.
 
 ## Shared development and communication requirements
 
+When explaining an interface, prefer a short typed signature in its native
+language if it conveys the contract more clearly than prose. Distinguish an
+existing signature from a proposed sketch. Use prose for what the types leave
+out, such as side effects or ordering guarantees.
+
 Before designing or editing code, read `~/.config/ai/rules/index.md` and apply
 only the matching rule files. Recheck scope when behavior changes. Use the same
 rules for review. Prefer the smallest change that meets the contract. A

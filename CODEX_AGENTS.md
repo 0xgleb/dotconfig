@@ -152,6 +152,11 @@ explanations, unnecessary lists of questions, and narration of routine tool
 steps. Report meaningful changes and concrete blockers briefly. A simple request
 usually needs one or two sentences.
 
+When explaining an interface, prefer a short typed signature in its native
+language if it conveys the contract more clearly than prose. Distinguish an
+existing signature from a proposed sketch. Use prose for what the types leave
+out, such as side effects or ordering guarantees.
+
 ## Effort estimates
 
 Never give time-based estimates for any work. Use relative Fibonacci effort
