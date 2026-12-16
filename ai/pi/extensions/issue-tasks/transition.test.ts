@@ -351,7 +351,7 @@ test("duplicate persisted dependencies reject the batch without normalizing its 
   assert.deepEqual(state, before)
 })
 
-test("dependency rewrites validate the final atomic graph, not intermediate order", () => {
+test("dependency rewrites validate the final graph, not intermediate order", () => {
   const state: TaskSnapshot = {
     ...snapshot(),
     tasks: [current(a, t1, [t2]), current(b, t2)],

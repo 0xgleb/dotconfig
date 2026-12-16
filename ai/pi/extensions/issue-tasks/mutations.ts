@@ -348,10 +348,7 @@ export const decodeTaskMutationBatch = (
         "A task batch requires nonempty operations",
       )
     if (input.operations.length > MAX_TASK_MUTATIONS)
-      return yield* invalid(
-        "capacity",
-        "Too many operations in one atomic batch",
-      )
+      return yield* invalid("capacity", "Too many operations in one task batch")
 
     const scope = new Set(decodedScope.right.map(issueKey))
 
@@ -390,7 +387,7 @@ export const decodeTaskMutationBatch = (
       if (references > MAX_BATCH_REFERENCES || textSize > MAX_BATCH_TEXT)
         return yield* invalid(
           "capacity",
-          "Atomic task batch exceeds its aggregate reference or text budget",
+          "Task batch exceeds its aggregate reference or text budget",
         )
 
       operations.push(operation)
