@@ -140,6 +140,7 @@ import {
 } from "./token-cap.ts"
 import { activeSkillProcedures } from "./skill-context.ts"
 import { shouldDetachForegroundWorkflow } from "./foreground-detach.ts"
+import { registerWorkIntake } from "../issue-tasks/intake.ts"
 import {
   applyQuestionResolutionSnapshot,
   boundedConversationIntentEvidence,
@@ -2262,6 +2263,8 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     }
     probe.waiting = detachableForegroundWorkflow !== undefined
   })
+
+  registerWorkIntake(pi)
 
   pi.on("input", event => {
     const foregroundWorkflow = detachableForegroundWorkflow
