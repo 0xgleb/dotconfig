@@ -859,6 +859,14 @@ checklist example alone does not justify adding a layer or type.
 
 ### External communication and publication
 
+- Append `Reviewed by @0xgleb's clanker using <MODEL>` on its own final line to
+  every agent-authored GitHub comment, including inline findings and replies.
+  Substitute the actual model that authored the comment. Review-body attribution
+  does not replace comment-level attribution. When explicitly asked to submit
+  Gleb's own words verbatim, preserve them without adding a signature. A request
+  to address feedback does not make the resulting words Gleb's. Verify author
+  and model before correcting older comments; the shared account is not proof.
+
 - Use only the browser session assigned to the task. Never take over an
   application active in another browser session or accept a "Use here" takeover.
   Stop that interaction and report the conflict; keep tabs, authentication, and
