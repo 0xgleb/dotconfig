@@ -1,7 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { Cause, Effect, Either, Exit, Option, Scope } from "effect"
 import { acquireNativeTaskTool, type NativeTaskToolOptions } from "./native.ts"
-import type { TaskStoreError } from "./sqlite-store.ts"
+import type { TaskStoreError } from "./store.ts"
 import { acquireTaskHud, TaskHudError } from "./hud-controller.ts"
 import { TaskHostError } from "./tool.ts"
 

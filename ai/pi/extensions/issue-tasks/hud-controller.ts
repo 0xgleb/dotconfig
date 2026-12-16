@@ -10,7 +10,7 @@ import {
   type ConfirmedTaskHudFocus,
   type TaskHudView,
 } from "./hud.ts"
-import type { SqliteTaskStore } from "./sqlite-store.ts"
+import type { TaskStore } from "./store.ts"
 
 export class TaskHudError extends Data.TaggedError("TaskHudError")<{
   readonly code:
@@ -25,7 +25,7 @@ export class TaskHudError extends Data.TaggedError("TaskHudError")<{
 export interface TaskHudOptions {
   readonly pi: Pick<ExtensionAPI, "on">
   readonly ctx: ExtensionContext
-  readonly readProgress: SqliteTaskStore["readProgress"] | undefined
+  readonly readProgress: TaskStore["readProgress"] | undefined
   readonly isCurrent: () => boolean
   readonly claimPresentation: () => void
   readonly ownsPresentation: () => boolean
