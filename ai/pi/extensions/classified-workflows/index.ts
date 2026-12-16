@@ -2171,7 +2171,18 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     probe.waiting = detachableForegroundWorkflow !== undefined
   })
 
-  registerWorkIntake(pi)
+  registerWorkIntake(
+    pi,
+    () =>
+      workflowLifecycleActive &&
+      !manualReloadPending &&
+      !continuationPaused &&
+      !capabilityCircuit.open &&
+      goalState?.status !== "active" &&
+      loopState?.status !== "active" &&
+      Either.isRight(ownerAllowance.admit()) &&
+      pi.getActiveTools().includes("task"),
+  )
 
   pi.on("input", event => {
     const foregroundWorkflow = detachableForegroundWorkflow

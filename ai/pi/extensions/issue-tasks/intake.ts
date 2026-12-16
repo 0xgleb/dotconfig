@@ -1,5 +1,9 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
-import { Either, Schema } from "effect"
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent"
+import { Either, Option, Schema } from "effect"
+import { configuredTaskProject } from "./github-project-read.ts"
 import { decodeIssueRepository, decodeIssueReference } from "./identity.ts"
 
 const entryType = "issue-tasks.scope"
@@ -80,7 +84,47 @@ const describe = (state: Scope) =>
 const usage =
   "/work status | interactive | research REQUEST | autonomous OWNER/REPO | suspend/resume project NAME, workstream OWNER/REPO or outcome OWNER/REPO#N"
 
-export const registerWorkIntake = (pi: ExtensionAPI): void => {
+export const registerWorkIntake = (
+  pi: ExtensionAPI,
+  admit: () => boolean = () => false,
+): void => {
+  let queued = false
+  const dispatch = (ctx: ExtensionContext, state: Scope) => {
+    if (
+      !queued ||
+      !ctx.isIdle() ||
+      ctx.hasPendingMessages() ||
+      !admit() ||
+      state.mode._tag !== "autonomous"
+    )
+      return
+    const repo = state.mode.repository
+    const binding = configuredTaskProject(repo)
+    if (Either.isLeft(binding) || Option.isNone(binding.right)) {
+      queued = false
+      ctx.ui.notify(`No configured backlog for ${repo}.`, "warning")
+      return
+    }
+    const project = binding.right.value.project
+    if (
+      state.suspended.includes(`project ${project}`) ||
+      state.suspended.includes(`workstream ${repo}`)
+    )
+      return
+    queued = false
+    pi.sendMessage(
+      {
+        customType: "issue-tasks.pickup",
+        content: `Autonomous pickup for ${repo}: use task next with ${JSON.stringify({ repository: repo, project })}. Only work on a verified selection within existing authority. Stop on no selection, uncertainty or a blocker.`,
+        display: true,
+      },
+      { triggerTurn: true, deliverAs: "followUp" },
+    )
+  }
+
+  pi.on("session_shutdown", () => {
+    queued = false
+  })
   pi.registerCommand("work", {
     description: usage,
     handler: async (args, ctx) => {
@@ -109,6 +153,7 @@ export const registerWorkIntake = (pi: ExtensionAPI): void => {
             "Start a research pool when the current run has settled.",
             "warning",
           )
+        queued = false
         pi.appendEntry(entryType, { ...current, mode: { _tag: "research" } })
         pi.sendUserMessage(text.slice(command.length).trim(), {
           deliverAs: "followUp",
@@ -125,12 +170,20 @@ export const registerWorkIntake = (pi: ExtensionAPI): void => {
       } else return ctx.ui.notify(usage, "warning")
       pi.appendEntry(entryType, next)
       ctx.ui.notify(describe(next), "info")
+      if (command === "autonomous") queued = true
+      if (command === "interactive") queued = false
+      dispatch(ctx, next)
     },
   })
 
-  pi.on("agent_settled", (_event, ctx) => {
+  pi.on("agent_settled", (event, ctx) => {
     const current = load(ctx.sessionManager.getBranch())
-    if (current?.mode._tag !== "research" || ctx.hasPendingMessages()) return
-    pi.appendEntry(entryType, { ...current, mode: { _tag: "interactive" } })
+    if (event.aborted) queued = false
+    if (!current || ctx.hasPendingMessages()) return
+    if (current.mode._tag === "research") {
+      pi.appendEntry(entryType, { ...current, mode: { _tag: "interactive" } })
+      return
+    }
+    dispatch(ctx, current)
   })
 }
