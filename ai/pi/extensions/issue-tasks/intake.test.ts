@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { registerWorkIntake, pickupScope } from "./intake.ts"
+import { nativeNextResult } from "./test-fixtures/next-result.ts"
 
 const fixture = (admit: (() => boolean) | null = () => true) => {
   const sent: unknown[] = []
@@ -9,6 +10,12 @@ const fixture = (admit: (() => boolean) | null = () => true) => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>()
   const entries: unknown[] = []
   const host = {
+    events: {
+      on: (name: string, handler: (data: unknown) => void) => {
+        handlers.set(name, handler)
+        return () => handlers.delete(name)
+      },
+    },
     appendEntry: (customType: string, data: unknown) =>
       entries.push({ type: "custom", customType, data }),
     on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) =>
@@ -33,6 +40,55 @@ const fixture = (admit: (() => boolean) | null = () => true) => {
     handlers.get(name)?.(value, ctx)
   return { emit, sent, messages, entries, ctx }
 }
+
+test("only fresh autonomous pickup within live scope admits continuation", async () => {
+  let active = true
+  const { emit, entries } = fixture(() => active)
+  const { issue, args, details } = await nativeNextResult(
+    7,
+    "implementation",
+    "0xgleb/dotconfig",
+  )
+  const probe = () => {
+    const request = { issue, approved: false }
+    emit("issue-tasks.continuation-probe", request)
+    return request.approved
+  }
+  const pick = (id: string) =>
+    entries.push(
+      {
+        type: "message",
+        message: {
+          role: "assistant",
+          content: [{ type: "toolCall", id, name: "task", arguments: args }],
+        },
+      },
+      {
+        type: "message",
+        message: {
+          role: "toolResult",
+          toolName: "task",
+          toolCallId: id,
+          details,
+        },
+      },
+    )
+  await emit("session_start", {})
+  pick("old")
+  await emit("work", "autonomous 0xgleb/dotconfig")
+  assert.equal(probe(), false)
+  pick("new")
+  assert.equal(probe(), true)
+  active = false
+  assert.equal(probe(), false)
+  active = true
+  await emit("work", "suspend outcome 0xgleb/dotconfig#7")
+  pick("paused")
+  assert.equal(probe(), false)
+  await emit("work", "interactive")
+  pick("manual")
+  assert.equal(probe(), false)
+})
 
 test("a host without a continuation guard cannot start autonomous work", async () => {
   const { emit, sent } = fixture(null)
