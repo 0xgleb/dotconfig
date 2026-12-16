@@ -326,6 +326,9 @@ in
       ".cursor/agent-env.sh".source = config.lib.file.mkOutOfStoreSymlink "${aiDir}/cursor/agent-env.sh";
       ".claude/CLAUDE.md".source = globalInstructions;
       ".claude/CLAUDE.md".force = true;
+      ".codex/AGENTS.md".source =
+        config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.config/CODEX_AGENTS.md";
+      ".codex/AGENTS.md".force = true;
       ".cursor/AGENTS.md".source = globalInstructions;
       ".cursor/AGENTS.md".force = true;
       ".cursor/CLAUDE.md".source = globalInstructions;
