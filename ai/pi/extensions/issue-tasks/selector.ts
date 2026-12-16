@@ -1,4 +1,5 @@
 import { Data, Effect, Either, Schema } from "effect"
+import { feedbackPolicy, type History } from "./feedback.ts"
 import {
   isFibonacciEffort,
   type FibonacciEffort,
@@ -45,13 +46,12 @@ export type IssueIneligibilityReason =
   | "unknown_blockers"
   | "blocked_dependencies"
   | "unknown_dependencies"
-  | "unranked"
 
 export type IssueSelectionAssessment =
   | {
       readonly kind: "eligible"
       readonly issue: IssueReference
-      readonly priority: IssuePriority
+
       readonly effort: FibonacciEffort
     }
   | {
@@ -98,6 +98,7 @@ export class IssueSelectionError extends Data.TaggedError(
  */
 export const selectIssueAssignment = (
   input: unknown,
+  history: History = new Map(),
 ): Effect.Effect<IssueAssignmentSelection, IssueSelectionError> =>
   Effect.gen(function* () {
     const candidates = yield* Either.try({
@@ -105,17 +106,14 @@ export const selectIssueAssignment = (
       catch: () => selectionError("invalid_input"),
     }).pipe(Either.flatMap(result => result))
     const assessments = Object.freeze(candidates.map(assessCandidate))
-    let selected: EligibleAssessment | undefined
-
-    for (const assessment of assessments) {
-      if (assessment.kind !== "eligible") continue
-      if (selected === undefined || compareCandidates(assessment, selected) < 0)
-        selected = assessment
-    }
-
-    return selected === undefined
-      ? Object.freeze({ kind: "none", assessments })
-      : Object.freeze({ kind: "selected", issue: selected.issue, assessments })
+    const [first, ...rest] = assessments.filter(row => row.kind === "eligible")
+    if (first === undefined) return Object.freeze({ kind: "none", assessments })
+    const selected = feedbackPolicy.select([first, ...rest], history)
+    return Object.freeze({
+      kind: "selected",
+      issue: selected.issue,
+      assessments,
+    })
   })
 
 const NumberInputSchema = Schema.Union(
@@ -154,11 +152,6 @@ interface ValidatedCandidate extends Omit<
   readonly priority: SelectionNumber<IssuePriority>
   readonly effort: SelectionNumber<FibonacciEffort>
 }
-
-type EligibleAssessment = Extract<
-  IssueSelectionAssessment,
-  { kind: "eligible" }
->
 
 const selectionError = (code: IssueSelectionError["code"]) =>
   new IssueSelectionError({
@@ -301,7 +294,7 @@ const decodeSnapshot = (
 const assessCandidate = (
   candidate: ValidatedCandidate,
 ): IssueSelectionAssessment => {
-  const { issue, priority, effort, eligibility } = candidate
+  const { issue, effort, eligibility } = candidate
   const reasons: IssueIneligibilityReason[] = []
 
   if (candidate.state === "closed") reasons.push("closed")
@@ -312,8 +305,7 @@ const assessCandidate = (
   if (eligibility.dependencies === "unknown")
     reasons.push("unknown_dependencies")
 
-  if (priority.kind === "unset" || reasons.length > 0) {
-    if (priority.kind === "unset") reasons.push("unranked")
+  if (reasons.length > 0) {
     return Object.freeze({
       kind: "ineligible",
       issue,
@@ -330,47 +322,7 @@ const assessCandidate = (
   return Object.freeze({
     kind: "eligible",
     issue,
-    priority: priority.value,
+
     effort: effort.value,
   })
-}
-
-const priorityDecimal = (priority: IssuePriority) => {
-  const text = String(priority)
-  const exponentIndex = text.indexOf("e")
-  const coefficient = exponentIndex < 0 ? text : text.slice(0, exponentIndex)
-  const exponent = exponentIndex < 0 ? 0 : Number(text.slice(exponentIndex + 1))
-  const decimalIndex = coefficient.indexOf(".")
-  const fractionDigits =
-    decimalIndex < 0 ? 0 : coefficient.length - decimalIndex - 1
-
-  return {
-    coefficient: BigInt(coefficient.replace(".", "")),
-    scale: fractionDigits - exponent,
-  }
-}
-
-const compareCandidates = (
-  left: EligibleAssessment,
-  right: EligibleAssessment,
-): number => {
-  const leftPriority = priorityDecimal(left.priority)
-  const rightPriority = priorityDecimal(right.priority)
-  const scale = Math.max(leftPriority.scale, rightPriority.scale)
-  const leftScore =
-    leftPriority.coefficient *
-    BigInt(left.effort) *
-    10n ** BigInt(scale - leftPriority.scale)
-  const rightScore =
-    rightPriority.coefficient *
-    BigInt(right.effort) *
-    10n ** BigInt(scale - rightPriority.scale)
-
-  if (leftScore !== rightScore) return leftScore < rightScore ? -1 : 1
-  if (left.priority !== right.priority)
-    return left.priority < right.priority ? -1 : 1
-  if (left.issue.repository !== right.issue.repository)
-    return left.issue.repository < right.issue.repository ? -1 : 1
-  if (left.issue.number === right.issue.number) return 0
-  return left.issue.number < right.issue.number ? -1 : 1
 }

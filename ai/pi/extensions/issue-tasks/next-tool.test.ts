@@ -15,7 +15,8 @@ import {
   ProjectItemIdSchema,
 } from "./github-project-read.ts"
 import { GitHubUserSchema } from "./github-user.ts"
-import { decodeIssueReference } from "./identity.ts"
+import { decodeIssueReference, issueKey } from "./identity.ts"
+import { nativeNextResult } from "./test-fixtures/next-result.ts"
 import type { IssueNextObservation } from "./next.ts"
 import type { IssueNextPicker, IssuePickupTrace } from "./pickup.ts"
 
@@ -64,7 +65,10 @@ const options = (picker: IssueNextPicker): TaskToolOptions => ({
   renderOutput: outcome => Effect.succeed(JSON.stringify(outcome)),
 })
 const context = {
-  sessionManager: { getSessionId: () => "actual-host-session" },
+  sessionManager: {
+    getSessionId: () => "actual-host-session",
+    getBranch: () => [],
+  },
 } as Parameters<IssueTaskTool["execute"]>[4]
 const args = (
   tool: IssueTaskTool,
@@ -77,21 +81,46 @@ const args = (
     arguments: input,
   })
 
-test("task guidance recommends integer Priority writes without rejecting fractional reads", () => {
+test("task next gives the picker service from confirmed session work", async () => {
+  const native = await nativeNextResult()
+  const messages = [
+    {
+      role: "assistant",
+      content: [
+        { type: "toolCall", name: "task", id: "pick", arguments: native.args },
+      ],
+    },
+    {
+      role: "toolResult",
+      toolName: "task",
+      toolCallId: "pick",
+      details: native.details,
+    },
+    { role: "assistant", content: [{ type: "text", text: "Result" }] },
+  ]
+  let turns: bigint | undefined
   const tool = createTaskTool(
     options({
-      next: () => Effect.succeed({ kind: "none", observation }),
+      next: (_query, _call, _trace, _observe, history) => {
+        turns = history?.get(issueKey(native.issue))?.turns
+        return Effect.succeed({ kind: "none", observation })
+      },
     }),
   )
-
-  assert.match(
-    tool.description,
-    /Use positive integers when writing GitHub Priority ranks/,
+  const host = {
+    sessionManager: {
+      getSessionId: () => "session",
+      getBranch: () => messages.map(message => ({ type: "message", message })),
+    },
+  } as unknown as typeof context
+  await tool.execute(
+    "next",
+    args(tool, native.args),
+    undefined,
+    undefined,
+    host,
   )
-  assert.match(
-    tool.description,
-    /accepts existing positive finite fractional priorities/,
-  )
+  assert.equal(turns, 1n)
 })
 
 test("actual SDK argument dispatch exposes native next and derives invocation from host", async () => {

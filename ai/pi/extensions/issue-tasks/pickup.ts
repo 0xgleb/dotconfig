@@ -13,6 +13,7 @@ import type {
   IssueNextReader,
 } from "./next.ts"
 import type { TaskNativeCall } from "./tool.ts"
+import type { History } from "./feedback.ts"
 
 export interface IssuePickupTarget {
   readonly issue: IssueReference
@@ -117,6 +118,7 @@ export interface IssueNextPicker {
     invocation: TaskNativeCall,
     onTrace?: (trace: IssuePickupTrace) => void,
     observe?: IssueNextObserver,
+    history?: History,
   ) => Effect.Effect<
     IssueNextPickResult,
     IssueNextReadFailure | IssuePickupReadError | IssueNextPickError
@@ -193,11 +195,17 @@ export const createIssueNextPicker = (options: {
     catch: () => pickError("unavailable"),
   })
 
-  const next: IssueNextPicker["next"] = (input, invocation, onTrace, observe) =>
+  const next: IssueNextPicker["next"] = (
+    input,
+    invocation,
+    onTrace,
+    observe,
+    history,
+  ) =>
     Effect.gen(function* () {
       yield* Effect.yieldNow()
       const ports = yield* captured
-      const observation = yield* ports.read(input, observe)
+      const observation = yield* ports.read(input, observe, history)
       const selected = observation.selected
       if (observation.selection.kind === "none") {
         if (selected !== null)

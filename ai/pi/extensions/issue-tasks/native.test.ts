@@ -86,9 +86,8 @@ const add = {
   operations: [{ op: "add", issue, key: "one", text: "Requirement" }],
 }
 const read = { action: "read", issue, page: { limit: 10 } }
-// Only getSessionId is consumed; other SDK capabilities are intentionally absent.
 const context = {
-  sessionManager: { getSessionId: () => "native-fixture" },
+  sessionManager: { getSessionId: () => "native-fixture", getBranch: () => [] },
 } as unknown as Parameters<IssueTaskTool["execute"]>[4]
 
 const invoke = (
