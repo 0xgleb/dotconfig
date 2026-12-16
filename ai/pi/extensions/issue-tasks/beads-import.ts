@@ -107,6 +107,20 @@ const validPlan = (
   return true
 }
 
+const locate = (workspace: WorkspaceContext) =>
+  Effect.gen(function* () {
+    if (workspace.backlog.agent !== "beads") return yield* failure("workspace")
+    const cwd = workspace.workspaceRoot
+    const where = yield* run(cwd, ["where", "--json"])
+    const db = yield* Schema.decodeUnknown(Schema.parseJson(location))(
+      where,
+    ).pipe(Effect.mapError(() => new MigrationError({ code: "workspace" })))
+    if (db.path !== join(cwd, ".beads")) return yield* failure("workspace")
+    return db
+  })
+
+export const beadsCli = { locate, run, status }
+
 /** Import a bounded dependency-closed plan into a quiescent workspace before cutover. */
 export const importBeadsPlan = (
   workspace: WorkspaceContext,
@@ -116,11 +130,7 @@ export const importBeadsPlan = (
     if (workspace.backlog.agent !== "beads") return yield* failure("workspace")
     if (!validPlan(workspace, steps)) return yield* failure("invalid_plan")
     const cwd = workspace.workspaceRoot
-    const where = yield* run(cwd, ["where", "--json"])
-    const db = yield* Schema.decodeUnknown(Schema.parseJson(location))(
-      where,
-    ).pipe(Effect.mapError(() => new MigrationError({ code: "workspace" })))
-    if (db.path !== join(cwd, ".beads")) return yield* failure("workspace")
+    const db = yield* locate(workspace)
     const key = (id: string) => `${db.prefix}-${id}`
     const rows = steps.map(step => ({
       id: key(step.task.id),

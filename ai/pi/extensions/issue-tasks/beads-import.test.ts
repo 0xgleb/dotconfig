@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import test from "node:test"
-import { Effect, Either, Schema } from "effect"
+import { Effect, Either, Option, Schema } from "effect"
+import { openBeadsTaskStore } from "./beads-store.ts"
 import { importBeadsPlan } from "./beads-import.ts"
 import { decodeIssueReference } from "./identity.ts"
 import { TaskIdSchema, type IssueTaskDetail } from "./model.ts"
@@ -86,6 +87,43 @@ test(
           await Effect.runPromise(importBeadsPlan(workspace, steps)),
           steps,
         )
+      const store = await Effect.runPromise(openBeadsTaskStore(workspace))
+      for (const step of steps)
+        assert.deepEqual(
+          await Effect.runPromise(store.readTask(issue, step.task.id)),
+          Option.some(step),
+        )
+      const progress = await Effect.runPromise(store.readProgress(issue))
+      assert.ok(Option.isSome(progress))
+      assert.equal(progress.value.currentTask?.status, "doing")
+      assert.equal(progress.value.counts.done, 1)
+      const pages = await Effect.runPromise(
+        store.readManyTasks([
+          { issue, page: { limit: 1 } },
+          { issue, page: { limit: 2 }, filter: { status: "done" } },
+        ]),
+      )
+      const cursor = pages[0]?.page?.next
+      assert.ok(cursor)
+      assert.deepEqual(pages[1]?.page?.tasks, [steps[0]?.task])
+      const tail = await Effect.runPromise(
+        store.readTasks(issue, { limit: 1, after: cursor }),
+      )
+      assert.ok(Option.isSome(tail))
+      assert.equal(tail.value.next, null)
+      assert.notEqual(tail.value.tasks[0]?.id, cursor)
+      const foreign = decodeIssueReference({
+        repository: "owner/foreign",
+        number: 12,
+      })
+      assert.ok(Either.isRight(foreign))
+      assert.ok(
+        Either.isLeft(
+          await Effect.runPromise(
+            Effect.either(store.readProgress(foreign.right)),
+          ),
+        ),
+      )
       const list = spawnSync("bd", ["list", "--all", "--json"], {
         cwd,
         encoding: "utf8",
