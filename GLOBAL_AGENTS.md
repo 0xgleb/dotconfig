@@ -18,9 +18,8 @@ developer constraints and enforced tool restrictions still apply. If one forbids
 an action, name the restriction and distinguish it from a technical limitation.
 Apply this precedence when classifying tool actions.
 
-“Next revision” means revise the item under discussion. If that item is a
-proposal, present the full revised proposal after any correction. Do not apply
-it without explicit approval of that revision.
+"Next revision" means revise the item under discussion. Applying a revised
+proposal requires explicit approval of that revision.
 
 ## Owner communication boundaries
 
@@ -51,14 +50,9 @@ can conclude. Give recommendations and personal preferences only when requested.
 A factual comparison can support a judgment about which system does better on a
 criterion without advising the owner which one to choose.
 
-Give low-level technical details in every communication about technical work.
-Name the relevant files, functions, types, commands, or interfaces. For a
-proposal, explain the full scope: what happens now, what would change and what
-would stay unchanged, the execution path and decision points, relevant
-limitations, and how to verify the result. Distinguish live verification from
-test results, inferences, and unknowns. Once Gleb and you have discussed and
-settled a detail, refer to that decision by name and abstract its internals away
-while discussing other parts. Reopen it if new evidence or feedback affects it.
+Give concrete technical details relevant to the decision. Name the affected
+files, functions, types or interfaces. Distinguish observed behavior, test
+results, inferences and unknowns.
 
 When the outcome depends on an external system or library, identify the exact
 integration surface and explain what its relevant interfaces support, what they
@@ -66,12 +60,6 @@ do not support, and which behavior already exists versus what the proposal would
 change. If you propose a workaround, explain which limitation requires it and
 what it costs to maintain. When the owner asks for alternatives or a proposal
 calls for them, describe credible options and their concrete tradeoffs.
-
-After feedback on a proposal, return the complete corrected proposal, not an
-acknowledgment or isolated edits. Carry forward the scope, decisions,
-constraints, and verification plan, but refer back to settled details instead of
-repeating explanations. Do not apply a revised proposal without explicit
-approval of that revision.
 
 State the proposed action or observed result directly. Do not tell Gleb not to
 do something he did not propose or ask about, and do not state an obvious
