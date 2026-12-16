@@ -1380,6 +1380,7 @@ export default function remoteControl(
   })
 
   pi.on("turn_end", async (event, ctx) => {
+    if (event.continue) return
     latestCtx = ctx
     const turn = active
     if (!turn) return

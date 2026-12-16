@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { createRoundReview, RoundDraft, roundPolicy } from "./round-verdict.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { basename, isAbsolute, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -712,8 +713,15 @@ const classify = async (
             "--thinking",
             "low",
             "--system-prompt",
-            CLASSIFIER_SYSTEM_PROMPT,
-            buildClassifierPrompt(request),
+            request.subject instanceof RoundDraft
+              ? roundPolicy
+              : CLASSIFIER_SYSTEM_PROMPT,
+            request.subject instanceof RoundDraft
+              ? request.subject.prompt(
+                  request.intent,
+                  request.projectInstructions,
+                )
+              : buildClassifierPrompt(request),
           ],
           ctx.cwd,
           controller.signal,
@@ -2507,6 +2515,64 @@ const classifiedWorkflows = (
         : { consecutiveBlockers: 0, open: false, updatedAt: now },
       latestCtx,
     )
+  })
+
+  let reviewRound = createRoundReview()
+  pi.on("agent_settled", () => {
+    reviewRound = createRoundReview()
+  })
+
+  pi.on("turn_end", async (event, ctx) => {
+    if (
+      !ctx.hasUI ||
+      event.outcome !== "completed" ||
+      event.continue ||
+      event.toolResults.length ||
+      event.message.role !== "assistant" ||
+      event.message.stopReason !== "stop" ||
+      event.context.pendingMessages.length ||
+      isLocalDispatchProvider(ctx.model?.provider)
+    )
+      return
+    const reply = transcriptMessage(event.message)?.text ?? ""
+    const signal = ctx.signal
+    const pending = () =>
+      !workflowLifecycleActive ||
+      manualReloadPending ||
+      continuationPaused ||
+      capabilityCircuit.open ||
+      Boolean(signal?.aborted) ||
+      ctx.hasPendingMessages()
+    const result = await reviewRound(
+      { id: event.messageEntryId, reply, pending },
+      draft =>
+        classifyWithActivity(
+          {
+            boundary: "return",
+            intent: visibleIntent(
+              pi,
+              ctx,
+              goalState?.status === "active" ? goalState.condition : undefined,
+              questionState,
+            ),
+            projectInstructions: projectInstructions(ctx),
+            subject: draft,
+          },
+          ctx,
+          signal,
+        ),
+    )
+    if (!result || pending()) return
+    if (result.kind !== "revise") {
+      ctx.ui.notify(
+        result.kind === "exhausted"
+          ? "Round review reached its two-correction limit."
+          : "Round review unavailable: no valid verdict.",
+        "warning",
+      )
+      return
+    }
+    return { entries: [...event.entries, result.entry], continue: true }
   })
 
   pi.on("agent_end", async (event, ctx) => {
