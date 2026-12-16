@@ -3999,7 +3999,7 @@ test("version-two history upgrades without losing registry data, history or old 
       const request = await run(
         registry.enqueue({
           project: "/fixture/project",
-          role: "worker",
+          role: "driver-worker",
           requesterId: "fixture-worker",
           text: "Keep unrelated registry data",
           now: 1_000,
