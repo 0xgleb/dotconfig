@@ -136,6 +136,7 @@ import {
 import { activeSkillProcedures } from "./skill-context.ts"
 import { shouldDetachForegroundWorkflow } from "./foreground-detach.ts"
 import { registerWorkIntake } from "../issue-tasks/intake.ts"
+import { registerUrgent } from "./urgent.ts"
 import {
   applyQuestionResolutionSnapshot,
   boundedConversationIntentEvidence,
@@ -1727,7 +1728,12 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   const runScheduledLoop = async (ctx: ExtensionContext): Promise<void> => {
     const active = loopState?.status === "active" ? loopState : undefined
     if (!workflowLifecycleActive || !active) return
-    if (!ctx.isIdle() || ctx.hasPendingMessages() || continuationPaused) {
+    if (
+      !ctx.isIdle() ||
+      ctx.hasPendingMessages() ||
+      continuationPaused ||
+      urgent.active()
+    ) {
       const now = Date.now()
       const scheduled = await Effect.runPromise(
         Effect.either(nextLoopRunAt(active, now)),
@@ -1912,6 +1918,11 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     }
 
     if (command.action === "clear") {
+      if (urgent.waiting()) {
+        urgent.cancelWaiting()
+        showGoalMessage("Cancelled queued temporary goal.")
+        return
+      }
       if (goalState?.status !== "active") {
         showGoalMessage("No active goal to clear.")
         return
@@ -1928,10 +1939,17 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       goalRunTokens = 0
       pi.appendEntry(GOAL_ENTRY, goalState)
       updateGoalStatus(ctx)
+      urgent.finish(ctx)
       showGoalMessage("Goal cleared.")
       return
     }
 
+    if (urgent.active()) {
+      showGoalMessage(
+        "Clear the temporary goal with /goal clear before replacing it.",
+      )
+      return
+    }
     if (!ctx.isIdle()) await ctx.waitForIdle()
     goalState = {
       status: "active",
@@ -2182,6 +2200,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       loopState?.status !== "active" &&
       Either.isRight(ownerAllowance.admit()) &&
       pi.getActiveTools().includes("task"),
+    () => urgent.active(),
   )
 
   pi.on("input", event => {
@@ -2360,6 +2379,27 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     pi.appendEntry(WORKFLOW_RUNTIME_ENTRY, workflowRuntime)
   })
 
+  const urgent = registerUrgent(pi, {
+    current: () => goalState,
+    admit: () =>
+      workflowLifecycleActive &&
+      !manualReloadPending &&
+      !continuationPaused &&
+      !capabilityCircuit.open &&
+      Either.isRight(ownerAllowance.admit()),
+    save: (goal, ctx, run) => {
+      goalState = goal
+      goalRunTokens = 0
+      pi.appendEntry(GOAL_ENTRY, goal)
+      updateGoalStatus(ctx)
+      if (run)
+        showGoalMessage(
+          `Temporary goal within existing authority:\n${goal.condition}`,
+          true,
+        )
+    },
+  })
+
   pi.on("session_shutdown", (_event, ctx) => {
     workflowLifecycleActive = false
     workflowSession.abort(new Error("Pi workflow session closed."))
@@ -2504,7 +2544,13 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   })
 
   pi.on("agent_settled", async (_event, ctx) => {
-    if (!workflowLifecycleActive || manualReloadPending) return
+    if (
+      !workflowLifecycleActive ||
+      manualReloadPending ||
+      _event.aborted ||
+      urgent.waiting()
+    )
+      return
     if (continuationPaused || capabilityCircuit.open) return
     if (goalState?.status !== "active") return
     if (goalEvaluating) return
@@ -2547,6 +2593,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     } else {
       showGoalMessage(`Goal ended: ${goalState.lastReason.slice(0, 320)}`)
     }
+    if (goalState.status !== "active") urgent.finish(ctx)
   })
 
   pi.on("tool_call", async (event: ToolCallEvent, ctx) => {
