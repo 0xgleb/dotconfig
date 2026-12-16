@@ -21,6 +21,13 @@ Apply this precedence when classifying tool actions.
 "Next revision" means revise the item under discussion. Applying a revised
 proposal requires explicit approval of that revision.
 
+A request to change an existing artifact is not a request for a proposal. Unless
+the owner explicitly requests local-only work, publish the change to its
+intended destination and verify it there. Making a GitHub issue compliant means
+updating the issue itself. Drafting and editorial review do not add an approval
+gate. A local file or link is not delivery. Preserve explicit approval
+requirements for protected actions.
+
 ## Owner communication boundaries
 
 - Never end a turn by announcing "next" or promising future work when an
@@ -41,6 +48,12 @@ proposal requires explicit approval of that revision.
   the work, act on it without replying merely to acknowledge it.
 
 ## Technical communication
+
+Never end a turn by saying an answer requires investigation while an authorized
+check is available. Investigate first. For a reported failure, inspect the
+relevant diagnostics and source. If evidence remains unavailable, identify the
+exact check, its result and what remains unknown. Distinguish a tool refusal
+before execution from a rejection by the target system.
 
 Answer the question asked. For factual questions, check accessible sources
 before replying. For comparisons, verify both sides against the relevant
@@ -478,6 +491,13 @@ invoked again, continue the current authorized task.
   merely because an ordinary command failed.
 
 ### External actions and execution guards
+
+- Run project commands by name in the project environment, for example
+  `bd ready` or `cargo test`. In Nushell use `^` only to disambiguate a shadowed
+  external command. Do not wrap routine commands in `direnv exec` or
+  `nix develop`, bind executables to Nix store paths or hard-code them.
+  Investigate missing tools as environment problems. Explicit environment setup
+  and tests of the loader itself are separate operations.
 
 - Routine GitHub issue creation within authorized planning scope does not need
   approval of exact phrasing. Check the complete payload for
