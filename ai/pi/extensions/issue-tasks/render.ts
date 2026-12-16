@@ -187,6 +187,8 @@ const PlacementSchema = Schema.Union(
   }),
 )
 const ChangedFieldSchema = Schema.Literal(
+  // Older receipts recorded blocker edits separately from status changes.
+  "blocker",
   "text",
   "dependsOn",
   "status",
@@ -305,7 +307,13 @@ const DetailsSchema = Schema.Struct({
 type DecodedTask = typeof TaskSchema.Type
 type DecodedPage = typeof PageSchema.Type
 type DecodedOutcome = typeof OutcomeSchema.Type
-type DecodedDetails = typeof DetailsSchema.Type
+// The replay projection can accept older shapes, but must cover every live result.
+type RenderProjection<Projection, _Live extends Projection> = Projection
+
+type DecodedDetails = RenderProjection<
+  typeof DetailsSchema.Type,
+  import("./tool.ts").TaskToolDetails
+>
 type SavedOutcome = Extract<DecodedOutcome, { readonly kind: "saved" }>
 
 interface TaskCardState {
@@ -822,7 +830,7 @@ interface ClassifiedSavedChange {
   readonly issue: IssueReference
   readonly id: string
   readonly revision: number | undefined
-  readonly fields: readonly ("text" | "dependsOn" | "status" | "issue")[]
+  readonly fields: typeof ChangedTaskSchema.Type.fields
   readonly kind: SavedChangeKind
   readonly displayTask: DecodedTask | undefined
 }

@@ -635,6 +635,28 @@ test("saved local writes keep remote failures and retry warnings visible", () =>
   assert.doesNotMatch(expanded, new RegExp(batchId))
 })
 
+test("historical blocker-only changes retain their saved receipt without inventing a status", () => {
+  const historical = JSON.parse(
+    JSON.stringify({
+      kind: "saved",
+      result: {
+        kind: "saved",
+        receipt: "committed",
+        batchId,
+        issues: [{ issue, revision: 3 }],
+        changed: [{ issue, id, revision: 3, fields: ["blocker"] }],
+        created: [],
+        eventCount: 1,
+      },
+    }),
+  )
+  for (const expanded of [false, true]) {
+    const card = render(historical, { expanded })
+    assert.match(card, /dotconfig#228/)
+    assert.doesNotMatch(card, /unreadable|marked done|marked blocked/i)
+  }
+})
+
 test("an edited and completed task takes one row; malformed records stay bounded", () => {
   const outcome: TaskExecutionOutcome = {
     kind: "saved",
