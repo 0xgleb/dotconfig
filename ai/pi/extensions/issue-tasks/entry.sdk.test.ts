@@ -22,7 +22,7 @@ const configuredSettings = JSON.parse(
   readFileSync(new URL("../../../pi.settings.json", import.meta.url), "utf8"),
 )
 
-test("actual SDK discovers the configured task tool and executes persisted task work", async () => {
+test("configured Pi exposes task history only; the dormant host still reopens plans", async () => {
   const packageRoot = getPackageDir()
   const loader = await import(
     pathToFileURL(join(packageRoot, "dist/core/extensions/loader.js")).href
@@ -69,20 +69,35 @@ test("actual SDK discovers the configured task tool and executes persisted task 
     )
 
     const extensionResources: readonly unknown[] = resources.extensions
-    const taskResource = extensionResources.find(
+    const taskResources = extensionResources.filter(
       (resource): resource is { path: string; enabled: boolean } =>
         typeof resource === "object" &&
         resource !== null &&
         "path" in resource &&
-        resource.path === join(extensionDirectory, "index.ts") &&
+        typeof resource.path === "string" &&
+        resource.path.startsWith(extensionDirectory) &&
         "enabled" in resource &&
         typeof resource.enabled === "boolean",
     )
 
-    assert.equal(taskResource?.enabled, true, "configured package exposes task")
-    assert.ok(taskResource)
+    const configured = await loader.loadExtensions(
+      taskResources
+        .filter(resource => resource.enabled)
+        .map(resource => resource.path),
+      root,
+      busModule.createEventBus(),
+      loader.createExtensionRuntime(),
+    )
+    assert.deepEqual(configured.errors, [])
+    assert.equal(configured.extensions.length, 1)
+    const history = configured.extensions[0]
+    assert.ok(history)
+    assert.ok(history.commands.has("task-details"))
+    assert.equal(history.tools.has("task"), false)
+    assert.equal(history.handlers.has("session_start"), false)
+
     const loaded = await loader.loadExtensions(
-      [taskResource.path],
+      [join(extensionDirectory, "index.ts")],
       root,
       busModule.createEventBus(),
       runtime,
