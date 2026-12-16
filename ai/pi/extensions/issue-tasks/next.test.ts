@@ -620,7 +620,11 @@ for (const [field, value, code] of [
         {
           sessionManager: {
             getSessionId: () => "test-session",
-            getBranch: () => [],
+            getBranch: (): ReturnType<
+              Parameters<
+                IssueTaskTool["execute"]
+              >[4]["sessionManager"]["getBranch"]
+            > => [],
           },
         } as Parameters<IssueTaskTool["execute"]>[4],
       )

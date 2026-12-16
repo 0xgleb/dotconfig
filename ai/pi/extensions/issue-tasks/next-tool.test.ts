@@ -67,7 +67,9 @@ const options = (picker: IssueNextPicker): TaskToolOptions => ({
 const context = {
   sessionManager: {
     getSessionId: () => "actual-host-session",
-    getBranch: () => [],
+    getBranch: (): ReturnType<
+      Parameters<IssueTaskTool["execute"]>[4]["sessionManager"]["getBranch"]
+    > => [],
   },
 } as Parameters<IssueTaskTool["execute"]>[4]
 const args = (
