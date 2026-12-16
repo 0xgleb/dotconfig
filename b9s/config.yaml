@@ -1,0 +1,4 @@
+ui:
+  columns:
+    assignee: show
+    dispatch: show
