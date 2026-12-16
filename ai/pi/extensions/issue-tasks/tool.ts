@@ -57,11 +57,11 @@ import {
   type TaskRequestDecodeError,
 } from "./request.ts"
 import type {
-  SqliteTaskStore,
+  TaskStore,
   TaskApplyContext,
   TaskApplyError,
   TaskApplyResult,
-} from "./sqlite-store.ts"
+} from "./store.ts"
 
 const IssueParameters = Type.Object(
   {
@@ -360,10 +360,10 @@ export interface TaskToolOptions {
   readonly nextPicker?: IssueNextPicker
   readonly issueReader?: IssueTaskReader
   readonly store: Pick<
-    SqliteTaskStore,
+    TaskStore,
     "apply" | "readTasks" | "readTask" | "readManyTasks"
   > &
-    Partial<Pick<SqliteTaskStore, "readProgress">>
+    Partial<Pick<TaskStore, "readProgress">>
   readonly contextForCall: (
     call: TaskNativeCall,
   ) => Effect.Effect<TaskApplyContext, TaskHostError>
@@ -374,7 +374,7 @@ export interface TaskToolOptions {
 export type IssueTaskTool = ToolDefinition<
   typeof TaskParameters,
   TaskToolDetails
-> & { readonly readProgress?: SqliteTaskStore["readProgress"] }
+> & { readonly readProgress?: TaskStore["readProgress"] }
 
 type TaskFailure =
   | TaskRequestDecodeError

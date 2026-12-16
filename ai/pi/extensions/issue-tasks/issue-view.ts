@@ -25,7 +25,7 @@ import {
   type TaskReadQuery,
   type IssueTaskPageResult,
 } from "./model.ts"
-import type { SqliteTaskStore, TaskStoreError } from "./sqlite-store.ts"
+import type { TaskStore, TaskStoreError } from "./store.ts"
 
 export interface IssueTaskListQuery extends GitHubIssueListQuery {
   readonly tasks: { readonly limit: number; readonly filter?: TaskFilter }
@@ -52,7 +52,7 @@ export type IssueTaskReadFailure =
   IssueTaskReadError | GitHubReadError | PlanInputError | TaskStoreError
 export interface IssueTaskReaderOptions {
   readonly github: GitHubIssueReader
-  readonly tasks: Pick<SqliteTaskStore, "readManyTasks">
+  readonly tasks: Pick<TaskStore, "readManyTasks">
 }
 export interface IssueTaskReader {
   readonly list: (

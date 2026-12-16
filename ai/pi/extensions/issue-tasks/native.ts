@@ -11,8 +11,8 @@ import { createIssueTaskReader } from "./issue-view.ts"
 import {
   openSqliteTaskStore,
   type SqliteTaskStoreOptions,
-  type TaskStoreError,
 } from "./sqlite-store.ts"
+import type { TaskStore, TaskStoreError } from "./store.ts"
 import {
   createTaskTool,
   type IssueTaskTool,
@@ -20,11 +20,40 @@ import {
   type TaskExecutionOutcome,
 } from "./tool.ts"
 
+type HumanBacklog = Pick<
+  TaskToolOptions,
+  "issueReader" | "nextPicker" | "placeAffected"
+>
+
+const githubBacklog = (cwd: string, tasks: TaskStore): HumanBacklog => {
+  const github = createGitHubCliReader({ cwd })
+  return {
+    issueReader: createIssueTaskReader({ github, tasks }),
+    nextPicker: createIssueNextPicker({
+      reader: createIssueNextReader({
+        projects: createGitHubCliProjectReader({ cwd }),
+        github,
+        tasks,
+      }),
+      pickup: createGitHubCliPickupClient({ cwd }),
+    }),
+    placeAffected: createGitHubCliProjectPlacement({ cwd }).placeAffected,
+  }
+}
+
 export interface NativeTaskToolOptions
   extends
     Pick<SqliteTaskStoreOptions, "databasePath" | "busyTimeoutMs">,
     Pick<TaskToolOptions, "contextForCall" | "renderOutput"> {
+  /** Checkout that selects the session workspace. */
   readonly cwd: string
+  /** Scoped workspace store. Acquisition errors never select a different store. */
+  readonly acquireStore?: (
+    cwd: string,
+  ) => Effect.Effect<TaskStore, TaskStoreError, Scope.Scope>
+  /** Bind ticket lookup and pickup to the same plan source as the HUD. */
+  readonly backlog?: (cwd: string, tasks: TaskStore) => HumanBacklog
+  /** Report release failures after draining active calls. */
   readonly onCloseFailure: (error: TaskStoreError) => Effect.Effect<void>
 }
 
@@ -34,6 +63,8 @@ export const acquireNativeTaskTool = (
   const {
     databasePath,
     busyTimeoutMs,
+    acquireStore,
+    backlog = githubBacklog,
     cwd,
     contextForCall,
     renderOutput,
@@ -47,10 +78,11 @@ export const acquireNativeTaskTool = (
   return Effect.gen(function* () {
     yield* Effect.yieldNow()
 
-    const store = yield* Effect.acquireRelease(
-      openSqliteTaskStore(storeOptions),
-      acquired => acquired.close().pipe(Effect.catchAll(onCloseFailure)),
-    )
+    const store = yield* acquireStore
+      ? acquireStore(cwd)
+      : Effect.acquireRelease(openSqliteTaskStore(storeOptions), acquired =>
+          acquired.close().pipe(Effect.catchAll(onCloseFailure)),
+        )
 
     const running = new Set<ReturnType<IssueTaskTool["execute"]>>()
     const lifetime = yield* Effect.acquireRelease(
@@ -63,22 +95,9 @@ export const acquireNativeTaskTool = (
           )
         }),
     )
-    const github = createGitHubCliReader({ cwd })
-    const issueReader = createIssueTaskReader({ github, tasks: store })
-    const nextPicker = createIssueNextPicker({
-      reader: createIssueNextReader({
-        projects: createGitHubCliProjectReader({ cwd }),
-        github,
-        tasks: store,
-      }),
-      pickup: createGitHubCliPickupClient({ cwd }),
-    })
-    const placement = createGitHubCliProjectPlacement({ cwd })
     const tool = createTaskTool({
+      ...backlog(cwd, store),
       store,
-      issueReader,
-      nextPicker,
-      placeAffected: placement.placeAffected,
       contextForCall,
       renderOutput,
     })

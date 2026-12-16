@@ -3,7 +3,7 @@ import { dirname } from "node:path"
 import { Effect } from "effect"
 import type { NativeTaskHostOptions } from "./host.ts"
 import { TaskHostError, TaskOutputError } from "./tool.ts"
-import { TaskStoreError } from "./sqlite-store.ts"
+import { TaskStoreError } from "./store.ts"
 import type { TaskHudError } from "./hud-controller.ts"
 
 export type NativeTaskHostReport =
