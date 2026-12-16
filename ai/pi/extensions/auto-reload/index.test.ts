@@ -151,13 +151,10 @@ test("a failed command-boundary reload restores the pending retry", () => {
     handler,
     /if \(!pending\) pendingSince = Date\.now\(\)\s*pending = true/,
   )
-  assert.match(handler, /"reload:retrying"/)
-  assert.match(handler, /timer = setTimeout\(retryReload, IDLE_RETRY_MS\)/)
-  assert.match(
-    handler,
-    /catch \(error\) \{[\s\S]*?catch \{[\s\S]*?Stale extension runner/,
-  )
-  assert.match(handler, /reloadWhenIdle\(ctx\)\.catch\(\(\) => \{/)
+  const recovery = handler.slice(handler.indexOf("catch (error)"))
+  assert.doesNotMatch(recovery, /\bctx\.|reloadWhenIdle\(ctx\)/)
+  assert.match(recovery, /process\.stderr\.write/)
+  assert.match(recovery, /retrySessionReload\?\.\(\)/)
 })
 
 test("failed automatic reload schedules a bounded retry", () => {

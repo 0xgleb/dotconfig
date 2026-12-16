@@ -96,7 +96,7 @@ test("malformed newer resume state cannot hide an older valid pending marker", (
   )
 })
 
-test("managed reload resumes each interrupted generation before preserved follow-ups", () => {
+test("managed reload resumes interrupted generations only when input is clear", () => {
   const pendingResume = {
     type: "custom",
     customType: "auto-reload.preempted-generation",
@@ -120,7 +120,25 @@ test("managed reload resumes each interrupted generation before preserved follow
     requestedAt: 123,
     status: "pending",
   })
-  assert.equal(managedReloadDelivery("reload", [pendingResume], true), "resume")
+  assert.equal(
+    managedReloadDelivery("reload", [pendingResume], true),
+    "displayAndConsumeResume",
+  )
+  assert.equal(
+    managedReloadDelivery(
+      "reload",
+      [
+        pendingResume,
+        {
+          type: "custom",
+          customType: CONTINUATION_PAUSE_ENTRY,
+          data: { paused: true, updatedAt: 42 },
+        },
+      ],
+      false,
+    ),
+    "displayAndConsumeResume",
+  )
   assert.equal(
     managedReloadDelivery("reload", [pendingResume], false),
     "resume",
@@ -142,7 +160,7 @@ test("managed reload resumes each interrupted generation before preserved follow
           data: { requestedAt: 456, status: "pending" },
         },
       ],
-      true,
+      false,
     ),
     "resume",
     "a later reload gets exactly one new resume without replaying the old one",
@@ -206,10 +224,7 @@ test("reload does not duplicate a queued or unanswered managed continuation", ()
     data: { observedAt: 456 },
   }
   assert.equal(managedReloadDelivery("reload", [pendingTodo], true), "display")
-  assert.equal(
-    managedReloadDelivery("reload", [pendingTodo], false),
-    "followUp",
-  )
+  assert.equal(managedReloadDelivery("reload", [pendingTodo], false), "display")
   assert.equal(
     managedReloadDelivery("reload", [pendingTodo, priorReloadWake], false),
     "display",
@@ -329,7 +344,7 @@ test("malformed question items fail closed before reload continuation", () => {
   )
 })
 
-test("auto reload triggers turns for active work and blockers that the new generation may resolve", () => {
+test("auto reload requires unanswered input and active work for a follow-up", () => {
   const pendingTodo = {
     type: "custom",
     customType: "todo.state",
@@ -374,7 +389,40 @@ test("auto reload triggers turns for active work and blockers that the new gener
     data: { questions: [null] },
   }
   assert.equal(shouldDispatchReloadFollowUp("reload", []), false)
-  assert.equal(shouldDispatchReloadFollowUp("reload", [pendingTodo]), true)
+  assert.equal(shouldDispatchReloadFollowUp("reload", [pendingTodo]), false)
+  const input = {
+    type: "custom",
+    customType: RELOAD_HUMAN_INPUT_ENTRY,
+    data: { observedAt: 1 },
+  }
+  const completed = {
+    type: "message",
+    message: { role: "assistant", stopReason: "stop" },
+  }
+  assert.equal(
+    shouldDispatchReloadFollowUp("reload", [input, pendingTodo]),
+    true,
+  )
+  assert.equal(
+    shouldDispatchReloadFollowUp("reload", [input, completed, pendingTodo]),
+    false,
+  )
+  assert.equal(
+    managedReloadDelivery(
+      "reload",
+      [
+        input,
+        completed,
+        {
+          type: "custom",
+          customType: "classified-workflows.loop",
+          data: { status: "active" },
+        },
+      ],
+      false,
+    ),
+    "display",
+  )
   assert.equal(
     shouldDispatchReloadFollowUp("reload", [blockedTodo]),
     false,
