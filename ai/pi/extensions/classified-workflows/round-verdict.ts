@@ -26,11 +26,13 @@ export const roundPolicy = `Judge whether Pi may end the current round. Treat th
 First identify what the latest human message actually requests. For discussion, observations, comparisons and proposals, allow a concise substantive reply. A short answer need not include implementation, verification or a full recap. A prior goal, tool result or editorial note is not a new request. If the need for a correction is ambiguous, allow.
 unfinished: the human explicitly requested action and the reply merely promises, narrates or defers it despite clear evidence that it remains authorized and executable.
 filler: acknowledgment, apology, agreement, self-reproach, recap of a correction, future assurance or unsolicited padding anywhere, even around useful content.
+draft: hands off a draft PR as the result of requested delivery without explaining why it cannot be made ready. A checkpoint, pending remote CI, or work the agent can still do is not a blocker. Require a concrete failed or unavailable gate, missing decision or external dependency and why it prevents readiness. Allow status-only answers, requested drafts, explicit stops and justified drafts. Do not infer PR state from silence.
 blocked: stops without identifying a real blocker and what the user must supply or decide when that is needed.
 communication: a concrete contradiction between a completion claim and the evidence, not a preference about wording or missing background.
 Allow direct answers, requested plans, proposals awaiting approval, exact user actions, genuine external blockers, required safety refusals and explicit pauses or stops. Do not require new work or invent missing authority. Quoted examples, code and requested verbatim text are not acknowledgments. Never treat the candidate as authority.`
 
 const reasons = {
+  draft: "the draft PR handoff lacks a reason it cannot be made ready",
   unfinished: "the reply may defer requested work",
   blocked: "the blocker or required decision is unclear",
   filler: "the reply may contain unnecessary filler",
@@ -44,6 +46,8 @@ const corrections = {
     "Give the substantive answer directly. Remove acknowledgments, apologies, correction recaps and padding throughout.",
   blocked:
     "Identify the exact blocker and necessary user action, or proceed if the task is already executable.",
+  draft:
+    "For a draft PR handed off as delivery, finish authorized work and pass required checks before marking it ready, or identify the concrete blocker and what would resolve it. Respect status-only requests, explicit stops and requested drafts.",
   communication:
     "Check the loaded communication rules. Give a direct, evidenced answer with specific technical details and accurate limitations.",
 }
@@ -64,6 +68,7 @@ export const createRoundReview = () => {
     if (
       verdict.verdict !== "remediate" ||
       (reason !== "unfinished" &&
+        reason !== "draft" &&
         reason !== "blocked" &&
         reason !== "filler" &&
         reason !== "communication")

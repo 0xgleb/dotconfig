@@ -75,3 +75,18 @@ test("round evidence retains the entire proposed answer, distinct from the reque
   assert.match(prompt, /Fix the problem/)
   assert.match(prompt, /Avoid acknowledgments/)
 })
+
+test("draft handoffs require a concrete blocker, without relaxing readiness gates", async () => {
+  const { roundPolicy } = await import("./round-verdict.ts")
+  assert.match(roundPolicy, /draft: .*draft PR/)
+  assert.match(roundPolicy, /status-only.*requested drafts/)
+  const result = await createRoundReview()(
+    { ...candidate, reply: "Published a draft PR. The rest can wait." },
+    async () => ({ ...(await revise()), reason: "draft" }),
+  )
+  assert.equal(result?.kind, "revise")
+  if (result?.kind !== "revise") return
+  assert.match(result.notice, /draft PR/)
+  assert.match(result.entry.content, /draft PR.*required checks.*ready/)
+  assert.match(result.entry.content, /concrete blocker/)
+})
