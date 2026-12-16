@@ -1720,10 +1720,9 @@ const renderExternalResult = (
     : partial
       ? "In progress"
       : "Result unconfirmed"
-  const lines = [
-    clampLine(theme.fg("warning", status), width),
-    clampLine(`${action} ${scope}`.trim(), width),
-  ]
+  const lines = [clampLine(theme.fg("warning", status), width)]
+  if (scope || action !== "task")
+    lines.push(clampLine(`${action} ${scope}`.trim(), width))
   const reason = result.content.find(part => part.type === "text")
   if (
     (blocked || context?.isError) &&
@@ -1735,7 +1734,7 @@ const renderExternalResult = (
     lines.push(
       ...(expanded ? wrapTextWithAnsi(text, width) : [clampLine(text, width)]),
     )
-  } else if (!partial) {
+  } else if (!partial && !expanded) {
     lines.push(clampLine("Check /task-details", width))
   }
   return lines
