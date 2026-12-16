@@ -1869,7 +1869,9 @@ const classifiedWorkflows = (
   const updateGoalStatus = (ctx: ExtensionContext) => {
     const status =
       goalState?.status === "active"
-        ? `/goal · ${goalState.turns} turns`
+        ? goalState.held
+          ? "/goal held · /goal resume"
+          : `/goal · ${goalState.turns} turns`
         : undefined
     ctx.ui.setStatus("pi-goal", status)
     if (ctx.hasUI) ctx.ui.setWidget("pi-goal", undefined)
@@ -2040,12 +2042,18 @@ const classifiedWorkflows = (
     const held =
       goalState?.status === "active" &&
       goalState.held &&
-      goalState.condition === command.condition
+      (command.action === "resume" || goalState.condition === command.condition)
         ? goalState
         : undefined
+    const condition =
+      command.action === "resume" ? held?.condition : command.condition
+    if (!condition) {
+      showGoalMessage("No held goal to resume.")
+      return
+    }
     goalState = {
       status: "active",
-      condition: command.condition,
+      condition,
       startedAt: held?.startedAt ?? Date.now(),
       turns: held?.turns ?? 0,
       tokens: held?.tokens ?? 0,
@@ -2055,14 +2063,14 @@ const classifiedWorkflows = (
     pi.appendEntry(GOAL_ENTRY, goalState)
     updateGoalStatus(ctx)
     showGoalMessage(
-      `Work toward this goal until it is fully achieved:\n${command.condition}`,
+      `Work toward this goal until it is fully achieved:\n${condition}`,
       true,
     )
   }
 
   pi.registerCommand("goal", {
     description:
-      "Set a durable completion condition; no argument shows status, and exact 'clear' clears it",
+      "Set a durable goal; no argument shows status, 'resume' resumes a hold, 'clear' clears it",
     handler: handleGoalCommand,
   })
 
@@ -2592,7 +2600,7 @@ const classifiedWorkflows = (
     goalRunRevision += 1
     if (goalState?.status === "active") {
       goalRunTokens += assistantUsageTokens(event.messages)
-      goalState = creditGoalProgress(goalState, event.messages)
+      goalState = creditGoalProgress(goalState, event.messages, ctx.cwd)
     }
     settledCandidate = goalState
     settledReply = heldReply
@@ -2685,7 +2693,9 @@ const classifiedWorkflows = (
     pi.appendEntry(GOAL_ENTRY, goalState)
     updateGoalStatus(ctx)
     if (goalState.status === "active" && goalState.held) {
-      showGoalMessage(`Goal on hold: ${goalState.lastReason?.slice(0, 320)}`)
+      showGoalMessage(
+        `Goal on hold: ${goalState.lastReason?.slice(0, 320)}\nUse /goal resume to continue.`,
+      )
     } else if (goalState.status === "active") {
       showGoalMessage(
         "Goal remains active · continue working toward the explicit goal.",

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process"
 import { Data, Effect, Either } from "effect"
 import { readManagerPriorities, orderManagerTasks } from "./manager-core.ts"
 
@@ -29,6 +30,7 @@ export type GoalState =
 export type GoalCommand =
   | { action: "status" }
   | { action: "clear" }
+  | { action: "resume" }
   | { action: "set"; condition: string }
 
 export type GoalEvaluation =
@@ -113,6 +115,8 @@ export const parseGoalCommand = (
 ): Effect.Effect<GoalCommand, GoalCommandError> => {
   const condition = args.trim()
   if (condition.length === 0) return Effect.succeed({ action: "status" })
+  if (condition.toLowerCase() === "resume")
+    return Effect.succeed({ action: "resume" })
   if (condition.toLowerCase() === CLEAR_COMMAND)
     return Effect.succeed({ action: "clear" })
   return condition.length > MAX_CONDITION_LENGTH
@@ -402,13 +406,46 @@ export function assistantUsageTokens(messages: unknown[]): number {
   }, 0)
 }
 
+const localGoalRepository = (cwd: string): string | undefined => {
+  const origin = spawnSync("git", ["remote", "get-url", "--all", "origin"], {
+    cwd,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH },
+    timeout: 2000,
+    maxBuffer: 4096,
+    stdio: ["ignore", "pipe", "ignore"],
+  })
+  if (origin.status !== 0) return undefined
+  return /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(
+    origin.stdout.trim(),
+  )?.[1]
+}
+
 export const creditGoalProgress = (
   state: Extract<GoalState, { status: "active" }>,
   messages: readonly unknown[],
+  cwd?: string,
 ): Extract<GoalState, { status: "active" }> => {
-  if (state.held) return state
-  const issues = new Set(state.condition.match(/[\w.-]+\/[\w.-]+#\d+\b/g))
-  if (!issues.size) return state
+  if (
+    state.held ||
+    !messages.some(message => isRecord(message) && message.toolName === "task")
+  )
+    return state
+  const localRepository =
+    cwd && /(?<![\w./-])#\d/.test(state.condition)
+      ? localGoalRepository(cwd)
+      : undefined
+  const issues = Array.from(
+    state.condition.matchAll(
+      /(?<![\w./-])(?:([\w.-]+\/[\w.-]+))?#([1-9]\d*)\b(?:[-\u2013]#?([1-9]\d*)\b)?/g,
+    ),
+    ([, repository, first, last]) => ({
+      repository: (repository ?? localRepository)?.toLowerCase(),
+      first: Number(first),
+      last: Number(last ?? first),
+    }),
+  )
+  if (!issues.length) return state
   const credited = new Set(state.creditedTasks)
   const before = credited.size
   for (const message of messages) {
@@ -438,7 +475,13 @@ export const creditGoalProgress = (
       if (
         typeof repository !== "string" ||
         !isNonNegativeInteger(number) ||
-        !issues.has(`${repository}#${number}`) ||
+        !issues.some(
+          issue =>
+            issue.repository === repository.toLowerCase() &&
+            number >= issue.first &&
+            number <= issue.last &&
+            Number.isSafeInteger(issue.last),
+        ) ||
         typeof id !== "string" ||
         status !== "done"
       )
@@ -557,7 +600,7 @@ export function formatGoalStatus(
   const reason = state.lastReason ? `\nLast check: ${state.lastReason}` : ""
   return (
     [
-      `Goal (${state.status}): ${state.condition}`,
+      `Goal (${state.status === "active" && state.held ? "held; /goal resume" : state.status}): ${state.condition}`,
       `Elapsed: ${formatDuration(endedAt - state.startedAt)} · ${state.turns} turns · ${state.tokens} tokens`,
     ].join("\n") + reason
   )

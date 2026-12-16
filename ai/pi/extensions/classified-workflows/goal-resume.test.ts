@@ -13,6 +13,9 @@ test("registered goal hooks consume only matching interactive replies once", asy
   const replies: string[] = []
   const wakes: unknown[] = []
   const noop = () => {}
+  let goalCommand:
+    ((args: string, context: unknown) => Promise<void>) | undefined
+  let status: string | undefined
   const pi = {
     on(name: string, fn: (event: unknown, ctx: unknown) => unknown) {
       hooks.set(name, [...(hooks.get(name) ?? []), fn])
@@ -21,7 +24,9 @@ test("registered goal hooks consume only matching interactive replies once", asy
     registerFlag: noop,
     getFlag: () => undefined,
     registerTool: noop,
-    registerCommand: noop,
+    registerCommand(name: string, command: { handler: typeof goalCommand }) {
+      if (name === "goal") goalCommand = command.handler
+    },
     registerMessageRenderer: noop,
     registerEntryRenderer: noop,
     getActiveTools: () => ["read"],
@@ -36,8 +41,15 @@ test("registered goal hooks consume only matching interactive replies once", asy
     cwd: process.cwd(),
     mode: "sdk",
     isIdle: () => true,
+    hasPendingMessages: () => false,
     hasUI: false,
-    ui: { setStatus: noop, setWidget: noop, notify: noop },
+    ui: {
+      setStatus(key: string, value?: string) {
+        if (key === "pi-goal") status = value
+      },
+      setWidget: noop,
+      notify: noop,
+    },
     sessionManager: {
       getBranch: () => entries,
       getEntries: () => entries,
@@ -72,6 +84,7 @@ test("registered goal hooks consume only matching interactive replies once", asy
   }
   pi.appendEntry("classified-workflows.goal", held)
   await emit("session_start", { reason: "reload" })
+  assert.match(status ?? "", /held.*\/goal resume/)
   for (const [source, text] of [
     ["interactive", "What is the weather?"],
     ["extension", "yes"],
@@ -97,4 +110,21 @@ test("registered goal hooks consume only matching interactive replies once", asy
     followUpReserved: true,
     lastReason: "Work remains",
   })
+  await emit("agent_end", { messages: [] })
+  await emit("agent_settled", {})
+  await emit("session_start", { reason: "reload" })
+  assert.ok(goalCommand)
+  await goalCommand("resume", ctx)
+  await goalCommand("resume", ctx)
+  assert.equal(wakes.length, 2)
+  assert.deepEqual(
+    entries.findLast(e => e.customType === "classified-workflows.goal")?.data,
+    {
+      status: "active",
+      condition: held.condition,
+      startedAt: 1,
+      turns: 5,
+      tokens: 20,
+    },
+  )
 })

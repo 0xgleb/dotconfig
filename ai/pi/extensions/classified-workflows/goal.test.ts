@@ -1,10 +1,15 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import test from "node:test"
 import { Effect } from "effect"
 import {
   applyGoalEvaluation,
   assistantUsageTokens,
   buildGoalEvaluatorPrompt,
+  creditGoalProgress,
   formatGoalStatus,
   latestCompactionSummary,
   parseGoalCommand as parseGoalCommandEffect,
@@ -416,6 +421,64 @@ test("active goals restore while terminal goals stay terminal", () => {
     2_000,
   )
   assert.deepEqual(restoreGoal(achieved, 5_000), achieved)
+})
+
+test("one committed local task renews a shorthand goal only once", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "goal-repo-"))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  execFileSync("git", ["init", "-q"], { cwd })
+  execFileSync(
+    "git",
+    ["remote", "add", "origin", "git@github.com:owner/repo.git"],
+    { cwd },
+  )
+  const state = {
+    ...active,
+    condition: "Finish #382, #390\u2013393 and other/repo#7",
+    followUpReserved: true,
+  }
+  const complete = (repository: string, number: number) => {
+    const issue = { repository, number }
+    const id = "task-a"
+    return [
+      {
+        role: "toolResult",
+        toolName: "task",
+        isError: false,
+        details: {
+          outcome: {
+            kind: "saved",
+            result: {
+              receipt: "committed",
+              changed: [{ issue, id, fields: ["status"] }],
+            },
+          },
+          displayTasks: [{ issue, task: { id, status: "done" } }],
+        },
+      },
+    ]
+  }
+  for (const number of [382, 391]) {
+    const messages = complete("owner/repo", number)
+    const credited = creditGoalProgress(state, messages, cwd)
+    assert.equal(credited.followUpReserved, false)
+    const reserved = { ...credited, followUpReserved: true }
+    assert.equal(creditGoalProgress(reserved, messages, cwd), reserved)
+    assert.equal(
+      creditGoalProgress(state, complete("other/repo", number), cwd),
+      state,
+    )
+    assert.equal(creditGoalProgress(state, messages), state)
+  }
+  assert.equal(creditGoalProgress(state, complete("owner/repo", 7), cwd), state)
+  assert.equal(
+    creditGoalProgress(state, complete("other/repo", 7)).followUpReserved,
+    false,
+  )
+  assert.match(
+    formatGoalStatus({ ...state, held: true }, 5000),
+    /held.*\/goal resume/,
+  )
 })
 
 test("goal status reports condition, elapsed time, turns, tokens, and reason", () => {
