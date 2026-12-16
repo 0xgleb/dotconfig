@@ -43,7 +43,7 @@ test("workflow orchestration stays available to full-capability providers", () =
   assert.equal(localLaneWorkflowRefusal(undefined), undefined)
 })
 
-test("workflow children load only the classified workflow extension explicitly", () => {
+test("shell-enabled children load Nushell after the classified guard", () => {
   assert.deepEqual(
     run(
       buildAgentArguments(
@@ -64,6 +64,8 @@ test("workflow children load only the classified workflow extension explicitly",
       "--no-extensions",
       "--extension",
       "/repo/classified-workflows/index.ts",
+      "--extension",
+      "/repo/nushell-default/index.ts",
       "--no-skills",
       "--no-prompt-templates",
       "--no-themes",
@@ -202,6 +204,10 @@ test("workflow children activate only requested source tools and not extension c
   const selectedTools = args[args.indexOf("--tools") + 1]
   assert.ok(selectedTools)
   assert.equal(selectedTools, "read")
+  assert.deepEqual(
+    args.filter(arg => arg.endsWith("/index.ts")),
+    ["/repo/classified-workflows/index.ts"],
+  )
   for (const tool of ["workflow", "workflow_audit", "artifact_provenance"]) {
     assert.equal(selectedTools.split(",").includes(tool), false)
   }

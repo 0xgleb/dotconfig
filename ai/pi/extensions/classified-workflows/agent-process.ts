@@ -1,5 +1,5 @@
 import { realpathSync, statSync } from "node:fs"
-import { isAbsolute, resolve } from "node:path"
+import { dirname, isAbsolute, resolve } from "node:path"
 import { Data, Effect } from "effect"
 import {
   type ModelTier,
@@ -296,6 +296,12 @@ export const buildAgentArguments = (
       "--no-extensions",
       "--extension",
       extensionPath,
+      ...(tools.includes("bash")
+        ? [
+            "--extension",
+            resolve(dirname(extensionPath), "../nushell-default/index.ts"),
+          ]
+        : []),
       "--no-skills",
       "--no-prompt-templates",
       "--no-themes",

@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs"
 import { spawn } from "node:child_process"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 
 import type { BashSpawnContext } from "@earendil-works/pi-coding-agent"
 import { Data, Effect } from "effect"
@@ -206,6 +206,16 @@ export const findNearestEnvrcDirectory = (
   }
 }
 
+// Select one environment per spawn. Only a standalone, literal first cd can
+// select a different project; Nushell still executes the original command.
+const environmentDirectory = ({ command, cwd }: BashSpawnContext): string => {
+  const first = command.trimStart().split("\n", 1)[0]?.trimEnd() ?? ""
+  const literal = /^cd[ \t]+(?:'([^'\r\n]+)'|([\w./-]+))$/.exec(first)
+  const target = literal?.[1] ?? literal?.[2]
+  if (!target || target.startsWith("-") || target.startsWith("~")) return cwd
+  return resolve(cwd, target)
+}
+
 const stripQuotedAndCommentText = (command: string): string => {
   let result = ""
   let quote: "'" | '"' | "`" | undefined
@@ -337,9 +347,10 @@ export const createDirenvEnvironmentLoader = (
       if (commandManagesOwnEnvironment(context.command))
         return { ok: true, source: "explicit", context }
 
-      const gitRoot = findNearestGitRoot(context.cwd, pathExists)
+      const directory = environmentDirectory(context)
+      const gitRoot = findNearestGitRoot(directory, pathExists)
       const envrcDirectory = findNearestEnvrcDirectory(
-        context.cwd,
+        directory,
         pathIsFile,
         gitRoot,
       )
