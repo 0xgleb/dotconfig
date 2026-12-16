@@ -4,7 +4,12 @@ import type {
 } from "@earendil-works/pi-coding-agent"
 import { Either, Option, Schema } from "effect"
 import { configuredTaskProject } from "./github-project-read.ts"
-import { decodeIssueRepository, decodeIssueReference } from "./identity.ts"
+import {
+  decodeIssueRepository,
+  decodeIssueReference,
+  issueKey,
+} from "./identity.ts"
+import { currentIssueFromEntries } from "./hud-focus.ts"
 
 const entryType = "issue-tasks.scope"
 const repository = Schema.String.pipe(
@@ -122,7 +127,52 @@ export const registerWorkIntake = (
     )
   }
 
+  let unsubscribe: (() => void) | undefined
+
+  pi.on("session_start", (_event, ctx) => {
+    unsubscribe?.()
+    unsubscribe = pi.events.on("issue-tasks.continuation-probe", probe => {
+      if (
+        !probe ||
+        typeof probe !== "object" ||
+        !("issue" in probe) ||
+        !("approved" in probe) ||
+        probe.approved !== false ||
+        !admit()
+      )
+        return
+      const issue = decodeIssueReference(probe.issue)
+      if (Either.isLeft(issue)) return
+
+      const branch = ctx.sessionManager.getBranch()
+      const state = load(branch)
+      if (
+        state?.mode._tag !== "autonomous" ||
+        state.mode.repository !== issue.right.repository
+      )
+        return
+      const binding = configuredTaskProject(issue.right.repository)
+      if (Either.isLeft(binding) || Option.isNone(binding.right)) return
+      const key = issueKey(issue.right)
+      if (!pickupScope(branch)(binding.right.value.project, key)) return
+
+      const boundary = branch.findLastIndex(
+        entry => entry.type === "custom" && entry.customType === entryType,
+      )
+      const focus = currentIssueFromEntries(branch.slice(boundary + 1))
+      if (
+        Either.isRight(focus) &&
+        focus.right.kind === "issue" &&
+        focus.right.mode === "implementation" &&
+        issueKey(focus.right.issue) === key
+      )
+        probe.approved = true
+    })
+  })
+
   pi.on("session_shutdown", () => {
+    unsubscribe?.()
+    unsubscribe = undefined
     queued = false
   })
   pi.registerCommand("work", {

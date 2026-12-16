@@ -13,8 +13,9 @@ import { selectIssueAssignment } from "../selector.ts"
 export const nativeNextResult = async (
   number = 7,
   mode: "implementation" | "review" = "implementation",
+  repository = "owner/repo",
 ) => {
-  const reference = decodeIssueReference({ repository: "owner/repo", number })
+  const reference = decodeIssueReference({ repository, number })
   assert.ok(Either.isRight(reference))
   const issue = reference.right
   const viewer = Schema.decodeUnknownSync(GitHubUserSchema)({
