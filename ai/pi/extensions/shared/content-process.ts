@@ -2,11 +2,7 @@ import { spawn } from "node:child_process"
 import { basename } from "node:path"
 import { StringDecoder } from "node:string_decoder"
 import { Either } from "effect"
-import {
-  OWNER_PARENT_DEADLINE_ENV,
-  type OwnerAllowance,
-  type OwnerAllowanceError,
-} from "../classified-workflows/owner-allowance.ts"
+import type { OwnerAllowanceError } from "../classified-workflows/owner-allowance.ts"
 import {
   MAX_CONTENT_CRITIQUE_OUTPUT_CHARACTERS,
   parseSettledContentResponse,
@@ -53,9 +49,16 @@ export const contentProcessFailureMessage = (
 export interface ContentProcessContext {
   readonly signal?: AbortSignal
   readonly onUnavailable?: (failure: ContentProcessFailure) => void
-  readonly execution?: Pick<OwnerAllowance, "admit" | "track">
+  readonly execution?: {
+    readonly admit: () => Either.Either<
+      { readonly deadlineAt: number },
+      Pick<OwnerAllowanceError, "code" | "message">
+    >
+    readonly track: (cancel: () => void) => () => void
+  }
   readonly cwd: string
   readonly getModel?: () => { provider: string; id: string } | undefined
+  readonly model?: "openai-codex/gpt-6.3-astra"
 }
 export interface ContentTask {
   readonly role: "critic" | "author"
@@ -89,10 +92,12 @@ export const runContentProcess: ContentProcess = async (ctx, task) => {
   if (Either.isLeft(admission))
     return unavailable({ code: "lease-denied", reason: admission.left.code })
   const session = ctx.getModel?.()
-  const model = tierCandidates("light", {
-    now: () => Date.now(),
-    ...(session ? { sessionModel: `${session.provider}/${session.id}` } : {}),
-  })[0]
+  const model =
+    ctx.model ??
+    tierCandidates("light", {
+      now: () => Date.now(),
+      ...(session ? { sessionModel: `${session.provider}/${session.id}` } : {}),
+    })[0]
   if (!model) return unavailable({ code: "model-unavailable" })
   const args = [
     "--mode",
@@ -123,10 +128,6 @@ export const runContentProcess: ContentProcess = async (ctx, task) => {
         spawn(native ? process.execPath : "pi", args, {
           cwd: ctx.cwd,
           stdio: ["ignore", "pipe", "ignore"],
-          env: {
-            ...process.env,
-            [OWNER_PARENT_DEADLINE_ENV]: String(admission.right.deadlineAt),
-          },
         }),
       catch: error => error,
     })

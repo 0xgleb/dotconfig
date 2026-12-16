@@ -41,20 +41,23 @@ test("loop control is available as a typed tool without injecting editor input",
   assert.match(extensionSource, /Scheduled an infinite recurring loop/)
 })
 
-test("scheduled loop turns coalesce while one wake is queued or running", () => {
-  assert.match(extensionSource, /let loopWakePending = false/)
-  assert.match(
-    extensionSource,
-    /if \(loopWakePending \|\| !ctx\.isIdle\(\) \|\| continuationPaused\)/,
-  )
-  assert.match(extensionSource, /loopWakePending = true/)
-  assert.match(
-    extensionSource,
-    /pi\.sendUserMessage\(dispatch\.text, \{ deliverAs: "followUp" \}\)/,
+test("scheduled loop delivers a custom message instead of fabricating user input", () => {
+  const scheduled = extensionSource.slice(
+    extensionSource.indexOf("const runScheduledLoop"),
+    extensionSource.indexOf("const updateGoalStatus"),
   )
   assert.match(
-    extensionSource,
-    /pi\.on\("input"[\s\S]*?event\.source === "extension"[\s\S]*?loopWakePending = false/,
+    scheduled,
+    /!ctx\.isIdle\(\) \|\| ctx\.hasPendingMessages\(\) \|\| continuationPaused/u,
+  )
+  assert.match(
+    scheduled,
+    /pi\.sendMessage\(\s*\{ customType: LOOP_MESSAGE, content: dispatch\.text, display: true \},\s*\{ triggerTurn: true, deliverAs: "followUp" \}/u,
+  )
+  assert.doesNotMatch(scheduled, /sendUserMessage/u)
+  assert.ok(
+    scheduled.indexOf("pi.appendEntry(LOOP_ENTRY, loopState)") <
+      scheduled.indexOf("pi.sendMessage("),
   )
 })
 

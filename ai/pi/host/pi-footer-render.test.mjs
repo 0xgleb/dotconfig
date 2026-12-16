@@ -31,7 +31,7 @@ const render = (
       git: { branch },
       contextTokens: usageKnown ? 100_000 : undefined,
       contextMaxTokens: 500_000,
-      model: "gpt-6.2-sol",
+      model: "gpt-6.3-astra",
       provider: "openai-codex",
       thinkingLevel: "high",
     },
@@ -71,7 +71,7 @@ test("the context window follows the same thin meter on a wide pane", () => {
   })
   expect(row).toContain("~/.config")
   expect(row).toMatch(/━━──────── 500k/iu)
-  expect(row).toContain("gpt-6.2-sol")
+  expect(row).toContain("gpt-6.3-astra")
 })
 
 test("known capacity is shown before usage becomes available", () => {

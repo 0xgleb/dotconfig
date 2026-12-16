@@ -436,20 +436,17 @@ test("real registered hooks enforce tools, provider starts, automation and watch
   emit("session_shutdown")
 })
 
-test("production entrypoint installs the hard deadline guard and cancels detached workers", () => {
+test("production retires the legacy guard but still aborts workflows on shutdown", () => {
   const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
-  assert.ok(
-    /registerOwnerAllowance\(\s*pi\s*,/u.test(source),
-    "production must install the guard",
+  assert.doesNotMatch(
+    source,
+    /registerOwnerAllowance|OWNER_PARENT_DEADLINE_ENV|ownerAllowance\.admit/u,
   )
-  assert.ok(
-    /ownerAllowance\.admit\(\)/.test(source),
-    "continuations must check the deadline",
+  const shutdown = source.slice(
+    source.indexOf('pi.on("session_shutdown"'),
+    source.indexOf('pi.on("input", (event, ctx) => {\n    if (event.source'),
   )
-  assert.ok(
-    /registerRuntimeVersion\(pi, "owner-allowance", "2026\.10\.25\.1"\)/.test(
-      source,
-    ),
-    "the two-hour allowance runtime marker must be registered",
-  )
+  assert.match(shutdown, /workflow\.controller\.abort/u)
+  assert.match(shutdown, /controller\.abort/u)
+  assert.match(shutdown, /clearLoopTimer\(\)/u)
 })

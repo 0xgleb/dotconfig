@@ -81,7 +81,7 @@ const fixture = (t: test.TestContext, process: ContentProcess) => {
   const context = {
     cwd: processCwd,
     sessionId: "session",
-    getModel: () => ({ provider: "openai-codex", id: "gpt-6.2-sol" }),
+    getModel: () => ({ provider: "openai-codex", id: "gpt-6.3-astra" }),
     isCurrent: () => true,
   }
   return { jobs, guard, journal, sent, terminal, context }

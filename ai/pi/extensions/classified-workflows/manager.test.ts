@@ -12,7 +12,6 @@ import {
   type ManagerModel,
 } from "./manager.ts"
 import { MANAGER_CHAT_ENTRY, MANAGER_SUMMARY_ENTRY } from "./manager-core.ts"
-import { createOwnerAllowance, OWNER_ALLOWANCE_MS } from "./owner-allowance.ts"
 import { todoWorkSnapshot } from "./goal.ts"
 import type { ManagerChatView } from "./manager-chat.ts"
 
@@ -21,8 +20,6 @@ const fixture = (
   reply?: ManagerModel,
   chatView?: ManagerChatView,
 ) => {
-  let now = 1000
-  let timer: (() => void) | undefined
   let nextId = 2
   const entries: Record<string, unknown>[] = [
     {
@@ -84,19 +81,6 @@ const fixture = (
       getBranch: () => entries,
     },
   } as unknown as ExtensionContext
-  let manager: ReturnType<typeof registerWorkManager> | undefined
-  const guard = createOwnerAllowance({
-    now: () => now,
-    schedule: fn => {
-      timer = fn
-      return fn
-    },
-    clear: () => {},
-    persist: () => {},
-    cancel: () => {},
-    onExpired: window => manager?.expire(window),
-  })
-  guard.ownerInput(now)
   const model: ManagerModel = async (_ctx, request) => {
     requests.push(request)
     return reply
@@ -110,7 +94,7 @@ const fixture = (
         await options.submit(options.initialQuestion, options.signal)
       }
     })
-  manager = registerWorkManager(pi, guard, model, view)
+  registerWorkManager(pi, model, view)
   panelExtension(pi)
   const emit = async (name: string, event: unknown = {}) => {
     for (const callback of hooks.get(name) ?? []) await callback(event, ctx)
@@ -120,23 +104,15 @@ const fixture = (
     assert.ok(handler)
     await handler.handler(text, ctx)
   }
-  const expire = async () => {
-    now = 1000 + OWNER_ALLOWANCE_MS
-    timer?.()
-    await new Promise(resolve => setImmediate(resolve))
-  }
   return {
     entries,
     ctx,
     pi,
-    guard,
-    manager,
     requests,
     notices,
     widgets,
     emit,
     command,
-    expire,
     commands,
   }
 }
@@ -150,90 +126,45 @@ test("idle manager state removes the command-hint widget", async () => {
   )
 })
 
-test("ordinary manager conversation preserves worker queue and deadline; replaces btw", async () => {
+test("ordinary manager conversation preserves the worker queue", async () => {
   const f = fixture()
   await f.emit("session_start")
   const before = todoWorkSnapshot(f.entries)
-  const allowance = f.guard.admit()
   await f.command(
     "Should we change focus? This is discussion, not an assignment.",
   )
   assert.deepEqual(todoWorkSnapshot(f.entries), before)
-  assert.deepEqual(f.guard.admit(), allowance)
   assert.deepEqual([...f.commands.keys()], ["manager"])
   assert.equal(f.requests.length, 1)
   assert.ok(f.entries.some(entry => entry.customType === MANAGER_CHAT_ENTRY))
 })
 
-test("actual expiry generates one summary; repeated notifications cannot replay it", async () => {
-  const f = fixture()
-  await f.emit("session_start")
-  await f.expire()
-  const expired = f.guard.admit()
-  assert.ok(Either.isLeft(expired))
-  assert.equal(
-    f.requests.filter(request => request.kind === "summary").length,
-    1,
-  )
-  const receipt = f.entries.findLast(
-    entry => entry.customType === MANAGER_SUMMARY_ENTRY,
-  )
-  assert.ok(receipt)
-  const data = receipt.data as { status: string; elapsedMs: number }
-  assert.equal(data.status, "completed")
-  assert.ok(data.elapsedMs >= 0)
-  const completionWidget = f.widgets
-    .filter(widget => widget.name === "manager")
-    .at(-1)
-  assert.ok(completionWidget)
-  assert.equal(completionWidget.content, undefined)
-  f.manager.expire({
-    version: 1,
-    lastOwnerAt: 1000,
-    deadlineAt: 1000 + OWNER_ALLOWANCE_MS,
-    status: "expired",
-  })
-  f.manager.expire({
-    version: 1,
-    lastOwnerAt: 1001,
-    deadlineAt: 1001 + OWNER_ALLOWANCE_MS,
-    status: "expired",
-  })
-  await f.emit("agent_settled")
-  assert.equal(f.requests.length, 1)
-  assert.ok(Either.isLeft(f.guard.admit()))
-})
-
-test("already-reserved summary is not replayed on restored state", async () => {
+test("restoring a previous expired window does not start a review or rewrite history", async () => {
   const f = fixture()
   f.entries.push({
-    id: "reserved",
+    id: "retired-owner-window",
     type: "custom",
-    customType: MANAGER_SUMMARY_ENTRY,
-    data: { version: 1, round: 1000, status: "started" },
+    customType: "pi.owner-work-allowance.v1",
+    data: {
+      version: 1,
+      lastOwnerAt: 1_000,
+      deadlineAt: 2_000,
+      status: "expired",
+    },
   })
+  const original = structuredClone(f.entries)
   await f.emit("session_start")
-  await f.expire()
+  await f.emit("agent_settled")
+  assert.deepEqual(f.entries, original)
   assert.equal(f.requests.length, 0)
-})
-
-test("a forged expiry callback while worker is active grants no summary", async () => {
-  const f = fixture()
-  await f.emit("session_start")
-  f.manager.expire({
-    version: 1,
-    lastOwnerAt: 1000,
-    deadlineAt: 1000 + OWNER_ALLOWANCE_MS,
-    status: "expired",
-  })
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(f.requests.length, 0)
+  assert.ok(
+    !f.entries.some(entry => entry.customType === MANAGER_SUMMARY_ENTRY),
+  )
 })
 
 test("headless worker children do not create manager conversations or summaries", async () => {
   const f = fixture("print")
   await f.emit("session_start")
-  await f.expire()
   assert.equal(f.requests.length, 0)
 })
 

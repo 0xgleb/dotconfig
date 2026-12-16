@@ -1,6 +1,9 @@
 --- a/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
 +++ b/packages/coding-agent/src/modes/interactive/components/tool-execution.ts
-@@ -211,4 +211,8 @@
+@@ -208,6 +208,10 @@
+ 		this.updateDisplay();
+ 	}
+ 
 +	getDisclosure(): readonly [string, boolean] {
 +		return [this.toolCallId, this.expanded];
 +	}
@@ -8,7 +11,6 @@
  	setExpanded(expanded: boolean): void {
  		this.expanded = expanded;
  		this.updateDisplay();
- 	}
 --- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
 +++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
 @@ -4356,4 +4356,16 @@
