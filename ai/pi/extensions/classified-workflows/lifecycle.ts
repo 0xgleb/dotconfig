@@ -118,7 +118,11 @@ export type ClassifiedAgentRunner = (
 ) => Promise<AgentResult>
 
 export interface BlockedAction {
+  /** Prevent this tool invocation from executing. */
   block: true
+  /** Deliver the refusal as a tool error and let the caller continue. */
+  readonly terminate: false
+  /** Caller-visible explanation of the policy decision. */
   reason: string
 }
 
@@ -192,7 +196,7 @@ export function resolveActionDecision(
 ): BlockedAction | undefined {
   return decision.verdict === "allow"
     ? undefined
-    : { block: true, reason: formatDecisionReason(decision) }
+    : { block: true, terminate: false, reason: formatDecisionReason(decision) }
 }
 
 /**

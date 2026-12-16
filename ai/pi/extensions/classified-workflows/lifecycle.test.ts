@@ -488,7 +488,11 @@ test("auto mode returns classifier blocks without waiting for approval", () => {
       reason: "outside scope",
       source: "classifier",
     }),
-    { block: true, reason: "Auto-classifier verdict: outside scope" },
+    {
+      block: true,
+      terminate: false,
+      reason: "Auto-classifier verdict: outside scope",
+    },
   )
 })
 
@@ -552,7 +556,11 @@ test("deterministic blocks cannot be overridden", () => {
       reason: "protected path",
       source: "deterministic",
     }),
-    { block: true, reason: "Deterministic policy verdict: protected path" },
+    {
+      block: true,
+      terminate: false,
+      reason: "Deterministic policy verdict: protected path",
+    },
   )
 })
 
