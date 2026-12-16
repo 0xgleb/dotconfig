@@ -45,6 +45,8 @@ export interface NativeTaskToolOptions
   extends
     Pick<SqliteTaskStoreOptions, "databasePath" | "busyTimeoutMs">,
     Pick<TaskToolOptions, "contextForCall" | "renderOutput"> {
+  /** Bind session continuation reads to the same scoped store as tool calls. */
+  readonly bindStore?: (store: TaskStore) => void
   /** Checkout that selects the session workspace. */
   readonly cwd: string
   /** Scoped workspace store. Acquisition errors never select a different store. */
@@ -68,6 +70,7 @@ export const acquireNativeTaskTool = (
     cwd,
     contextForCall,
     renderOutput,
+    bindStore,
     onCloseFailure,
   } = options
   const storeOptions = Object.freeze({
@@ -138,6 +141,7 @@ export const acquireNativeTaskTool = (
         running.delete(execution)
       }
     }
+    bindStore?.(store)
     return { ...tool, execute }
   })
 }

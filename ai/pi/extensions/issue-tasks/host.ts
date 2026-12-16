@@ -1,7 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { Cause, Effect, Either, Exit, Option, Scope } from "effect"
 import { acquireNativeTaskTool, type NativeTaskToolOptions } from "./native.ts"
-import type { TaskStoreError } from "./store.ts"
+import type { TaskStore, TaskStoreError } from "./store.ts"
+import { registerTaskContinuation } from "./continuation.ts"
 import { acquireTaskHud, TaskHudError } from "./hud-controller.ts"
 import { TaskHostError } from "./tool.ts"
 
@@ -19,6 +20,7 @@ export interface NativeTaskHostOptions extends Omit<
 type NativeTaskLifetime = {
   readonly scope: Scope.CloseableScope
   readonly acquisition: AbortController
+  store?: TaskStore
 }
 
 const release = (lifetime: NativeTaskLifetime): Promise<void> => {
@@ -27,7 +29,8 @@ const release = (lifetime: NativeTaskLifetime): Promise<void> => {
 }
 
 export const registerNativeTaskHost = (
-  pi: Pick<ExtensionAPI, "on" | "registerTool">,
+  pi: Pick<ExtensionAPI, "on" | "registerTool"> &
+    Partial<Pick<ExtensionAPI, "events">>,
   options: NativeTaskHostOptions,
 ): void => {
   const { onHudFailure, onOpenFailure, prepareDatabase, ...nativeOptions } =
@@ -43,6 +46,15 @@ export const registerNativeTaskHost = (
       : onHudFailure(error)
   let current: NativeTaskLifetime | undefined
   let presentationOwner: NativeTaskLifetime | undefined
+
+  registerTaskContinuation(pi, {
+    store: () => current?.store,
+    admit: issue => {
+      const probe = { issue, approved: false }
+      pi.events?.emit("issue-tasks.continuation-probe", probe)
+      return probe.approved === true
+    },
+  })
 
   pi.on("session_start", async (_event, ctx) => {
     const lifetime: NativeTaskLifetime = {
@@ -62,6 +74,9 @@ export const registerNativeTaskHost = (
           const tool = yield* acquireNativeTaskTool({
             ...nativeOptions,
             cwd: ctx.cwd,
+            bindStore: store => {
+              lifetime.store = store
+            },
           })
           const hudScope = yield* Scope.make()
           yield* Scope.addFinalizer(
