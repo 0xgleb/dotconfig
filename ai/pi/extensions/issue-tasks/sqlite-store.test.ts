@@ -1080,7 +1080,7 @@ for (const order of ["registry-first", "tasks-first"]) {
         run(
           registry.enqueue({
             project: "/fixture/project",
-            role: "worker",
+            role: "driver-worker",
             requesterId: "fixture-worker",
             text: "Retain registry data",
             now: 1_000,
