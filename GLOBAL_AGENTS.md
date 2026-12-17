@@ -207,6 +207,11 @@ the harness, and suppress duplicates without agent polling.
 - Pi source, shared extensions, personal voice, browser control and host
   configuration belong in dotconfig. Keep their local source visible to version
   control and fix it directly.
+- Before shortlisting, recommending or adding a third-party dependency, verify
+  real adoption and sustained maintenance. Cite evidence such as independent
+  downstream users, release history and how maintainers handle reported bugs.
+  Star and commit counts alone prove neither. If either is unverified, exclude
+  the project from the shortlist. It may still serve as a reference.
 - Consume upstream Pi extensions as pinned packages, never as copied or vendored
   local source. Local source is for locally owned code. Temporary source review
   does not establish ownership. A maintained upstream fork requires explicit
