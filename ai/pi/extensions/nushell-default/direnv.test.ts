@@ -85,6 +85,36 @@ test("direnv discovery never crosses the nearest Git worktree boundary", async (
   assert.equal(exportCalls, 0)
 })
 
+test("a leading literal cd selects the workspace without changing the command or spawn cwd", async () => {
+  const loader = createDirenvEnvironmentLoader({
+    direnvPath: "/managed/direnv",
+    pathExists: path =>
+      path === "/workspace/.git" || path === "/workspace/app/.git",
+    pathIsFile: path =>
+      path === "/workspace/.envrc" || path === "/workspace/app/.envrc",
+    envrcMtimeMs: () => 1,
+    runExport: async ({ cwd }) => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ PATH: `${cwd}/bin` }),
+    }),
+  })
+
+  for (const [command, expected] of [
+    ["cd ..\nbd --version", "/workspace/bin"],
+    ["cd '../'\nbd ready", "/workspace/bin"],
+    ["cd /workspace\nbd ready", "/workspace/bin"],
+    ["cargo test", "/workspace/app/bin"],
+    ["print 'cd ..'", "/workspace/app/bin"],
+    ["cd $target\nbd ready", "/workspace/app/bin"],
+    ["cd .. | ignore\nbd ready", "/workspace/app/bin"],
+  ] as const) {
+    const context = { command, cwd: "/workspace/app", env: {} }
+    const result = await loader.load(context)
+    assert.ok(result.ok)
+    assert.deepEqual(result.context, { ...context, env: { PATH: expected } })
+  }
+})
+
 test("explicit direnv and nix develop commands own their environment", () => {
   assert.equal(commandManagesOwnEnvironment("direnv exec . ^cargo test"), true)
   assert.equal(commandManagesOwnEnvironment("^direnv export json"), true)

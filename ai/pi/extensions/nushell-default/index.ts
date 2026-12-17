@@ -47,6 +47,7 @@ const recordExecutionWidth = (width: number): void => {
 
 export const nushellPromptGuidelines = [
   "The bash tool name is retained only for API compatibility; its command text is parsed directly by Nushell, not Bash.",
+  "Run project commands by name, without direnv exec, nix develop or Nix store bindings. Use ^ only for shadowed externals. For another project, start a separate bash tool call with a literal cd on its own line; Pi selects one direnv environment per call.",
   "Write native Nushell commands. Put sequential statements on literal newlines instead of separating them with semicolons, and keep each line concise for the current terminal width.",
 ] as const
 
