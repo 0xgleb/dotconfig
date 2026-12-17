@@ -318,10 +318,10 @@ export const createQuestionReviewJobs = (runtime: Runtime) => {
                       )
                     : Either.right({
                         ...value.right,
-                        deadlineAt: Math.min(
-                          value.right.deadlineAt,
-                          job.deadlineAt,
-                        ),
+                        deadlineAt:
+                          value.right.deadlineAt === null
+                            ? job.deadlineAt
+                            : Math.min(value.right.deadlineAt, job.deadlineAt),
                       })
               },
             },
@@ -617,7 +617,9 @@ export const createQuestionReviewJobs = (runtime: Runtime) => {
         return Either.left(
           "An identical question draft is already being reviewed.",
         )
-      const remaining = admittedWindow.right.deadlineAt - Date.now()
+      const effectiveDeadlineAt =
+        admittedWindow.right.deadlineAt ?? Date.now() + 90_000
+      const remaining = effectiveDeadlineAt - Date.now()
       if (
         !Number.isSafeInteger(remaining) ||
         remaining <= 0 ||
@@ -647,7 +649,7 @@ export const createQuestionReviewJobs = (runtime: Runtime) => {
                 ...draft,
               },
         context: { ...context },
-        deadlineAt: admittedWindow.right.deadlineAt,
+        deadlineAt: effectiveDeadlineAt,
         controller: new AbortController(),
       }
       jobs.set(snapshot.id, job)

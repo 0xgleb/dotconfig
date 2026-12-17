@@ -292,7 +292,10 @@ export const createReportJobs = (runtime: ReportRuntime) => {
               )
             : Either.right({
                 ...current.right,
-                deadlineAt: Math.min(current.right.deadlineAt, job.deadlineAt),
+                deadlineAt:
+                  current.right.deadlineAt === null
+                    ? job.deadlineAt
+                    : Math.min(current.right.deadlineAt, job.deadlineAt),
               })
         },
       },
@@ -550,7 +553,9 @@ export const createReportJobs = (runtime: ReportRuntime) => {
           outcome: "busy",
           reason: "Four reports are already pending.",
         })
-      const remaining = admission.right.deadlineAt - Date.now()
+      const effectiveDeadlineAt =
+        admission.right.deadlineAt ?? Date.now() + 2 * 60 * 60 * 1_000
+      const remaining = effectiveDeadlineAt - Date.now()
       if (
         !Number.isSafeInteger(remaining) ||
         remaining <= 0 ||
@@ -580,7 +585,7 @@ export const createReportJobs = (runtime: ReportRuntime) => {
         snapshot,
         input: { ...input, text: input.text, context: { ...input.context } },
         controller: new AbortController(),
-        deadlineAt: admission.right.deadlineAt,
+        deadlineAt: effectiveDeadlineAt,
       }
       jobs.set(snapshot.id, job)
       const abort = () => cancel(job, "Report cancelled.")

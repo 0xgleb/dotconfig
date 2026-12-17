@@ -12,7 +12,13 @@ const installOwnerAllowance = (
   module: typeof import("./owner-allowance-extension.ts"),
   host: OwnerAllowanceHost,
   cancelBackground: () => void,
-) => module.registerOwnerAllowance(host, cancelBackground)
+) =>
+  module.registerOwnerAllowance(
+    host,
+    cancelBackground,
+    undefined,
+    OWNER_ALLOWANCE_MS,
+  )
 
 for (const elapsedMinutes of [90, 150]) {
   test(`registered session-start restores a historical four-hour window at ${elapsedMinutes} minutes`, async t => {
@@ -452,4 +458,40 @@ test("production entrypoint installs the hard deadline guard and cancels detache
     ),
     "the two-hour allowance runtime marker must be registered",
   )
+})
+
+test("registerOwnerAllowance defaults to a null autonomy deadline", async () => {
+  const { registerOwnerAllowance } =
+    await import("./owner-allowance-extension.ts")
+  const commands = new Map<
+    string,
+    (args: string, ctx: unknown) => Promise<void>
+  >()
+  const notices: string[] = []
+  const guard = registerOwnerAllowance(
+    {
+      on: () => {},
+      appendEntry: () => {},
+      registerCommand: (
+        name: string,
+        def: { handler: (args: string, ctx: unknown) => Promise<void> },
+      ) => {
+        commands.set(name, def.handler)
+      },
+    } as never,
+    () => {},
+  )
+  const granted = guard.ownerInput(Date.now())
+  assert.ok(Either.isRight(granted))
+  assert.equal(granted.right.deadlineAt, null)
+  const autonomy = commands.get("autonomy")
+  assert.ok(autonomy)
+  await autonomy("", {
+    ui: {
+      notify: (message: string) => notices.push(message),
+      setStatus: () => {},
+    },
+  })
+  assert.match(notices[0] ?? "", /disabled/)
+  guard.dispose()
 })

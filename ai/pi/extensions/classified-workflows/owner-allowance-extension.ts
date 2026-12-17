@@ -11,6 +11,7 @@ import type {
 } from "../../host/model-input-delivery.ts"
 import {
   createOwnerAllowance,
+  DEFAULT_OWNER_ALLOWANCE_MS,
   OWNER_ALLOWANCE_ENTRY,
   OWNER_PARENT_DEADLINE_ENV,
   OwnerAllowanceError,
@@ -39,11 +40,13 @@ export const registerOwnerAllowance = (
   pi: OwnerAllowanceHost,
   cancelBackground: (reason: OwnerAllowanceError) => void,
   onExpired?: (window: OwnerWindow) => void,
+  allowanceMs: number | null = DEFAULT_OWNER_ALLOWANCE_MS,
 ) => {
   let context: ExtensionContext | undefined
   let inputDelivery: NativeDeliveryBinding | undefined
   const deliveryHost: OwnerAllowanceHost & NativeDeliveryHost = pi
   const guard = createOwnerAllowance<ReturnType<typeof setTimeout>>({
+    allowanceMs,
     inheritedDeadline: process.env[OWNER_PARENT_DEADLINE_ENV],
     now: () => Date.now(),
     schedule: (callback, delay) => setTimeout(callback, delay),
@@ -199,7 +202,9 @@ export const registerOwnerAllowance = (
       if (Either.isRight(granted))
         ctx.ui.setStatus(
           "owner-allowance",
-          `autonomy: legacy ingress · deadline ${granted.right.deadlineAt}`,
+          granted.right.deadlineAt === null
+            ? undefined
+            : `autonomy: legacy ingress · deadline ${granted.right.deadlineAt}`,
         )
       return { action: "continue" }
     }
@@ -230,7 +235,9 @@ export const registerOwnerAllowance = (
     else if (timing === "model-dispatch")
       ctx.ui.setStatus(
         "owner-allowance",
-        `autonomy: model dispatch · deadline ${admitted.right.deadlineAt}`,
+        admitted.right.deadlineAt === null
+          ? undefined
+          : `autonomy: model dispatch · deadline ${admitted.right.deadlineAt}`,
       )
     return event.payload
   })
@@ -259,7 +266,9 @@ export const registerOwnerAllowance = (
       ctx.ui.notify(
         Either.isLeft(result)
           ? result.left.message
-          : `Owner deadline (${timing}): ${new Date(result.right.deadlineAt).toISOString()}`,
+          : result.right.deadlineAt === null
+            ? `Owner deadline (${timing}): disabled`
+            : `Owner deadline (${timing}): ${new Date(result.right.deadlineAt).toISOString()}`,
         "info",
       )
     },

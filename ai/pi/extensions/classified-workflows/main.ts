@@ -15,6 +15,7 @@ import {
 } from "../remote-control/paths.ts"
 import { registerTelegramQuestionSession } from "./telegram-questions.ts"
 import { registerTelegramReports } from "./telegram-reports.ts"
+import { boundDeadlineAt } from "./owner-allowance.ts"
 import classifiedWorkflows from "./index.ts"
 
 // A review can run two 20s critiques and two 20s revisions. Bound the job
@@ -27,7 +28,7 @@ export default (pi: ExtensionAPI): void => {
       admit: () =>
         Either.map(guard.admit(), window => ({
           ...window,
-          deadlineAt: Math.min(
+          deadlineAt: boundDeadlineAt(
             window.deadlineAt,
             Date.now() + QUESTION_REVIEW_MAX_MS,
           ),

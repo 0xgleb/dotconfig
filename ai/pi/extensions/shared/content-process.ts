@@ -4,6 +4,7 @@ import { StringDecoder } from "node:string_decoder"
 import { Either } from "effect"
 import {
   OWNER_PARENT_DEADLINE_ENV,
+  parentDeadlineEnv,
   type OwnerAllowance,
   type OwnerAllowanceError,
 } from "../classified-workflows/owner-allowance.ts"
@@ -125,7 +126,7 @@ export const runContentProcess: ContentProcess = async (ctx, task) => {
           stdio: ["ignore", "pipe", "ignore"],
           env: {
             ...process.env,
-            [OWNER_PARENT_DEADLINE_ENV]: String(admission.right.deadlineAt),
+            ...parentDeadlineEnv(admission.right.deadlineAt),
           },
         }),
       catch: error => error,

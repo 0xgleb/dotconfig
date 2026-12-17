@@ -122,3 +122,10 @@ test("managed reload keeps a recoverable running snapshot while explicit cancell
     /finishPersistedWorkflow\(id, "cancelled", workflow\.finishedAt\)[\s\S]*?Cancelled by user/,
   )
 })
+
+test("owner-allowance shutdown preserves MANAGED_RELOAD_WORKFLOW_CANCELLATION so workflows continue after reload", () => {
+  assert.match(
+    extensionSource,
+    /registerOwnerAllowance\([\s\S]*?reason\.code === "closed"[\s\S]*?MANAGED_RELOAD_WORKFLOW_CANCELLATION/,
+  )
+})

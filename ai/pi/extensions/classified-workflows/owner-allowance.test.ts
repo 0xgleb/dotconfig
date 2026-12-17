@@ -11,6 +11,7 @@ import type {
 const fixture = (
   inheritedDeadline?: unknown,
   onProgressCheckIn?: OwnerAllowanceRuntime<number>["onProgressCheckIn"],
+  allowanceMs?: number | null,
 ) => {
   let now = 1_000
   let next = 0
@@ -20,6 +21,7 @@ const fixture = (
   const saved: OwnerWindow[] = []
   const expired: OwnerWindow[] = []
   const runtime: OwnerAllowanceRuntime<number> = {
+    ...(allowanceMs === undefined ? {} : { allowanceMs }),
     ...(inheritedDeadline === undefined ? {} : { inheritedDeadline }),
     ...(onProgressCheckIn === undefined ? {} : { onProgressCheckIn }),
     now: () => now,
@@ -818,4 +820,53 @@ test("dispose removes the watchdog without granting a replacement window", () =>
   assert.equal(f.callbacks.size, 0)
   assert.equal(code(f.guard.admit()), "closed")
   assert.deepEqual(f.cancelled, ["closed"])
+})
+
+test("allowanceMs: null disables the autonomy deadline and manager check-in timers", () => {
+  const checkIns: unknown[] = []
+  const f = fixture(
+    undefined,
+    request => {
+      checkIns.push(request)
+      return Either.right(undefined)
+    },
+    null,
+  )
+  assert.equal(code(f.guard.admit()), "missing")
+  const renewed = f.guard.ownerInput(1_000)
+  assert.ok(Either.isRight(renewed))
+  assert.equal(renewed.right.deadlineAt, null)
+  assert.equal(f.callbacks.size, 0)
+  f.time(1_000 + 24 * 60 * 60 * 1_000)
+  assert.ok(Either.isRight(f.guard.admit()))
+  f.guard.restore({
+    version: 1,
+    lastOwnerAt: 1_000,
+    deadlineAt: null,
+    status: "active",
+  })
+  const restored = f.guard.admit()
+  assert.ok(Either.isRight(restored))
+  assert.equal(restored.right.deadlineAt, null)
+  f.guard.restore({
+    version: 1,
+    lastOwnerAt: 1_000,
+    deadlineAt: null,
+    status: "expired",
+  })
+  assert.equal(code(f.guard.admit()), "expired")
+  assert.deepEqual(f.expired, [])
+  assert.deepEqual(checkIns, [])
+})
+
+test("nullable deadline helpers bound deadlines and omit parent env when null", async () => {
+  const { boundDeadlineAt, parentDeadlineEnv, OWNER_PARENT_DEADLINE_ENV } =
+    await import("./owner-allowance.ts")
+  assert.equal(boundDeadlineAt(null, 5_000), 5_000)
+  assert.equal(boundDeadlineAt(3_000, 5_000), 3_000)
+  assert.equal(boundDeadlineAt(9_000, 5_000), 5_000)
+  assert.deepEqual(parentDeadlineEnv(null), {})
+  assert.deepEqual(parentDeadlineEnv(3_000), {
+    [OWNER_PARENT_DEADLINE_ENV]: "3000",
+  })
 })
