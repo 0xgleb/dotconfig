@@ -568,14 +568,14 @@ it, could we still deliver the agreed outcome correctly and safely? If so, omit
 it unless explicitly requested, agreed or independently required. Apply quality
 standards to the approved work; do not use them to expand it.
 
-Prefer the smallest complete solution. If a simpler approach delivers materially
-better value for the effort, explain the tradeoff even when Gleb proposed the
-more complex approach. Consider implementation, operation and maintenance.
-Challenge extra dependencies, abstractions, configuration and automation. Do not
-build for hypothetical consumers or scale without evidence of a need today.
+If a simpler approach meets the agreed requirements at materially lower cost to
+build, operate or maintain, explain the tradeoff even when Gleb proposed the
+more complex approach. Challenge extra dependencies, abstractions, configuration
+and automation. Do not build for hypothetical consumers or scale without
+evidence of a need today.
 
-Keep verification proportional to the decision or risk. Before requiring a
-check, confirm it is feasible and say how to run it. If a required check is
+Keep verification proportional to the decision or risk. Before adding a check,
+confirm it is feasible and explain how to run it. If a required check is
 unavailable, identify the specific gap and what the available evidence
 establishes.
 

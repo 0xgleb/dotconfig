@@ -163,8 +163,8 @@ needed to understand the revision.
 For issues, proposals, goals and execution, derive acceptance criteria from the
 requested outcome and applicable constraints. Never invent requirements or treat
 agent suggestions as approved. Keep verification proportional to the decision or
-risk. Before requiring a check, confirm it is feasible and say how to run it. If
-a required check is unavailable, identify the specific gap and what the
+risk. Before adding a check, confirm it is feasible and explain how to run it.
+If a required check is unavailable, identify the specific gap and what the
 available evidence establishes.
 
 ## Effort estimates
