@@ -50,8 +50,8 @@ changing the canonical source.
    genuine exceptions; do not add rules that suppress necessary context.
 6. Obtain independent criticism of the actual saved prose through power-unslop,
    apply valid repairs and verify the exact final content. Do not demand a
-   full-draft approval ceremony unless the owner requested one or a real
-   unresolved policy choice prevents safe implementation.
+   full-draft approval ceremony unless Gleb requested one or a real unresolved
+   policy choice prevents safe implementation.
 7. Verify the file resolves through Pi's live skill directory and any other
    enabled harness links relevant to the request. Do not recreate a skill in a
    per-harness directory. Home Manager's generated resources may need a separate

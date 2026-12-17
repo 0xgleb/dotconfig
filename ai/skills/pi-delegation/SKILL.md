@@ -46,7 +46,7 @@ Use Pi's classified `workflow` tool with authenticated
 inspection, verification and synthesis. Keep execution within Pi; do not launch
 external model CLIs or subscription wrappers. If the required model/tool is
 unavailable, retain the exact incomplete state rather than switching model,
-provider or harness without owner direction.
+provider or harness without Gleb's direction.
 
 ## Shared safety
 
@@ -57,15 +57,14 @@ provider or harness without owner direction.
 - Broad searches must explicitly exclude credential-shaped paths.
 - Start parallel investigation read-only.
 - Never allow parallel agents to modify the same working tree. Agent-initiated
-  fan-out remains read-only; separate mutating worktrees require the owner or
-  another agent launched by the owner to be working on that repository
-  concurrently.
+  fan-out remains read-only; separate mutating worktrees require Gleb or another
+  agent launched by Gleb to be working on that repository concurrently.
 - Keep agent-initiated workers read-only in the session's assigned checkout.
-  Worktrees are permitted ONLY when the owner or another agent launched by the
-  owner is concurrently working on the same repository as an agent. Isolation
-  alone, dirty local state, ordinary setup, review, builds, and agent-initiated
-  fan-out never justify worktrees.
-- When that owner-authorized concurrency requires a worktree, use only a stable
+  Worktrees are permitted ONLY when Gleb or another agent launched by the owner
+  is concurrently working on the same repository as an agent. Isolation alone,
+  dirty local state, ordinary setup, review, builds, and agent-initiated fan-out
+  never justify worktrees.
+- When that Gleb-authorized concurrency requires a worktree, use only a stable
   repository-local role slot such as `.worktrees/secondary`,
   `.worktrees/tertiary`, `.tmp/worktrees/secondary`, or
   `.tmp/worktrees/tertiary`. Never create PR-, ticket-, branch-, timestamp-, or
@@ -76,10 +75,10 @@ provider or harness without owner direction.
   generated outputs, and the directory immediately after success, failure, or
   cancellation. If cleanup cannot safely finish, persist the exact path and
   blocker and make cleanup the first resumed action. Never transfer this disk
-  debt silently to the owner or another agent.
-- A pre-existing owner-managed role slot may be reused and retained. A worktree
+  debt silently to Gleb or another agent.
+- A pre-existing Gleb-managed role slot may be reused and retained. A worktree
   created by the current clanker or agent must be removed before completion
-  unless the owner explicitly asks to keep it.
+  unless Gleb explicitly asks to keep it.
 - Treat classifier decisions as policy. Do not evade a block by rewording,
   obfuscating, or switching tools.
 - Delegation is not a sandbox. Keep scope and capabilities minimal.
@@ -146,9 +145,9 @@ Assume every agent spawn, tool action, tool result, and returned result will be
 classified. Handle a blocked boundary as a typed failure. Do not expose blocked
 result content to later workflow steps.
 
-Use read-only fan-out. Apply edits centrally unless the owner or another agent
-launched by the owner is concurrently working on the same repository and the
-mutating workers have separate repository-approved worktrees.
+Use read-only fan-out. Apply edits centrally unless Gleb or another agent
+launched by Gleb is concurrently working on the same repository and the mutating
+workers have separate repository-approved worktrees.
 
 For high-impact mutations, insert an explicit checkpoint. Non-interactive
 checkpoints deny rather than approve automatically.

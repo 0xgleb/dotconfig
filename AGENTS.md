@@ -118,7 +118,7 @@ aliases and route by verified topology:
 Never invoke GitButler outside the main worktree; detect topology before routing
 instead of waiting for `but` to fail. These are shared defaults, not
 organization-specific rules. Repository-local workflows remain subject to the
-global managed-main publication rule and its explicit owner-approval exceptions.
+global managed-main publication rule and its explicit Gleb-approval exceptions.
 Do not migrate repositories, change branches, or rewrite history merely to
 select a backend.
 
@@ -163,7 +163,7 @@ Use type-only Conventional Commit prefixes such as `fix:`, `feat:`, `refactor:`,
 `test:`, and `docs:` according to the change. Do not use `wip(pi):`.
 
 Follow the workspace publication and delivery rules in `GLOBAL_AGENTS.md`.
-Direct-to-master delivery requires explicit owner direction or a separately
+Direct-to-master delivery requires explicit Gleb direction or a separately
 authorized role workflow; never merge or override branch protection as part of
 this default.
 
