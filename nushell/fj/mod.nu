@@ -213,11 +213,6 @@ export def --wrapped clanker [...args: string] {
   )
   let route = (live-safe-pi-resume $routed $pi_dir $env.PWD $env.HOME)
   match $route.tool {
-    "pi" if "--agy" in $args => {
-      with-env { PI_CLASSIFIER_MODEL: "google-ai-ultra/gemini-4-neon" } {
-        ^pi ...$route.args
-      }
-    }
     "pi" => { ^pi ...$route.args }
     "pi-dispatcher" => { run-local-dispatcher $route.cwd $route.args }
     "claude" => { ^claude ...$route.args }

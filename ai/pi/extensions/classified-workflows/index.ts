@@ -262,6 +262,8 @@ const sessionClassifierModel = (
 const classifierCandidates = (
   ctx: Pick<ExtensionContext, "cwd" | "model">,
 ): string[] => {
+  if (ctx.model?.provider === "antigravity")
+    return ["antigravity/gemini-4-neon"]
   const override = classifierModelOverride()
   const sessionModel = sessionClassifierModel(ctx)
   const candidates = tierCandidates("mid", {
@@ -375,6 +377,13 @@ async function runPi(
       stopReason: "aborted",
       errorMessage: "Child process cancelled before launch.",
     }
+  if (
+    args.includes("--no-tools") &&
+    args[args.indexOf("--model") + 1] === "antigravity/gemini-4-neon"
+  ) {
+    const { runAgyDecision } = await import("./agy-decision.ts")
+    return runAgyDecision(args, signal ?? new AbortController().signal)
+  }
   return new Promise(resolve => {
     const invocation = piInvocation(args)
     const env = {
@@ -672,7 +681,10 @@ const classify = async (
     // One extra attempt beyond the distinct candidates retries the final
     // candidate — the session model — so a single transient provider failure
     // cannot exhaust the whole classification budget.
-    const attempts = classifierAttemptBudget(candidates.length)
+    const attempts =
+      candidates[0] === "antigravity/gemini-4-neon"
+        ? 1
+        : classifierAttemptBudget(candidates.length)
     // Attempts that actually started, for honest failure reporting when
     // cancellation stops the loop before the configured budget is spent.
     let attemptsStarted = 0
