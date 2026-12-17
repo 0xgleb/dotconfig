@@ -1,8 +1,13 @@
 --- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
 +++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
-@@ -147,1 +147,2 @@
+@@ -150,6 +150,7 @@
+ import { checkForNewPiVersion, type LatestPiRelease } from "../../utils/version-check.ts";
+ import { reportBug } from "./bug-report.ts";
  import { createChatViewport } from "./chat-viewport.ts";
 +import { createExtensionDiagnostics } from "./extension-diagnostics.ts";
+ import { ArminComponent } from "./components/armin.ts";
+ import { AssistantMessageComponent } from "./components/assistant-message.ts";
+ import { BashExecutionComponent } from "./components/bash-execution.ts";
 @@ -3233,14 +3234,18 @@
 +	private extensionDiagnostics?: ReturnType<typeof createExtensionDiagnostics>;
 +

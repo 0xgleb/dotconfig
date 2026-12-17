@@ -188,9 +188,8 @@ Verify prerequisites before doing anything:
    ```
    If dirty, tell the user and stop.
 
-The review engine uses native Pi `openai-codex/gpt-6.2-sol` lanes throughout. Do
-not probe or launch external model CLIs, subscription wrappers or other
-providers.
+Delta re-reviews use native Pi `openai-codex/gpt-6.3-astra`. Do not probe or
+launch external model CLIs, subscription wrappers or other providers.
 
 ## 2. Resolve scope & prepare workspace
 
@@ -605,7 +604,7 @@ Always supply `markdownFiles` from the scoped manifest, including an explicit
 empty array when none exist. For a nonempty list, supply an existing Markdown
 prompt using power-unslop's whole-set contract. Never infer that a missing
 Markdown result means there were no Markdown files. `tierModels` is retained for
-compatibility; both fields name `openai-codex/gpt-6.2-sol`, and the workflow
+compatibility; both fields name `openai-codex/gpt-6.3-astra`, and the workflow
 pins that model rather than selecting by provider or tier. `reviewSource` must
 contain `mode` (`single` or `stack`), `branch`, `parentSha`, `headSha`,
 `sourceRoot`, and `ownedDeltaPath`, all resolved from step 2. In stack mode
@@ -696,7 +695,7 @@ const {
   markdownPromptPath,
 } = parsedArgs;
 // All native lanes use the current authenticated model.
-const lightModel = "openai-codex/gpt-6.2-sol";
+const lightModel = "openai-codex/gpt-6.3-astra";
 const scopeFields = [
   "branch",
   "parentSha",

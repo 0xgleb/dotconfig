@@ -5,9 +5,9 @@ const command_help = {
   with git add -A. On fail, opens $EDITOR for context, then sends check
   output + context to claude --continue."
 
-  clanker: "fj clanker — launch Pi, cranked up
+  clanker: "fj clanker — launch Pi
 
-  Starts Pi with high thinking, classified dynamic workflows, and the current
+  Starts Pi with its configured thinking, classified dynamic workflows, and the current
   Zellij session. Pass --claude to use Claude Code with high effort, workflows,
   Auto Mode, and its fullscreen renderer. On nixxxos, --claude also enables
   Claude remote control.
