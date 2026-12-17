@@ -15,9 +15,8 @@ uncommitted it opens one PR per coherent fix-cluster using whatever VCS/stacking
 tool the repo uses.
 
 Use review-core's model assignments and explicit `thinking: "low"` for all audit
-council agents. Do not inherit reasoning effort from the parent session.
-
-The **review engine** is the shared `../review-core/SKILL.md`. The **fix
+council agents. Do not inherit reasoning effort from the parent session. The
+**review engine** is the shared `../review-core/SKILL.md`. The **fix
 discipline** (triage, surgical fixes, compile gate, delta re-review, discovered
 check command) is `/review-loop`'s. The **tool detection and stack primitives**
 are `/review-sweep`'s. This skill adds only: a whole-repo scope (via a synthetic
