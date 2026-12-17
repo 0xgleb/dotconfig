@@ -95,10 +95,22 @@ def "test live-safe Pi resume refuses to duplicate the only live session" [] {
 
 # --- clanker-route: Pi by default, Claude by opt-in ---
 
-def "test clanker agy starts fresh and accepts another Antigravity model" [] {
+def "test clanker agy resumes inactive anchored sessions unless new" [] {
   let route = (clanker-route true true --agy "inspect this")
   assert equal $route.tool "pi-agy"
-  assert equal $route.args ["--model" "antigravity/gemini-4-neon" "inspect this"]
+  let model = ["--model", "antigravity/gemini-4-neon"]
+  assert equal $route.args [...$model "--continue" "inspect this"]
+  let selected = (live-safe-pi-resume-route $route [busy old] [busy])
+  assert equal $selected.args [...$model "--session" old "inspect this"]
+  assert equal (live-safe-pi-resume-route $route [old] []).args $selected.args
+  assert equal (
+    live-safe-pi-resume-route $route [] []
+  ).args [...$model "inspect this"]
+  assert equal (
+    clanker-route true false --agy --session old
+  ).args [...$model "--session" old]
+  assert equal (clanker-route true false --agy --new).args $model
+  assert equal (clanker-route false false --agy).args $model
   let other = (
     clanker-route true false --agy --new --model antigravity/gemini-4-carbon
   )
@@ -106,8 +118,6 @@ def "test clanker agy starts fresh and accepts another Antigravity model" [] {
   for flag in [
     "--claude"
     "--dispatcher"
-    "--continue"
-    "--session"
     "--provider"
   ] {
     assert error { clanker-route true true --agy $flag }
