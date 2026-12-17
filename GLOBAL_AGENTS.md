@@ -114,15 +114,24 @@ Apply the [checkpoint and readiness rules](#checkpoints-and-pr-readiness),
 [repository synchronization rules](#repository-topology-and-synchronization)
 together. Whole-workspace publication does not combine separate delivery scopes.
 
-The agent responsible for a GitButler workspace owns publication of all pending
-tracked and untracked project changes, including changes made by the owner or
-other agents. Inspect and group changes by purpose, reconcile conflicts, then
-commit, push, and open or update the corresponding PRs through the required
-workspace workflow. Do not leave changes uncommitted because someone else
-authored them or they are unrelated to the agent's current task. Preserve the
-author's intent and explicit exclusions; keep temporary review/handoff artifacts
-out of commits. Serialize workspace VCS mutations with other writers. The agent
-making a requested change remains responsible for verifying its publication.
+The worker responsible for a repository owns publication of all pending tracked
+and untracked project changes, including changes made by Gleb or other agents.
+Inspect and group changes by purpose, reconcile conflicts, then commit, push,
+and open or update the corresponding PRs through the required workspace
+workflow. Do not leave changes uncommitted because someone else authored them or
+they are unrelated to the agent's current task. Preserve the author's intent and
+explicit exclusions; keep temporary review/handoff artifacts out of commits.
+Serialize workspace VCS mutations with other writers. The agent making a
+requested change remains responsible for verifying its publication. Before a
+clean-tree gate, publish pending work in its own delivery scope instead of
+asking Gleb to clean up or excluding unrelated edits from the check.
+
+The recovery target is at most 15 minutes of work lost if the machine fails.
+Measure from the oldest unpublished edit, not from when a worker notices it. A
+local commit alone is not a backup. Verify the remote checkpoint and keep
+incomplete work in a draft PR. The harness must enforce the deadline without a
+model turn and surface missed checkpoints; never bypass hooks or publish
+protected data to meet it.
 
 Reuse an existing branch and PR for changes addressing its matched issue's
 product problem, including follow-up corrections to unmerged work. Shared
@@ -225,16 +234,22 @@ invoked again, continue the current authorized task.
 - Document implemented behavior, not conversational suggestions or catalogues of
   absent and deferred features merely because they were discussed.
 - Never report failures, warnings, blockers or incomplete operations vaguely.
-  Name the exact operation or command and its target, quote the relevant error
-  verbatim, include the exit code or status when available, and state the
-  observed impact and remaining work. Bare claims such as "it failed", "blocked"
-  or "there is an issue" are not sufficient. If the diagnostic is unavailable,
-  say so and identify the missing evidence; never invent an error or cause.
-  Distinguish a verified cause from a hypothesis. Redact protected data only,
-  identifying the kind of data omitted without hiding the diagnostic behind a
-  friendly summary or dumping unrelated logs. Escalate actual execution
-  restrictions through an authorized channel. Never evade a restriction or
-  describe blocked or unperformed work as completed.
+  When explaining an attempted command, show the exact command as submitted in a
+  fenced code block, including wrappers, arguments, quoting, pipes and
+  redirects. Include the shell and working directory when they affect meaning. A
+  prose description is not a substitute. For a non-shell tool, show its name and
+  relevant arguments. If the original invocation is unavailable, say so rather
+  than reconstructing it as fact. Distinguish refusal before execution from a
+  command that ran and failed. Quote the relevant error verbatim, include the
+  exit code or status when available, and state the observed impact and
+  remaining work. Bare claims such as "it failed", "blocked" or "there is an
+  issue" are not sufficient. If the diagnostic is unavailable, say so and
+  identify the missing evidence; never invent an error or cause. Distinguish a
+  verified cause from a hypothesis. Redact protected data only, identifying the
+  kind of data omitted without hiding the diagnostic behind a friendly summary
+  or dumping unrelated logs. Escalate actual execution restrictions through an
+  authorized channel. Never evade a restriction or describe blocked or
+  unperformed work as completed.
 - When the owner identifies a specific mistake, check the entire current
   authorized work unit for every other instance of that mistake class and fix
   those instances within that unit. Repairing only the named instance is itself
@@ -267,6 +282,11 @@ invoked again, continue the current authorized task.
   sufficient when that workflow uses local checks instead of CI. Failing,
   pending, or unverified required checks keep the PR draft; agent reviews do not
   replace those checks.
+- Let installed Git hooks run automatically on commit. A successful commit with
+  hooks enabled satisfies the commit-hook requirement. If a hook did not run,
+  diagnose the installation and use the configured runner (for example, `prek`)
+  when a manual check is needed. A separate Nix `git-hooks` derivation is not a
+  readiness gate unless the project or owner explicitly requires that build.
 - Review workers and managers are exempt from this driver publication workflow;
   this exemption does not grant them coding or publication authority.
 - Never let agent-owned unstaged, untracked, staged-but-uncommitted, or unpushed
@@ -422,14 +442,19 @@ invoked again, continue the current authorized task.
   restructure the stack immediately before continuing or requesting review.
   Verify the published bases and diffs afterward. A review covers only the
   changes present in the reviewed diff.
-- Stack by dependency; apply by what can publish together. Stack a branch above
-  another only when it needs that branch's unmerged changes to build, test, or
-  be reviewed. Start independent branches from the workspace target, not from
-  another feature. Before a whole-workspace update, checkpoint and unapply
-  unrelated paused or blocked stacks if no one is actively using them. Preserve
-  their work and verify which refs the push preview includes. If another worker
-  needs a stack to stay applied, leave it alone and use the
-  independent-publication exception when its checks are met.
+- Model the dependency graph before stacking. When a delivery needs several
+  unmerged prerequisites, linearize the converging branches in dependency order.
+  Place each prerequisite once, even when siblings do not depend on each other,
+  then place the consumer above them. Preserve existing review order where
+  possible. Keep unrelated work on the workspace target. The publishing worker
+  owns restacking, updating PR bases and verifying each GitHub diff after every
+  push. Never ask reviewers or Gleb to coordinate merges or skip review to
+  repair the stack.
+- Apply by what can publish together. Before a whole-workspace update,
+  checkpoint and unapply unrelated paused or blocked stacks if no one is
+  actively using them. Preserve their work and verify which refs the push
+  preview includes. If another worker needs a stack to stay applied, leave it
+  alone and use the independent-publication exception when its checks are met.
 - Independent-publication exception: within assigned publication scope, if a
   specific unrelated branch or stack blocks the whole-workspace workflow, use
   GitButler to publish only the smallest independent branch or stack that can
