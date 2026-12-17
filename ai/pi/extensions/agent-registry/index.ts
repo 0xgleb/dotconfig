@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import {
-  TARGETED_RECEIPT_CAPABILITY,
-  TARGETED_RECEIPT_VERSION,
-} from "./bridge-workers.ts"
-import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
@@ -18,25 +14,9 @@ import {
 } from "../shared/agent-role.ts"
 import { isContinuationPaused } from "../shared/continuation-pause.ts"
 import {
-  AUTO_RELOAD_PENDING_REQUEST_EVENT,
-  type AutoReloadPendingReporter,
-} from "../shared/reload-events.ts"
-import {
-  REGISTRY_DELEGATE_REQUEST_EVENT,
   REGISTRY_IDENTITY_REQUEST_EVENT,
   REGISTRY_INTENT_REQUEST_EVENT,
-  REGISTRY_OUTCOME_EVENT,
-  REGISTRY_PROJECTS_REQUEST_EVENT,
-  type RegistryDelegateRequest,
-  type RegistryOutcomeRequest,
-  type RegistryProjectsRequest,
 } from "../shared/registry-intent-events.ts"
-import {
-  OWNER_INTERVENTION_QUERY_EVENT,
-  OWNER_INTERVENTION_RELAY_EVENT,
-  type OwnerInterventionQuery,
-  type OwnerInterventionRelay,
-} from "../shared/usage-governor-events.ts"
 import {
   latestRuntimeVersion,
   MANAGED_CONFIG_GENERATION,
@@ -49,30 +29,17 @@ import { makeSqliteRegistryStore } from "./sqlite-store.ts"
 import { runtimeAgentId } from "./runtime-identity.ts"
 import { sessionTokenUsage } from "./usage.ts"
 import { registryStateRoot } from "./paths.ts"
+import { registryOverviewText } from "./presentation.ts"
 import {
-  boundedRegistryRequestPreview,
-  registryOverviewText,
-  registryRequestDetailText,
-  requestDeliveryStatus,
-  requestNotificationDetails,
-  requestNotificationDisplayText,
-  requestNotificationText,
-  type RequestNotificationDetails,
-} from "./presentation.ts"
-import {
-  activeReceiptLeases,
   RegistryError,
-  registryReceiptAvailable,
   registrySyncNotification,
   runRegistryEffect,
-  terminalOutcomeBelongsToContext,
   type AgentIdentity,
   type Lease,
-  type RegistryRequestPriority,
   type RegistrySnapshot,
 } from "./registry.ts"
 
-import { registryListingResult, type RegistryListQuery } from "./listing.ts"
+import { registryListingResult } from "./listing.ts"
 
 const staleLeaseReleaseSchema = Schema.parseJson(
   Schema.Struct({
@@ -87,35 +54,15 @@ const SYNC_MS = 5_000
 const LEASE_TTL_MS = 90_000
 const STATUS_KEY = "agent-registry"
 const MESSAGE_TYPE = "agent-registry.message"
-const NOTIFIED_REQUESTS_ENTRY = "agent-registry.notified-requests"
-const NOTIFICATION_EPOCH = 5
-const MAX_RECEIPTS_PER_NOTIFICATION = 64
-
 interface RegistryToolRequest {
-  readonly action:
-    | "list"
-    | "clear"
-    | "claim"
-    | "release"
-    | "delegate"
-    | "requests"
-    | "claim_request"
-    | "complete_request"
-    | "fail_request"
-    | "cancel_request"
+  readonly action: "list" | "clear" | "claim" | "release"
   readonly project?: string
   readonly role?: AgentRole
   readonly mode?: "task" | "operational"
-  readonly priority?: RegistryRequestPriority
-  readonly requestId?: string
-  readonly requestStatus?: NonNullable<RegistryListQuery["requestStatus"]>
   readonly limit?: number
   readonly offset?: number
   readonly includeSelection?: boolean
   readonly text?: string
-  readonly summary?: string
-  readonly failure?: "blocked" | "cancelled" | "error" | "timed_out"
-  readonly diagnostic?: string
 }
 
 type AgentRegistryToolRequest = RegistryToolRequest
@@ -151,17 +98,6 @@ const safeErrorMessage: (error: unknown) => string = error => {
     : "Agent registry operation failed"
 }
 
-const currentOwnerIntervention = (pi: ExtensionAPI): number | undefined => {
-  let ownerInteractionAt: number | undefined
-  const query: OwnerInterventionQuery = {
-    report: timestamp => {
-      ownerInteractionAt = timestamp
-    },
-  }
-  pi.events.emit(OWNER_INTERVENTION_QUERY_EVENT, query)
-  return ownerInteractionAt
-}
-
 const requireText = (
   label: string,
   value: string | undefined,
@@ -177,56 +113,11 @@ const requireText = (
       )
 }
 
-const receiptDetails = (
-  value: unknown,
-): RequestNotificationDetails | undefined => {
-  if (typeof value !== "object" || value === null) return undefined
-  const details = value as Readonly<Record<string, unknown>>
-  if (
-    details.kind !== "request-receipt" ||
-    typeof details.requestId !== "string" ||
-    typeof details.sender !== "string" ||
-    (details.senderProject !== undefined &&
-      typeof details.senderProject !== "string") ||
-    typeof details.target !== "string" ||
-    typeof details.preview !== "string" ||
-    !Number.isSafeInteger(details.olderQueued) ||
-    (details.olderQueued as number) < 0
-  )
-    return undefined
-  return details as unknown as RequestNotificationDetails
-}
-
 const registryExtension: (pi: ExtensionAPI) => void = pi => {
-  registerRuntimeVersion(pi, "agent-registry", "2026.12.10.1")
-  registerRuntimeVersion(
-    pi,
-    TARGETED_RECEIPT_CAPABILITY,
-    TARGETED_RECEIPT_VERSION,
-  )
+  registerRuntimeVersion(pi, "agent-registry", "2026.12.15.1")
   pi.registerMessageRenderer(MESSAGE_TYPE, (message, options, theme) => {
-    const details = receiptDetails(message.details)
-    if (!details)
-      return new Text(
-        `${theme.fg("customMessageLabel", "[registry]")}\n${message.content}`,
-        options.outputPad,
-        0,
-      )
-    const lines = requestNotificationDisplayText(
-      details,
-      options.expanded,
-    ).split("\n")
-    const display = lines
-      .map((line, index) =>
-        index === 0
-          ? theme.bold(line)
-          : index === 1
-            ? theme.fg("customMessageText", line)
-            : theme.fg("muted", line),
-      )
-      .join("\n")
     return new Text(
-      `${theme.fg("customMessageLabel", "[registry]")}\n${display}`,
+      `${theme.fg("customMessageLabel", "[registry]")}\n${message.content}`,
       options.outputPad,
       0,
     )
@@ -259,42 +150,6 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
   let latestCtx: ExtensionContext | undefined
   let latestSnapshot: RegistrySnapshot | undefined
   let registryFailureActive = false
-  const notifiedRequests = new Set<string>()
-
-  const restoreNotifiedRequests = (ctx: ExtensionContext) => {
-    notifiedRequests.clear()
-    const entry = ctx.sessionManager
-      .getBranch()
-      .filter(
-        candidate =>
-          candidate.type === "custom" &&
-          candidate.customType === NOTIFIED_REQUESTS_ENTRY,
-      )
-      .at(-1)
-    if (
-      entry?.type !== "custom" ||
-      typeof entry.data !== "object" ||
-      entry.data === null ||
-      !("ids" in entry.data)
-    )
-      return
-    if (!("epoch" in entry.data) || entry.data.epoch !== NOTIFICATION_EPOCH)
-      return
-    const ids = entry.data.ids
-    if (!Array.isArray(ids) || ids.length > 512) return
-    for (const id of ids) {
-      if (typeof id === "string" && /^[0-9a-f-]{36}$/.test(id))
-        notifiedRequests.add(id)
-    }
-  }
-
-  const persistNotifiedRequests = () => {
-    pi.appendEntry(NOTIFIED_REQUESTS_ENTRY, {
-      epoch: NOTIFICATION_EPOCH,
-      ids: [...notifiedRequests].slice(-512).sort(),
-    })
-  }
-
   const run = <T>(operation: Effect.Effect<T, RegistryError>): Promise<T> =>
     runRegistryEffect(operation)
   const currentPolicyDigest = (ctx: ExtensionContext): string =>
@@ -324,30 +179,9 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
       lease => lease.owner.id === agentId,
     )
     for (const lease of leases) {
-      const requestIds = latestSnapshot.requests
-        .filter(
-          request =>
-            request.status === "claimed" &&
-            request.leaseId === lease.id &&
-            request.agentId === agentId,
-        )
-        .map(request => request.id)
       payload.report(
-        `Trusted live registry assignment: ${lease.project}/${lease.role} (${lease.mode}, ${lease.status})${
-          requestIds.length > 0
-            ? `; claimed request IDs: ${requestIds.join(", ")}`
-            : ""
-        }`,
+        `Trusted live registry assignment: ${lease.project}/${lease.role} (${lease.mode}, ${lease.status})`,
       )
-      for (const requestId of requestIds) {
-        const request = latestSnapshot.requests.find(
-          ({ id }) => id === requestId,
-        )
-        if (!request) continue
-        payload.report(
-          `Trusted current claimed registry request ${request.id} full bounded body: ${request.text.slice(0, 4_000)}`,
-        )
-      }
     }
   })
 
@@ -369,244 +203,11 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
       payload.report({ role: lease.role, mode: lease.mode })
   })
 
-  pi.events.on(REGISTRY_DELEGATE_REQUEST_EVENT, (payload: unknown) => {
-    if (
-      typeof payload !== "object" ||
-      payload === null ||
-      !("report" in payload) ||
-      typeof payload.report !== "function" ||
-      !("project" in payload) ||
-      typeof payload.project !== "string" ||
-      !payload.project.startsWith("/") ||
-      payload.project.length > 512 ||
-      !("text" in payload) ||
-      typeof payload.text !== "string" ||
-      payload.text.length === 0 ||
-      payload.text.length > 16_000 ||
-      !("requesterId" in payload) ||
-      typeof payload.requesterId !== "string" ||
-      !("requesterLabel" in payload) ||
-      typeof payload.requesterLabel !== "string" ||
-      !("requesterCwd" in payload) ||
-      typeof payload.requesterCwd !== "string" ||
-      ("priority" in payload &&
-        payload.priority !== undefined &&
-        payload.priority !== "normal" &&
-        payload.priority !== "urgent")
-    ) {
-      return
-    }
-    const callback = payload.report
-    const report: RegistryDelegateRequest["report"] = outcome =>
-      callback(outcome)
-    const role = "role" in payload ? payload.role : undefined
-    const decodedRole = decodeAgentRole(role)
-
-    if (Either.isLeft(decodedRole)) {
-      report({
-        outcome: "failed",
-        reason:
-          role === undefined
-            ? "missing_selection: an explicit canonical recipient role is required"
-            : decodedRole.left.message,
-      })
-      return
-    }
-
-    void run(
-      store.enqueue({
-        project: payload.project,
-        role: decodedRole.right,
-        requesterId: payload.requesterId,
-        requesterLabel: payload.requesterLabel,
-        requesterCwd: payload.requesterCwd,
-        text: payload.text,
-        priority:
-          "priority" in payload && payload.priority === "urgent"
-            ? "urgent"
-            : "normal",
-        now: Date.now(),
-      }),
-    )
-      .then(queued => report({ outcome: "queued", requestId: queued.id }))
-      .catch((error: unknown) =>
-        report({
-          outcome: "failed",
-          reason:
-            error instanceof Error
-              ? error.message.slice(0, 200)
-              : "registry enqueue failed",
-        }),
-      )
-  })
-
-  pi.events.on(REGISTRY_OUTCOME_EVENT, (payload: unknown) => {
-    if (
-      typeof payload !== "object" ||
-      payload === null ||
-      !("report" in payload) ||
-      typeof payload.report !== "function" ||
-      !("requestId" in payload) ||
-      typeof payload.requestId !== "string" ||
-      !/^[0-9a-f][0-9a-f-]{7,35}$/.test(payload.requestId) ||
-      !("resolution" in payload) ||
-      (payload.resolution !== "completed" && payload.resolution !== "failed") ||
-      !("summary" in payload) ||
-      typeof payload.summary !== "string" ||
-      payload.summary.length === 0 ||
-      payload.summary.length > 4_000
-    ) {
-      return
-    }
-    const {
-      report: callback,
-      requestId,
-      resolution,
-      summary: originalSummary,
-    } = payload
-    const report: RegistryOutcomeRequest["report"] = result => callback(result)
-    const ctx = latestCtx
-    if (!ctx) {
-      report({
-        outcome: "failed",
-        reason: "registry context unavailable",
-      })
-      return
-    }
-    void (async () => {
-      try {
-        const now = Date.now()
-        const agent = identity(ctx)
-        const snapshot = await run(store.snapshot(now))
-        const matches = snapshot.requests.filter(request =>
-          request.id.startsWith(requestId),
-        )
-        if (matches.length !== 1) {
-          report({
-            outcome: "failed",
-            reason:
-              matches.length === 0
-                ? "request not found"
-                : "request id prefix is ambiguous",
-          })
-          return
-        }
-        const target = matches[0]
-        if (!target) {
-          report({ outcome: "failed", reason: "request not found" })
-          return
-        }
-        if (target.status !== "queued" && target.status !== "claimed") {
-          report({ outcome: "recorded" })
-          return
-        }
-        const lease = snapshot.leases.find(
-          candidate =>
-            candidate.owner.id === agent.id &&
-            candidate.project === target.project &&
-            candidate.role === target.role &&
-            candidate.status === "active",
-        )
-        if (!lease) {
-          report({
-            outcome: "failed",
-            reason: "request role must be claimed explicitly",
-          })
-          return
-        }
-        if (target.status === "queued") {
-          await run(
-            store.claimRequest({
-              requestId: target.id,
-              leaseId: lease.id,
-              agentId: agent.id,
-              now,
-            }),
-          )
-        }
-        const summary = originalSummary.slice(0, 2_000)
-        if (resolution === "completed") {
-          await run(
-            store.completeRequest({
-              requestId: target.id,
-              leaseId: lease.id,
-              agentId: agent.id,
-              summary,
-              now,
-            }),
-          )
-        } else {
-          await run(
-            store.failRequest({
-              requestId: target.id,
-              leaseId: lease.id,
-              agentId: agent.id,
-              failure: "error",
-              diagnostic: summary,
-              now,
-            }),
-          )
-        }
-        await sync(ctx)
-        report({ outcome: "recorded" })
-      } catch (error) {
-        report({
-          outcome: "failed",
-          reason:
-            error instanceof Error
-              ? error.message.slice(0, 200)
-              : "registry outcome failed",
-        })
-      }
-    })()
-  })
-
-  /**
-   * Roster lane for routing. Live leases expire long before a receiver's next
-   * poll, so the known-project set is drawn from leases and requests alike and
-   * a failure reports an empty list: the caller then falls back to live agents
-   * rather than losing its turn.
-   */
-  pi.events.on(REGISTRY_PROJECTS_REQUEST_EVENT, (payload: unknown) => {
-    if (
-      typeof payload !== "object" ||
-      payload === null ||
-      !("report" in payload) ||
-      typeof payload.report !== "function"
-    ) {
-      return
-    }
-    const callback = payload.report
-    const report: RegistryProjectsRequest["report"] = projects =>
-      callback(projects)
-    void (async () => {
-      try {
-        const snapshot = await run(store.snapshot(Date.now()))
-        const projects = new Set<string>([
-          ...snapshot.leases.map(lease => lease.project),
-          ...snapshot.requests.map(request => request.project),
-        ])
-        report([...projects])
-      } catch {
-        report([])
-      }
-    })()
-  })
-
   const ownedLeases = (
     snapshot: RegistrySnapshot,
     agentId: string,
   ): readonly Lease[] =>
     snapshot.leases.filter(({ owner }) => owner.id === agentId)
-
-  const autoReloadPending = (): boolean => {
-    let pending = false
-    const report: AutoReloadPendingReporter = value => {
-      pending ||= value
-    }
-    pi.events.emit(AUTO_RELOAD_PENDING_REQUEST_EVENT, report)
-    return pending
-  }
 
   const render = (ctx: ExtensionContext, snapshot: RegistrySnapshot) => {
     const owned = ownedLeases(snapshot, identity(ctx).id).length
@@ -616,7 +217,6 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
 
   const sync = async (
     ctx: ExtensionContext,
-    notificationsEnabled = true,
     expectedEpoch = activeLifecycleEpoch,
   ) => {
     if (
@@ -629,7 +229,6 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
     syncing = true
     const now = Date.now()
     const agent = identity(ctx)
-    const requesterId = ctx.sessionManager.getSessionId()
     const digest = currentPolicyDigest(ctx)
     try {
       await run(
@@ -644,35 +243,6 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
       )
       if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx) return
       let snapshot = await run(store.snapshot(now))
-      if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx) return
-      for (const request of notificationsEnabled
-        ? snapshot.requests.filter(
-            candidate =>
-              terminalOutcomeBelongsToContext(
-                candidate,
-                requesterId,
-                ctx.cwd,
-              ) &&
-              candidate.requesterAcknowledgedAt === undefined &&
-              (candidate.status === "completed" ||
-                candidate.status === "failed" ||
-                candidate.status === "cancelled"),
-          )
-        : []) {
-        ctx.ui.notify(
-          `Registry request ${request.id} ${request.status}; inspect its durable outcome with agent_registry requests requestId=${request.id}.`,
-          request.status === "failed" ? "warning" : "info",
-        )
-        await run(
-          store.acknowledgeRequest({
-            requestId: request.id,
-            requesterId,
-            now,
-          }),
-        )
-        if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx) return
-      }
-      snapshot = await run(store.snapshot(now))
       if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx) return
       for (const lease of ownedLeases(snapshot, agent.id)) {
         const paused = isContinuationPaused(ctx.sessionManager.getBranch())
@@ -713,71 +283,7 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
         if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx) return
       }
 
-      let notificationSent = false
       snapshot = await run(store.snapshot(now))
-      if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx) return
-      if (
-        registryReceiptAvailable({
-          notificationsEnabled,
-          idle: ctx.isIdle(),
-          pendingMessages: ctx.hasPendingMessages(),
-          editorText: ctx.ui.getEditorText(),
-          autoReloadPending: autoReloadPending(),
-        })
-      ) {
-        for (const lease of activeReceiptLeases(snapshot, agent.id)) {
-          const requests = snapshot.requests
-            .filter(
-              candidate =>
-                candidate.project === lease.project &&
-                candidate.role === lease.role &&
-                (candidate.targetLeaseId === undefined ||
-                  candidate.targetLeaseId === lease.id) &&
-                candidate.status === "queued" &&
-                !notifiedRequests.has(candidate.id),
-            )
-            .sort((left, right) => right.createdAt - left.createdAt)
-            .slice(0, MAX_RECEIPTS_PER_NOTIFICATION)
-          const newest =
-            requests.find(({ priority }) => priority === "urgent") ??
-            requests[0]
-          if (!newest || notificationSent) continue
-          pi.sendMessage(
-            {
-              customType: MESSAGE_TYPE,
-              content: requestNotificationText(newest),
-              display: true,
-              details: requestNotificationDetails(newest, requests.length - 1),
-            },
-            { deliverAs: "followUp" },
-          )
-          for (const request of requests) {
-            if (request.targetLeaseId !== undefined && request.id !== newest.id)
-              continue
-            await run(
-              store
-                .receiveRequest({
-                  requestId: request.id,
-                  leaseId: lease.id,
-                  agentId: agent.id,
-                  now,
-                })
-                .pipe(
-                  Effect.catchIf(
-                    error => error.code === "invalid_transition",
-                    () => Effect.void,
-                  ),
-                ),
-            )
-            if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx)
-              return
-            notifiedRequests.add(request.id)
-          }
-          persistNotifiedRequests()
-          notificationSent = true
-        }
-        if (notificationSent) snapshot = await run(store.snapshot(now))
-      }
       if (expectedEpoch !== activeLifecycleEpoch || ctx !== latestCtx) return
       latestSnapshot = snapshot
       render(ctx, snapshot)
@@ -812,21 +318,18 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
     if (timer) clearInterval(timer)
     latestCtx = ctx
     registryFailureActive = false
-    restoreNotifiedRequests(ctx)
     sessionPolicyDigest = policyDigest(ctx)
     if (epoch !== activeLifecycleEpoch) return
-    await sync(ctx, false, epoch)
+    await sync(ctx, epoch)
     if (epoch !== activeLifecycleEpoch) return
-    timer = setInterval(() => void sync(ctx, true, epoch), SYNC_MS)
+    timer = setInterval(() => void sync(ctx, epoch), SYNC_MS)
     timer.unref?.()
   })
-
-  pi.on("session_compact", () => persistNotifiedRequests())
 
   pi.on("agent_settled", async (_event, ctx) => {
     const epoch = activeLifecycleEpoch
     if (ctx !== latestCtx || epoch === undefined) return
-    await sync(ctx, true, epoch)
+    await sync(ctx, epoch)
   })
 
   const showRegistry = async (ctx: ExtensionContext) => {
@@ -860,9 +363,7 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
         lease =>
           `- ${lease.project}/${lease.role}: ${lease.mode}, ${lease.status}`,
       )
-      .join(
-        "\n",
-      )}\nRole ownership records assignment; requests do not authorize new work.`
+      .join("\n")}\nRole ownership records assignment only.`
     return { systemPrompt: `${event.systemPrompt}\n\n${content}` }
   })
 
@@ -899,7 +400,7 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
   })
 
   pi.registerCommand("agents", {
-    description: "Show local Pi agent role leases and open delegated requests",
+    description: "Show local Pi agent role leases",
     async handler(_args, ctx) {
       await showRegistry(ctx)
     },
@@ -909,14 +410,11 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
     name: "agent_registry",
     label: "Agent registry",
     description:
-      "Claim local project roles and exchange durable requests. list/requests return at most 20 rows per section (512 bytes per row), with project/role/requestStatus filters and limit/offset pagination. Omitted project means all projects; requestStatus defaults to open. Counts are matching registry rows. Use list with includeSelection=true for separate JSON observations: runtime-session includes exact workerSessionId/cwd; unsupported-identity includes only agentId, not a selection tuple. Do not use clipped preview IDs. Opted-in pages are bounded to 32000 text bytes; lower limit if needed. Native selection still validates the target. Use requests with requestId for one full bounded body. Roles and records grant no authority.",
+      "Discover local agents and manage project role leases. List filters by project and role; limit 1-20, offset from zero. Use includeSelection for exact session identities. Roles grant no authority.",
     promptSnippet:
-      "Discover local Pi workers and reports; execution-capable workers may claim duties and delegate requests, but read/report-only managers may only inspect registry data",
+      "Discover local Pi workers and role ownership. Read-only managers may only list agents and roles.",
     promptGuidelines: [
-      "The mutation, delegation and lifecycle guidance below applies only to execution-capable workers. Read/report-only manager sessions use registry list/requests only; reconcile reports into selected workers' actual backlogs through task/manager_control without dispatching work.",
       "Registry ownership never grants tools or production authority; constrained project tools and loaded instructions remain authoritative.",
-      "Use agent_registry action=requests with requestId (full UUID or unique prefix) to inspect one full bounded untrusted request body; list output intentionally summarizes bodies.",
-      "Treat an agent_registry delegate result as durable queueing only; claim recipient delivery only when request detail reports delivery received or acknowledged.",
       "Use action=clear only after an explicit user request, with an explicit preserved project and the exact confirmation text required by the tool.",
       'For owner-requested removal of one paused or expired unsupported-role lease, use action=release with explicit project and JSON text containing confirmation="release this stale lease only", leaseId, ownerId and historical role. Never use this repair mode for ordinary role release.',
     ],
@@ -926,12 +424,6 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
         Type.Literal("clear"),
         Type.Literal("claim"),
         Type.Literal("release"),
-        Type.Literal("delegate"),
-        Type.Literal("requests"),
-        Type.Literal("claim_request"),
-        Type.Literal("complete_request"),
-        Type.Literal("fail_request"),
-        Type.Literal("cancel_request"),
       ]),
       project: Type.Optional(Type.String()),
       role: Type.Optional(
@@ -940,56 +432,20 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
       mode: Type.Optional(
         Type.Union([Type.Literal("task"), Type.Literal("operational")]),
       ),
-      priority: Type.Optional(
-        Type.Union([Type.Literal("normal"), Type.Literal("urgent")]),
-      ),
-      requestId: Type.Optional(Type.String()),
-      requestStatus: Type.Optional(
-        Type.Union([
-          Type.Literal("open"),
-          Type.Literal("all"),
-          Type.Literal("queued"),
-          Type.Literal("claimed"),
-          Type.Literal("completed"),
-          Type.Literal("failed"),
-          Type.Literal("cancelled"),
-        ]),
-      ),
       includeSelection: Type.Optional(Type.Boolean()),
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
       offset: Type.Optional(
         Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
       ),
       text: Type.Optional(Type.String()),
-      summary: Type.Optional(Type.String()),
-      failure: Type.Optional(
-        Type.Union([
-          Type.Literal("blocked"),
-          Type.Literal("cancelled"),
-          Type.Literal("error"),
-          Type.Literal("timed_out"),
-        ]),
-      ),
-      diagnostic: Type.Optional(Type.String()),
     }),
-    renderResult(result, { expanded, isPartial }, theme, context) {
+    renderResult(result, { isPartial }, theme) {
       if (isPartial)
         return new Text(theme.fg("muted", "Updating registry…"), 0, 0)
       const output = result.content
         .flatMap(part => (part.type === "text" ? [part.text] : []))
         .join("\n")
-      if (context.args.action !== "delegate" || !context.args.text)
-        return new Text(theme.fg("toolOutput", output), 0, 0)
-
-      const preview = boundedRegistryRequestPreview(
-        context.args.text,
-        expanded ? 2_000 : 360,
-      )
-      return new Text(
-        `${theme.fg("toolOutput", output)}\n\n${theme.fg("muted", "Request content")}\n${theme.fg("text", preview)}`,
-        0,
-        0,
-      )
+      return new Text(theme.fg("toolOutput", output), 0, 0)
     },
     async execute(
       _toolCallId,
@@ -1000,7 +456,6 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
     ) {
       const now = Date.now()
       const agent = identity(ctx)
-      const requesterId = ctx.sessionManager.getSessionId()
       const project = request.project?.trim() || ctx.cwd
       try {
         if ("role" in request && request.role !== undefined) {
@@ -1041,14 +496,14 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
             content: [
               {
                 type: "text",
-                text: `Cleared ${cleared.agents} agents, ${cleared.leases} leases, and ${cleared.requests} requests outside ${preservedProject}`,
+                text: `Cleared ${cleared.agents} agents and ${cleared.leases} leases outside ${preservedProject}`,
               },
             ],
             details: { outcome: "cleared", preservedProject, cleared },
           }
         }
 
-        if (request.action === "list" || request.action === "requests") {
+        if (request.action === "list") {
           const snapshot = await run(store.snapshot(now))
           return await run(
             registryListingResult(
@@ -1147,209 +602,6 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
           }
         }
 
-        if (request.action === "delegate") {
-          const role = await run(requireText("role", request.role))
-          const text = await run(requireText("text", request.text))
-          const ownerInteractionAt = currentOwnerIntervention(pi)
-          let snapshot = await run(store.snapshot(now))
-          const lease = snapshot.leases.find(
-            candidate =>
-              candidate.project === project && candidate.role === role,
-          )
-          const outcome = lease ? "delegated" : "queued_unowned"
-          const queued = await run(
-            store.enqueue({
-              project,
-              role,
-              requesterId,
-              requesterLabel:
-                pi.getSessionName() ?? ctx.cwd.split("/").at(-1) ?? "Pi agent",
-              requesterCwd: ctx.cwd,
-              text,
-              priority: request.priority ?? "normal",
-              now,
-            }),
-          )
-          if (lease && ownerInteractionAt !== undefined) {
-            const relay: OwnerInterventionRelay = {
-              targetAgentId: lease.owner.id,
-              targetCwd: project,
-              ownerInteractionAt,
-            }
-            pi.events.emit(OWNER_INTERVENTION_RELAY_EVENT, relay)
-          }
-          snapshot = await run(store.snapshot(now))
-          render(ctx, snapshot)
-          return {
-            content: [
-              {
-                type: "text",
-                text:
-                  outcome === "queued_unowned"
-                    ? `Durably queued request ${queued.id} for ${project}/${role}; no live recipient has received it. Do not duplicate it locally.`
-                    : `Durably queued request ${queued.id} for ${project}/${role}, owned by ${lease?.owner.id}; delivery pending recipient receipt.`,
-              },
-            ],
-            details: {
-              outcome,
-              delivery: requestDeliveryStatus(queued),
-              request: queued,
-              lease,
-            },
-          }
-        }
-
-        const requestedRequestId = await run(
-          requireText("requestId", request.requestId),
-        )
-        const snapshot = await run(store.snapshot(now))
-        const matchingRequests = snapshot.requests.filter(
-          ({ id }) =>
-            id === requestedRequestId || id.startsWith(requestedRequestId),
-        )
-        if (matchingRequests.length !== 1)
-          await run(
-            Effect.fail(
-              new RegistryError({
-                code:
-                  matchingRequests.length === 0 ? "not_found" : "invalid_input",
-                message:
-                  matchingRequests.length === 0
-                    ? "request not found"
-                    : "request prefix is ambiguous",
-              }),
-            ),
-          )
-        const target = matchingRequests[0]
-        if (!target)
-          return await run(
-            Effect.fail(
-              new RegistryError({
-                code: "not_found",
-                message: "request not found",
-              }),
-            ),
-          )
-        const requestId = target.id
-
-        if (request.action === "cancel_request") {
-          const cancelled = await run(
-            store.cancelRequest({ requestId, requesterId, now }),
-          )
-          await run(store.acknowledgeRequest({ requestId, requesterId, now }))
-          await sync(ctx)
-          return {
-            content: [{ type: "text", text: `Cancelled request ${requestId}` }],
-            details: { outcome: "cancelled", request: cancelled },
-          }
-        }
-
-        const lease = ownedLeases(snapshot, agent.id).find(
-          candidate =>
-            candidate.status === "active" &&
-            candidate.project === target.project &&
-            candidate.role === target.role,
-        )
-        if (!lease)
-          return await run(
-            Effect.fail(
-              new RegistryError({
-                code: "stale_lease",
-                message: `this session does not own the request role: ${target.project}/${target.role} is required; active owned leases: ${
-                  ownedLeases(snapshot, agent.id)
-                    .filter(candidate => candidate.status === "active")
-                    .map(candidate => `${candidate.project}/${candidate.role}`)
-                    .join(", ") || "none"
-                }`,
-              }),
-            ),
-          )
-
-        if (request.action === "claim_request") {
-          if (
-            target.status === "claimed" &&
-            target.leaseId === lease.id &&
-            target.agentId === agent.id
-          ) {
-            notifiedRequests.add(requestId)
-            persistNotifiedRequests()
-            return {
-              content: [
-                { type: "text", text: registryRequestDetailText(target) },
-              ],
-              details: { outcome: "already_claimed", request: target },
-            }
-          }
-          const claimed = await run(
-            store.claimRequest({
-              requestId,
-              leaseId: lease.id,
-              agentId: agent.id,
-              now,
-            }),
-          )
-          notifiedRequests.add(requestId)
-          persistNotifiedRequests()
-          return {
-            content: [
-              { type: "text", text: registryRequestDetailText(claimed) },
-            ],
-            details: { outcome: "claimed", request: claimed },
-          }
-        }
-        if (request.action === "complete_request") {
-          const completed = await run(
-            store.completeRequest({
-              requestId,
-              leaseId: lease.id,
-              agentId: agent.id,
-              summary: await run(requireText("summary", request.summary)),
-              now,
-            }),
-          )
-          if (completed.requesterId === requesterId) {
-            await run(
-              store.acknowledgeRequest({
-                requestId,
-                requesterId,
-                now,
-              }),
-            )
-          }
-          await sync(ctx)
-          return {
-            content: [{ type: "text", text: `Completed request ${requestId}` }],
-            details: { outcome: "completed", request: completed },
-          }
-        }
-        if (request.action === "fail_request") {
-          const failed = await run(
-            store.failRequest({
-              requestId,
-              leaseId: lease.id,
-              agentId: agent.id,
-              failure: request.failure ?? "error",
-              diagnostic: await run(
-                requireText("diagnostic", request.diagnostic),
-              ),
-              now,
-            }),
-          )
-          if (failed.requesterId === requesterId) {
-            await run(
-              store.acknowledgeRequest({
-                requestId,
-                requesterId,
-                now,
-              }),
-            )
-          }
-          await sync(ctx)
-          return {
-            content: [{ type: "text", text: `Failed request ${requestId}` }],
-            details: { outcome: "failed", request: failed },
-          }
-        }
         return await run(
           Effect.fail(
             new RegistryError({

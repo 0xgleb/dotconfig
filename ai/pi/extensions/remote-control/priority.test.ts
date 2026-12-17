@@ -25,33 +25,6 @@ test("only authenticated Telegram ingress records a direct owner intervention", 
   )
 })
 
-test("routing turns never present no-inbox bridge endpoints as live workers", () => {
-  assert.match(
-    source,
-    /store\.listAgents\(Date\.now\(\)\)[\s\S]*?bridgeQueueRoutableAgents\(roster\.right\)\.map\(\(\{ id, label, cwd \}\)/,
-  )
-})
-
-test("routing turns roster known projects whose receiver holds no live lease", () => {
-  assert.match(
-    source,
-    /pi\.events\.emit\(REGISTRY_PROJECTS_REQUEST_EVENT, request\)/,
-  )
-  assert.match(source, /setTimeout\(\(\) => resolve\(\[\]\), 3_000\)/)
-  assert.match(
-    source,
-    /const known = await knownProjects\(\)[\s\S]*?const offline[\s\S]*?= known[\s\S]*?!live\.some\(\(\{ cwd \}\) => coversProject\(cwd, project\)\)/,
-  )
-  assert.match(
-    source,
-    /id: "queue",\s*label: "receiver offline - queued for its next poll",\s*cwd: project,/,
-  )
-  assert.match(
-    source,
-    /routingBatchPrompt\([\s\S]*?\[\.\.\.live, \.\.\.offline\],/,
-  )
-})
-
 test("owner-relay frames terminate as delivery or typed dead-letter before routing", () => {
   assert.match(
     source,

@@ -14,10 +14,6 @@ import { Effect } from "effect"
 import { makeRemoteBridgeStore } from "./sqlite-store.ts"
 import { remoteBridgeDatabasePath } from "./paths.ts"
 import { BRIDGE_AGENT_TTL_MS, BRIDGE_MESSAGE_TTL_MS } from "./protocol.ts"
-import {
-  REGISTRY_DELEGATE_REQUEST_EVENT,
-  REGISTRY_PROJECTS_REQUEST_EVENT,
-} from "../shared/registry-intent-events.ts"
 
 import { REMOTE_CAPABILITY_MESSAGE } from "../shared/remote-capability.ts"
 
@@ -47,14 +43,9 @@ const fixture = async (t: test.TestContext) => {
   )
   const hooks = new Map<string, Set<Hook>>()
   const listeners = new Map<string, Set<(value: unknown) => void>>()
-  const delegateEvents: unknown[] = []
   const prompts: string[] = []
   const entries: unknown[] = []
   let tools = ["todo", "bash"]
-  let began: (() => void) | undefined
-  const routingStarted = new Promise<void>(resolve => {
-    began = resolve
-  })
 
   const ui = {
     setStatus: () => {},
@@ -127,19 +118,6 @@ const fixture = async (t: test.TestContext) => {
         }
       },
       emit: (name: string, value: unknown) => {
-        if (name === REGISTRY_PROJECTS_REQUEST_EVENT) {
-          assert.ok(record(value) && typeof value.report === "function")
-          value.report([ownProject, targetProject])
-        }
-        if (name === REGISTRY_DELEGATE_REQUEST_EVENT) {
-          delegateEvents.push(value)
-          assert.ok(record(value) && typeof value.report === "function")
-          // Finish an incorrect request so failure is observed without a timeout.
-          value.report({
-            outcome: "failed",
-            reason: "unsupported implicit role",
-          })
-        }
         for (const callback of listeners.get(name) ?? []) callback(value)
       },
     },
@@ -167,7 +145,6 @@ const fixture = async (t: test.TestContext) => {
               .flatMap(part => (part.type === "text" ? [part.text] : []))
               .join("\n"),
       )
-      began?.()
     },
   } satisfies Pick<
     ExtensionAPI,
@@ -225,77 +202,32 @@ const fixture = async (t: test.TestContext) => {
     originals,
     messages,
     store,
-    ownProject,
-    targetProject,
-    delegateEvents,
     tools: () => [...tools],
     prompts: () => [...prompts],
     start: async () => {
       await emit("session_start")
-      await routingStarted
     },
-    finish: (response: string) =>
-      emit("agent_end", {
-        messages: [
-          {
-            role: "assistant",
-            content: [{ type: "text", text: response }],
-            stopReason: "stop",
-          },
-        ],
-      }),
   }
 }
 
-for (const mode of ["project-directive", "owned-project-fallback"] as const)
-  test(`actual routing ${mode} requires a recipient role and conserves every message`, async t => {
-    const f = await fixture(t)
-
-    await f.start()
-
-    assert.deepEqual(f.tools(), [])
-    const prompts = f.prompts()
-    assert.equal(prompts.length, 1)
-    for (const original of f.originals)
-      assert.ok(
-        prompts[0]?.includes(original),
-        "routing prompt preserves complete source text",
-      )
-
-    for (const message of f.messages) {
-      const claimed = await Effect.runPromise(
-        f.store.get(message.id, Date.now()),
-      )
-      assert.equal(claimed.status, "claimed")
+test("a dispatcher without an explicit recipient returns each original message with a selection error", async t => {
+  const f = await fixture(t)
+  await f.start()
+  for (const [index, message] of f.messages.entries()) {
+    const read = () => Effect.runPromise(f.store.get(message.id, Date.now()))
+    let result = await read()
+    for (
+      let i = 0;
+      i < 100 && result.status !== "completed" && f.prompts().length === 0;
+      i++
+    ) {
+      await setImmediate()
+      result = await read()
     }
-    const response =
-      mode === "project-directive"
-        ? `route: ${f.targetProject} | messages: 1, 2 | note: Keep the full source text`
-        : "No explicit routing directive."
-
-    await f.finish(response)
-
-    assert.equal(
-      f.delegateEvents.length,
-      0,
-      "project selection cannot invent a registry role",
-    )
-    assert.deepEqual(f.tools(), ["todo", "bash"])
-    for (const [index, message] of f.messages.entries()) {
-      const completed = await Effect.runPromise(
-        f.store.get(message.id, Date.now()),
-      )
-      assert.equal(completed.status, "completed")
-      assert.equal(completed.text, f.originals[index])
-      assert.ok(completed.status === "completed")
-      const destination =
-        mode === "project-directive" ? f.targetProject : f.ownProject
-      assert.ok(
-        completed.response.startsWith(
-          `Routed to ${destination} FAILED: missing_selection`,
-        ),
-        completed.response,
-      )
-      assert.doesNotMatch(completed.response, /request [0-9a-f-]+|model_error/u)
-    }
-  })
+    assert.equal(result.status, "completed")
+    assert.equal(result.text, f.originals[index])
+    assert.match(result.response, /No recipient selected/)
+  }
+  assert.deepEqual(f.prompts(), [])
+  assert.deepEqual(f.tools(), ["todo", "bash"])
+})

@@ -12,26 +12,17 @@ import type { AgentTokenUsage } from "./usage.ts"
 import { parseRuntimeAgentId, sameRuntimeSession } from "./runtime-identity.ts"
 import {
   RegistryError,
-  type AcknowledgeRequestInput,
   type AgentActivity,
   type AgentHeartbeatInput,
   type AgentIdentity,
-  type CancelRequestInput,
   type ClearExceptProjectInput,
   type ClearedRegistryCounts,
   type ClaimLeaseInput,
   type ClaimLeaseResult,
-  type ClaimRequestInput,
-  type CompleteRequestInput,
-  type EnqueueRequestInput,
-  type FailRequestInput,
   type HeartbeatInput,
   type Lease,
   type PauseLeaseInput,
-  type ReceiveRequestInput,
   type RegisteredAgent,
-  type RegistryRequest,
-  type RegistryRequestPriority,
   type RegistrySnapshot,
   type RegistryStore,
   type ReleaseLeaseInput,
@@ -46,27 +37,13 @@ export interface StaleLeaseReleaseInput {
 }
 
 export interface SqliteRegistryStore extends RegistryStore {
-  /** Read a request by its durable ID, including acknowledged history. */
-  readonly getRequest: (
-    id: string,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
   readonly close: () => void
   readonly releaseStale: (
     input: StaleLeaseReleaseInput,
   ) => Effect.Effect<void, RegistryError>
 }
-const SCHEMA_VERSION = 7
-const requestColumns = `request_id, project, role, requester_id, requester_label,
-  requester_cwd, text, priority, created_at, updated_at, requester_acknowledged_at,
-  recipient_received_at, recipient_agent_id, recipient_lease_id, target_lease_id,
-  status, lease_id, agent_id, summary, failure, diagnostic`
-
-const requestTable = (request: RegistryRequest) =>
-  request.targetLeaseId === undefined ? "requests" : "targeted_requests"
+const SCHEMA_VERSION = 8
 const MAX_LEASES = 1_024
-const MAX_REQUESTS = 10_000
-const MAX_REQUEST_TEXT = 8_000
-const MAX_SUMMARY_TEXT = 4_000
 const MAX_AGENT_ACTIVITIES = 3
 const MAX_AGENT_ACTIVITY_TEXT = 512
 const BUSY_TIMEOUT_MS = 2_000
@@ -253,12 +230,6 @@ const validateActivities = (
 ): RegistryEffect<readonly AgentActivity[]> =>
   validateActivitiesEffect(activities)
 
-const requestPriority = (
-  value: unknown,
-  failure: "invalid_input" | "corrupt_state" = "corrupt_state",
-): RegistryEffect<RegistryRequestPriority> =>
-  requestPriorityEffect(value, failure)
-
 const validateTime = (label: string, value: number): RegistryEffect<number> =>
   validateTimeEffect(label, value)
 
@@ -296,9 +267,6 @@ const activitiesFromRow = (
 
 const registeredAgentFromRow = (row: Row): RegistryEffect<RegisteredAgent> =>
   registeredAgentRowEffect(row)
-
-const requestFromRow = (row: Row): RegistryEffect<RegistryRequest> =>
-  requestRowEffect(row)
 
 const rowEffect = (value: unknown): RegistryEffect<Row> =>
   isRecordValue(value)
@@ -404,7 +372,7 @@ const roleNameEffect = (role: unknown): RegistryEffect<AgentRole> =>
 
 const persistedRoleEffect = (
   value: unknown,
-  kind: "lease" | "request",
+  kind: "lease",
   id: string,
 ): RegistryEffect<AgentRole> =>
   Either.match(decodeAgentRole(value), {
@@ -431,15 +399,10 @@ const validateStoredRolesEffect = (
         FROM leases
         WHERE typeof(role) != 'text'
           OR role COLLATE BINARY NOT IN (${placeholders})
-        UNION ALL
-        SELECT 'request' AS record_kind, request_id AS record_id, role
-        FROM requests
-        WHERE typeof(role) != 'text'
-          OR role COLLATE BINARY NOT IN (${placeholders})
         LIMIT 1
       `,
           )
-          .get(...AGENT_ROLES, ...AGENT_ROLES),
+          .get(...AGENT_ROLES),
     )
     const row = yield* optionalRowEffect(raw)
 
@@ -447,7 +410,7 @@ const validateStoredRolesEffect = (
 
     const kind = yield* requiredStringField(row, "record_kind")
 
-    if (kind !== "lease" && kind !== "request")
+    if (kind !== "lease")
       return yield* failRegistry(
         "corrupt_state",
         "registry role inventory kind is malformed",
@@ -462,24 +425,6 @@ const leaseModeEffect = (value: unknown): RegistryEffect<Lease["mode"]> =>
   value === "task" || value === "operational"
     ? Effect.succeed(value)
     : failRegistry("invalid_input", "registry lease mode is malformed")
-
-const requestPriorityEffect = (
-  value: unknown,
-  code: "invalid_input" | "corrupt_state" = "corrupt_state",
-): RegistryEffect<RegistryRequestPriority> =>
-  value === "normal" || value === "urgent"
-    ? Effect.succeed(value)
-    : failRegistry(code, "registry request priority is malformed")
-
-const requestFailureEffect = (
-  value: unknown,
-): RegistryEffect<FailRequestInput["failure"]> =>
-  value === "blocked" ||
-  value === "cancelled" ||
-  value === "error" ||
-  value === "timed_out"
-    ? Effect.succeed(value)
-    : failRegistry("invalid_input", "registry request failure is malformed")
 
 const validateTimeEffect = (
   label: string,
@@ -827,106 +772,6 @@ const registeredAgentRowEffect = (row: Row): RegistryEffect<RegisteredAgent> =>
     }
   })
 
-const requestRowEffect = (row: Row): RegistryEffect<RegistryRequest> =>
-  Effect.gen(function* () {
-    const id = yield* requiredStringField(row, "request_id")
-    const role = yield* persistedRoleEffect(row.role, "request", id)
-    const status = yield* requiredStringField(row, "status")
-    const requesterAcknowledgedAt = yield* optionalNumberFieldEffect(
-      row,
-      "requester_acknowledged_at",
-    )
-    const recipientReceivedAt = yield* optionalNumberFieldEffect(
-      row,
-      "recipient_received_at",
-    )
-    const recipientAgentId = yield* optionalStringField(
-      row,
-      "recipient_agent_id",
-    )
-    const recipientLeaseId = yield* optionalStringField(
-      row,
-      "recipient_lease_id",
-    )
-    const receiptFields = [
-      recipientReceivedAt,
-      recipientAgentId,
-      recipientLeaseId,
-    ]
-    if (
-      receiptFields.some(field => field !== undefined) &&
-      receiptFields.some(field => field === undefined)
-    )
-      return yield* failRegistry(
-        "corrupt_state",
-        "registry request receipt is malformed",
-      )
-    const requesterLabel = yield* optionalStringField(row, "requester_label")
-    const requesterCwd = yield* optionalStringField(row, "requester_cwd")
-    const targetLeaseId = yield* optionalStringField(row, "target_lease_id")
-    const base = {
-      id,
-      project: yield* requiredStringField(row, "project"),
-      role,
-      requesterId: yield* requiredStringField(row, "requester_id"),
-      ...(requesterLabel ? { requesterLabel } : {}),
-      ...(requesterCwd ? { requesterCwd } : {}),
-      ...(targetLeaseId === undefined ? {} : { targetLeaseId }),
-      text: yield* requiredStringField(row, "text"),
-      priority: yield* requestPriorityEffect(
-        yield* requiredStringField(row, "priority"),
-      ),
-      createdAt: yield* requiredNumberField(row, "created_at"),
-      updatedAt: yield* requiredNumberField(row, "updated_at"),
-      ...(requesterAcknowledgedAt !== undefined
-        ? { requesterAcknowledgedAt }
-        : {}),
-      ...(recipientReceivedAt !== undefined &&
-      recipientAgentId !== undefined &&
-      recipientLeaseId !== undefined
-        ? { recipientReceivedAt, recipientAgentId, recipientLeaseId }
-        : {}),
-    }
-    if (status === "queued" || status === "cancelled")
-      return { ...base, status }
-    const leaseId = yield* requiredStringField(row, "lease_id")
-    const agentId = yield* requiredStringField(row, "agent_id")
-    if (status === "claimed") return { ...base, status, leaseId, agentId }
-    if (status === "completed")
-      return {
-        ...base,
-        status,
-        leaseId,
-        agentId,
-        summary: yield* requiredStringField(row, "summary"),
-      }
-    if (status === "failed") {
-      const failure = yield* requiredStringField(row, "failure")
-      if (
-        failure !== "blocked" &&
-        failure !== "cancelled" &&
-        failure !== "error" &&
-        failure !== "timed_out"
-      )
-        return yield* failRegistry(
-          "corrupt_state",
-          "registry request failure is malformed",
-        )
-      return {
-        ...base,
-        status,
-        leaseId,
-        agentId,
-        failure,
-        diagnostic: yield* requiredStringField(row, "diagnostic"),
-      }
-    }
-    return yield* failRegistry(
-      "corrupt_state",
-      "registry request status is malformed",
-    )
-  })
-
 const schemaVersionEffect = (database: DatabaseSync): RegistryEffect<number> =>
   dbCall("Could not read registry schema version", () =>
     database.prepare("PRAGMA user_version").get(),
@@ -953,20 +798,9 @@ const currentAdditiveSchemaEffect = (
   database: DatabaseSync,
 ): RegistryEffect<boolean> =>
   Effect.gen(function* () {
-    const requests = yield* tableColumnsEffect(database, "requests")
     const leases = yield* tableColumnsEffect(database, "leases")
     const agents = yield* tableColumnsEffect(database, "agents")
     return (
-      [
-        "requester_acknowledged_at",
-        "requester_label",
-        "requester_cwd",
-        "recipient_received_at",
-        "recipient_agent_id",
-        "recipient_lease_id",
-        "target_lease_id",
-        "priority",
-      ].every(column => requests.has(column)) &&
       leases.has("runtime_versions") &&
       [
         "agent_id",
@@ -1033,7 +867,7 @@ const initializeEffect = (
         "stale lease repair requires the current registry schema",
       )
 
-    if (![0, 1, 2, 3, 4, 5, 6, 7].includes(observedVersion))
+    if (![0, 1, 2, 3, 4, 5, 6, 7, 8].includes(observedVersion))
       return yield* failRegistry(
         "corrupt_state",
         `unsupported agent registry schema version ${observedVersion}`,
@@ -1079,29 +913,6 @@ const initializeEffect = (
                 reason TEXT,
                 PRIMARY KEY (project, role)
               ) STRICT;
-              CREATE TABLE requests (
-                request_id TEXT PRIMARY KEY,
-                project TEXT NOT NULL,
-                role TEXT NOT NULL,
-                requester_id TEXT NOT NULL,
-                requester_label TEXT,
-                requester_cwd TEXT,
-                text TEXT NOT NULL,
-                priority TEXT NOT NULL DEFAULT 'normal',
-                created_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL,
-                requester_acknowledged_at INTEGER,
-                recipient_received_at INTEGER,
-                recipient_agent_id TEXT,
-                recipient_lease_id TEXT,
-                target_lease_id TEXT,
-                status TEXT NOT NULL,
-                lease_id TEXT,
-                agent_id TEXT,
-                summary TEXT,
-                failure TEXT,
-                diagnostic TEXT
-              ) STRICT;
             `),
           )
         else {
@@ -1125,26 +936,10 @@ const initializeEffect = (
               ) STRICT;
             `),
           )
-          const columns = new Set(
-            yield* tableColumnsEffect(database, "requests"),
-          )
           const agentColumns = new Set(
             yield* tableColumnsEffect(database, "agents"),
           )
           const leaseColumns = yield* tableColumnsEffect(database, "leases")
-          const addColumn = (
-            known: Set<string>,
-            name: string,
-            declaration: string,
-          ): RegistryEffect<void> =>
-            known.has(name)
-              ? Effect.void
-              : dbCall("Could not add registry column", () => {
-                  database.exec(
-                    `ALTER TABLE requests ADD COLUMN ${declaration};`,
-                  )
-                  known.add(name)
-                })
           const addAgentColumn = (
             name: string,
             declaration: string,
@@ -1182,65 +977,7 @@ const initializeEffect = (
                 "ALTER TABLE leases ADD COLUMN runtime_versions TEXT;",
               ),
             )
-          if (currentVersion === 1)
-            yield* addColumn(
-              columns,
-              "requester_acknowledged_at",
-              "requester_acknowledged_at INTEGER",
-            )
-          yield* addColumn(columns, "requester_label", "requester_label TEXT")
-          yield* addColumn(columns, "requester_cwd", "requester_cwd TEXT")
-          yield* addColumn(
-            columns,
-            "recipient_received_at",
-            "recipient_received_at INTEGER",
-          )
-          yield* addColumn(
-            columns,
-            "recipient_agent_id",
-            "recipient_agent_id TEXT",
-          )
-          yield* addColumn(
-            columns,
-            "recipient_lease_id",
-            "recipient_lease_id TEXT",
-          )
-          yield* addColumn(columns, "target_lease_id", "target_lease_id TEXT")
-          yield* addColumn(
-            columns,
-            "priority",
-            "priority TEXT NOT NULL DEFAULT 'normal'",
-          )
         }
-        yield* dbCall("Could not isolate targeted requests", () =>
-          database.exec(`
-            CREATE TABLE IF NOT EXISTS targeted_requests (
-              request_id TEXT PRIMARY KEY, project TEXT NOT NULL,
-              role TEXT NOT NULL, requester_id TEXT NOT NULL,
-              requester_label TEXT, requester_cwd TEXT, text TEXT NOT NULL,
-              priority TEXT NOT NULL, created_at INTEGER NOT NULL,
-              updated_at INTEGER NOT NULL, requester_acknowledged_at INTEGER,
-              recipient_received_at INTEGER, recipient_agent_id TEXT,
-              recipient_lease_id TEXT, target_lease_id TEXT NOT NULL,
-              status TEXT NOT NULL, lease_id TEXT, agent_id TEXT, summary TEXT,
-              failure TEXT, diagnostic TEXT
-            ) STRICT;
-            INSERT INTO targeted_requests (${requestColumns})
-              SELECT ${requestColumns} FROM requests WHERE target_lease_id IS NOT NULL;
-            DELETE FROM requests WHERE target_lease_id IS NOT NULL;
-            CREATE TRIGGER IF NOT EXISTS requests_reject_targeted_insert
-              BEFORE INSERT ON requests WHEN NEW.target_lease_id IS NOT NULL
-              BEGIN
-                SELECT RAISE(ABORT, 'targeted request requires the targeted inbox');
-              END;
-            CREATE TRIGGER IF NOT EXISTS requests_reject_targeted_update
-              BEFORE UPDATE OF target_lease_id ON requests
-              WHEN NEW.target_lease_id IS NOT NULL
-              BEGIN
-                SELECT RAISE(ABORT, 'targeted request requires the targeted inbox');
-              END;
-          `),
-        )
         yield* validateStoredRolesEffect(database)
         yield* dbCall("Could not advance registry schema", () =>
           database.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`),
@@ -1333,7 +1070,7 @@ const makeDatabaseAccess = (
 
 const countEffect = (
   database: DatabaseSync,
-  table: "leases" | "requests" | "targeted_requests",
+  table: "leases",
 ): RegistryEffect<number> =>
   dbCall("Could not count registry records", () =>
     database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get(),
@@ -1373,24 +1110,6 @@ const currentLeaseEffect = (
     return lease
   })
 
-const requestByIdEffect = (
-  database: DatabaseSync,
-  requestId: string,
-): RegistryEffect<RegistryRequest> =>
-  Effect.gen(function* () {
-    const raw = yield* dbCall("Could not read request", () =>
-      database
-        .prepare(
-          `SELECT ${requestColumns} FROM requests WHERE request_id = ?
-          UNION ALL SELECT ${requestColumns} FROM targeted_requests WHERE request_id = ?`,
-        )
-        .get(requestId, requestId),
-    )
-    const row = yield* optionalRowEffect(raw)
-    if (!row) return yield* failRegistry("not_found", "request not found")
-    return yield* requestRowEffect(row)
-  })
-
 const migrateLegacyRuntimeIdentityEffect = (
   database: DatabaseSync,
   identity: AgentIdentity,
@@ -1408,15 +1127,6 @@ const migrateLegacyRuntimeIdentityEffect = (
            WHERE owner_id = ? AND owner_pid = ?`,
           )
           .run(identity.id, runtime.sessionId, identity.pid)
-        database
-          .prepare(
-            `UPDATE requests
-           SET agent_id = ?
-           WHERE status = 'claimed'
-             AND agent_id = ?
-             AND lease_id IN (SELECT lease_id FROM leases WHERE owner_id = ?)`,
-          )
-          .run(identity.id, runtime.sessionId, identity.id)
         return database
           .prepare("SELECT pid FROM agents WHERE agent_id = ?")
           .get(runtime.sessionId)
@@ -1475,10 +1185,6 @@ export const makeSqliteRegistryStore: (
       databaseAccess.close()
       repairAccess.close()
     },
-    getRequest: id =>
-      useDatabaseEffect(databaseAccess, "Could not read registry request", db =>
-        requestByIdEffect(db, id),
-      ),
     snapshot: now =>
       useDatabaseEffect(databaseAccess, "Could not read registry", database =>
         Effect.gen(function* () {
@@ -1495,22 +1201,13 @@ export const makeSqliteRegistryStore: (
                 "SELECT * FROM leases WHERE expires_at > ? ORDER BY project, role",
               )
               .all(timestamp),
-            requests: database
-              .prepare(
-                `SELECT ${requestColumns} FROM requests WHERE requester_acknowledged_at IS NULL
-                 UNION ALL SELECT ${requestColumns} FROM targeted_requests
-                 WHERE requester_acknowledged_at IS NULL ORDER BY created_at, request_id`,
-              )
-              .all(),
           }))
           const agentRows = yield* rowsEffect(raw.agents)
           const leaseRows = yield* rowsEffect(raw.leases)
-          const requestRows = yield* rowsEffect(raw.requests)
           return {
             version: 1,
             agents: yield* Effect.forEach(agentRows, registeredAgentRowEffect),
             leases: yield* Effect.forEach(leaseRows, leaseRowEffect),
-            requests: yield* Effect.forEach(requestRows, requestRowEffect),
           } satisfies RegistrySnapshot
         }),
       ),
@@ -1908,285 +1605,6 @@ export const makeSqliteRegistryStore: (
         ),
       ),
 
-    enqueue: (input: EnqueueRequestInput) =>
-      useDatabaseEffect(databaseAccess, "Could not queue request", database =>
-        transactionEffect(
-          database,
-          Effect.gen(function* () {
-            const requesterId = yield* boundedTextEffect(
-              "requester id",
-              input.requesterId,
-              128,
-            )
-            let id: string = randomUUID()
-            if (input.dedupeKey !== undefined) {
-              if (input.targetLeaseId === undefined)
-                return yield* failRegistry(
-                  "invalid_input",
-                  "retry key requires a target lease",
-                )
-              const key = yield* boundedTextEffect(
-                "retry key",
-                input.dedupeKey,
-                128,
-              )
-              const digest = createHash("sha256")
-                .update(
-                  JSON.stringify(["bridge-worker-request", requesterId, key]),
-                )
-                .digest("hex")
-              id = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`
-              const raw = yield* dbCall("Could not read retry request", () =>
-                database
-                  .prepare(
-                    "SELECT * FROM targeted_requests WHERE request_id = ?",
-                  )
-                  .get(id),
-              )
-              const existing = yield* optionalRowEffect(raw)
-              if (existing) {
-                const request = yield* requestRowEffect(existing)
-                if (
-                  request.targetLeaseId !== input.targetLeaseId ||
-                  request.requesterId !== requesterId
-                )
-                  return yield* failRegistry(
-                    "invalid_input",
-                    "retry key is already bound to a different recipient",
-                  )
-                return request
-              }
-            }
-            const ordinaryCount = yield* countEffect(database, "requests")
-            const targetedCount = yield* countEffect(
-              database,
-              "targeted_requests",
-            )
-            if (ordinaryCount + targetedCount >= MAX_REQUESTS)
-              return yield* failRegistry("capacity", "request capacity reached")
-            const now = yield* validateTimeEffect("now", input.now)
-            const requesterLabel = input.requesterLabel
-              ? yield* boundedTextEffect(
-                  "requester label",
-                  input.requesterLabel,
-                  160,
-                )
-              : undefined
-            const requesterCwd = input.requesterCwd
-              ? yield* canonicalProjectEffect(input.requesterCwd)
-              : undefined
-            const project = yield* canonicalProjectEffect(input.project)
-            const role = yield* roleNameEffect(input.role)
-            const targetLeaseId = input.targetLeaseId
-            if (targetLeaseId !== undefined) {
-              const target = yield* leaseByIdEffect(database, targetLeaseId)
-              if (
-                target.status !== "active" ||
-                target.expiresAt <= now ||
-                target.project !== project ||
-                target.role !== role
-              )
-                return yield* failRegistry(
-                  "stale_lease",
-                  "target lease is not active for the request role",
-                )
-            }
-            const request: RegistryRequest = {
-              id,
-              project,
-              role,
-              ...(targetLeaseId === undefined ? {} : { targetLeaseId }),
-              requesterId,
-              ...(requesterLabel ? { requesterLabel } : {}),
-              ...(requesterCwd ? { requesterCwd } : {}),
-              text: yield* persistedTextEffect(
-                "request",
-                input.text,
-                MAX_REQUEST_TEXT,
-              ),
-              priority: yield* requestPriorityEffect(
-                input.priority ?? "normal",
-                "invalid_input",
-              ),
-              createdAt: now,
-              updatedAt: now,
-              status: "queued",
-            }
-            yield* dbCall("Could not persist request", () =>
-              database
-                .prepare(
-                  `INSERT INTO ${requestTable(request)} (request_id, project, role, requester_id, requester_label, requester_cwd, text, priority, created_at, updated_at, status, target_lease_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                )
-                .run(
-                  request.id,
-                  request.project,
-                  request.role,
-                  request.requesterId,
-                  request.requesterLabel ?? null,
-                  request.requesterCwd ?? null,
-                  request.text,
-                  request.priority,
-                  request.createdAt,
-                  request.updatedAt,
-                  request.status,
-                  request.targetLeaseId ?? null,
-                ),
-            )
-            return request
-          }),
-        ),
-      ),
-
-    receiveRequest: (input: ReceiveRequestInput) =>
-      useDatabaseEffect(databaseAccess, "Could not receive request", database =>
-        transactionEffect(
-          database,
-          Effect.gen(function* () {
-            const now = yield* validateTimeEffect("now", input.now)
-            const lease = yield* currentLeaseEffect(
-              database,
-              input.leaseId,
-              input.agentId,
-              now,
-            )
-            const request = yield* requestByIdEffect(database, input.requestId)
-            if (
-              request.project !== lease.project ||
-              request.role !== lease.role
-            )
-              return yield* failRegistry(
-                "stale_lease",
-                "lease does not own the request role",
-              )
-            if (
-              request.targetLeaseId !== undefined &&
-              request.targetLeaseId !== lease.id
-            )
-              return yield* failRegistry(
-                "stale_lease",
-                "request belongs to a different target lease",
-              )
-            if (request.status !== "queued")
-              return yield* failRegistry(
-                "invalid_transition",
-                "only queued requests can be received",
-              )
-            if (
-              request.recipientLeaseId === lease.id &&
-              request.recipientAgentId === lease.owner.id &&
-              request.recipientReceivedAt !== undefined
-            )
-              return request
-            const changes = yield* dbCall("Could not receive request", () =>
-              Number(
-                database
-                  .prepare(
-                    `UPDATE ${requestTable(request)}
-                    SET recipient_received_at = ?, recipient_agent_id = ?, recipient_lease_id = ?
-                    WHERE request_id = ? AND status = 'queued'`,
-                  )
-                  .run(now, lease.owner.id, lease.id, request.id).changes,
-              ),
-            )
-            if (changes !== 1)
-              return yield* failRegistry(
-                "invalid_transition",
-                "request receipt transition lost race",
-              )
-            return {
-              ...request,
-              recipientReceivedAt: now,
-              recipientAgentId: lease.owner.id,
-              recipientLeaseId: lease.id,
-            }
-          }),
-        ),
-      ),
-
-    acknowledgeRequest: (input: AcknowledgeRequestInput) =>
-      useDatabaseEffect(
-        databaseAccess,
-        "Could not acknowledge request",
-        database =>
-          transactionEffect(
-            database,
-            Effect.gen(function* () {
-              const now = yield* validateTimeEffect("now", input.now)
-              const request = yield* requestByIdEffect(
-                database,
-                input.requestId,
-              )
-              if (request.requesterId !== input.requesterId)
-                return yield* failRegistry(
-                  "invalid_transition",
-                  "only the requester can acknowledge this request",
-                )
-              if (
-                request.status !== "completed" &&
-                request.status !== "failed" &&
-                request.status !== "cancelled"
-              )
-                return yield* failRegistry(
-                  "invalid_transition",
-                  "only terminal requests can be acknowledged",
-                )
-              yield* dbCall("Could not acknowledge request", () =>
-                database
-                  .prepare(
-                    `UPDATE ${requestTable(request)} SET requester_acknowledged_at = ? WHERE request_id = ?`,
-                  )
-                  .run(now, request.id),
-              )
-              return { ...request, requesterAcknowledgedAt: now }
-            }),
-          ),
-      ),
-
-    cancelRequest: (input: CancelRequestInput) =>
-      useDatabaseEffect(databaseAccess, "Could not cancel request", database =>
-        transactionEffect(
-          database,
-          Effect.gen(function* () {
-            const now = yield* validateTimeEffect("now", input.now)
-            const request = yield* requestByIdEffect(database, input.requestId)
-            if (request.requesterId !== input.requesterId)
-              return yield* failRegistry(
-                "invalid_transition",
-                "only the requester can cancel this request",
-              )
-            if (
-              request.status === "completed" ||
-              request.status === "failed" ||
-              request.status === "cancelled"
-            )
-              return yield* failRegistry(
-                "invalid_transition",
-                "request is already terminal",
-              )
-            const changes = yield* dbCall("Could not cancel request", () =>
-              Number(
-                database
-                  .prepare(
-                    `UPDATE ${requestTable(request)} SET status = 'cancelled', updated_at = ? WHERE request_id = ? AND status IN ('queued', 'claimed')`,
-                  )
-                  .run(now, request.id).changes,
-              ),
-            )
-            if (changes !== 1)
-              return yield* failRegistry(
-                "invalid_transition",
-                "request terminal transition lost race",
-              )
-            const cancelled: RegistryRequest = {
-              ...request,
-              status: "cancelled",
-              updatedAt: now,
-            }
-            return cancelled
-          }),
-        ),
-      ),
-
     clearExceptProject: (input: ClearExceptProjectInput) =>
       useDatabaseEffect(databaseAccess, "Could not clear registry", database =>
         transactionEffect(
@@ -2199,12 +1617,6 @@ export const makeSqliteRegistryStore: (
             const raw = yield* dbCall(
               "Could not inspect registry clear set",
               () => ({
-                requests: database
-                  .prepare(
-                    `SELECT request_id, project FROM requests
-                    UNION ALL SELECT request_id, project FROM targeted_requests`,
-                  )
-                  .all(),
                 leases: database
                   .prepare("SELECT lease_id, project FROM leases")
                   .all(),
@@ -2241,11 +1653,6 @@ export const makeSqliteRegistryStore: (
                     .map(record => record.id),
                 ),
               )
-            const requestIds = yield* outsideProjectIds(
-              raw.requests,
-              "request_id",
-              "project",
-            )
             const leaseIds = yield* outsideProjectIds(
               raw.leases,
               "lease_id",
@@ -2257,208 +1664,19 @@ export const makeSqliteRegistryStore: (
               "cwd",
             )
             yield* dbCall("Could not clear registry", () => {
-              const deleteRequest = database.prepare(
-                "DELETE FROM requests WHERE request_id = ?",
-              )
               const deleteLease = database.prepare(
                 "DELETE FROM leases WHERE lease_id = ?",
               )
               const deleteAgent = database.prepare(
                 "DELETE FROM agents WHERE agent_id = ?",
               )
-              const deleteTargeted = database.prepare(
-                "DELETE FROM targeted_requests WHERE request_id = ?",
-              )
-              for (const requestId of requestIds) {
-                deleteRequest.run(requestId)
-                deleteTargeted.run(requestId)
-              }
               for (const leaseId of leaseIds) deleteLease.run(leaseId)
               for (const agentId of agentIds) deleteAgent.run(agentId)
             })
             return {
               agents: agentIds.length,
               leases: leaseIds.length,
-              requests: requestIds.length,
             } satisfies ClearedRegistryCounts
-          }),
-        ),
-      ),
-
-    claimRequest: (input: ClaimRequestInput) =>
-      useDatabaseEffect(databaseAccess, "Could not claim request", database =>
-        transactionEffect(
-          database,
-          Effect.gen(function* () {
-            const now = yield* validateTimeEffect("now", input.now)
-            const lease = yield* currentLeaseEffect(
-              database,
-              input.leaseId,
-              input.agentId,
-              now,
-            )
-            const request = yield* requestByIdEffect(database, input.requestId)
-            if (
-              request.project !== lease.project ||
-              request.role !== lease.role
-            )
-              return yield* failRegistry(
-                "stale_lease",
-                "lease does not own the request role",
-              )
-            if (
-              request.targetLeaseId !== undefined &&
-              request.targetLeaseId !== lease.id
-            )
-              return yield* failRegistry(
-                "stale_lease",
-                "request belongs to a different target lease",
-              )
-            if (request.status === "claimed") {
-              const prior = yield* dbCall("Could not inspect prior lease", () =>
-                database
-                  .prepare(
-                    "SELECT * FROM leases WHERE lease_id = ? AND expires_at > ?",
-                  )
-                  .get(request.leaseId, now),
-              )
-              if (prior)
-                return yield* failRegistry(
-                  "invalid_transition",
-                  "request is already claimed by a live lease",
-                )
-            } else if (request.status !== "queued")
-              return yield* failRegistry(
-                "invalid_transition",
-                "request is not claimable",
-              )
-            yield* dbCall("Could not claim request", () =>
-              database
-                .prepare(
-                  `UPDATE ${requestTable(request)} SET status = 'claimed', lease_id = ?, agent_id = ?, updated_at = ?, summary = NULL, failure = NULL, diagnostic = NULL WHERE request_id = ?`,
-                )
-                .run(lease.id, lease.owner.id, now, request.id),
-            )
-            const claimed: RegistryRequest = {
-              ...request,
-              status: "claimed",
-              leaseId: lease.id,
-              agentId: lease.owner.id,
-              updatedAt: now,
-            }
-            return claimed
-          }),
-        ),
-      ),
-
-    completeRequest: (input: CompleteRequestInput) =>
-      useDatabaseEffect(
-        databaseAccess,
-        "Could not complete request",
-        database =>
-          transactionEffect(
-            database,
-            Effect.gen(function* () {
-              const now = yield* validateTimeEffect("now", input.now)
-              const lease = yield* currentLeaseEffect(
-                database,
-                input.leaseId,
-                input.agentId,
-                now,
-              )
-              const request = yield* requestByIdEffect(
-                database,
-                input.requestId,
-              )
-              if (
-                request.status !== "claimed" ||
-                request.leaseId !== lease.id ||
-                request.agentId !== lease.owner.id
-              )
-                return yield* failRegistry(
-                  "invalid_transition",
-                  "request is not claimed by this lease",
-                )
-              const summary = yield* persistedTextEffect(
-                "summary",
-                input.summary,
-                MAX_SUMMARY_TEXT,
-              )
-              const changes = yield* dbCall("Could not complete request", () =>
-                Number(
-                  database
-                    .prepare(
-                      `UPDATE ${requestTable(request)} SET status = 'completed', summary = ?, updated_at = ? WHERE request_id = ? AND status = 'claimed' AND lease_id = ?`,
-                    )
-                    .run(summary, now, request.id, lease.id).changes,
-                ),
-              )
-              if (changes !== 1)
-                return yield* failRegistry(
-                  "invalid_transition",
-                  "request terminal transition lost race",
-                )
-              const completed: RegistryRequest = {
-                ...request,
-                status: "completed",
-                summary,
-                updatedAt: now,
-              }
-              return completed
-            }),
-          ),
-      ),
-
-    failRequest: (input: FailRequestInput) =>
-      useDatabaseEffect(databaseAccess, "Could not fail request", database =>
-        transactionEffect(
-          database,
-          Effect.gen(function* () {
-            const now = yield* validateTimeEffect("now", input.now)
-            const lease = yield* currentLeaseEffect(
-              database,
-              input.leaseId,
-              input.agentId,
-              now,
-            )
-            const request = yield* requestByIdEffect(database, input.requestId)
-            if (
-              request.status !== "claimed" ||
-              request.leaseId !== lease.id ||
-              request.agentId !== lease.owner.id
-            )
-              return yield* failRegistry(
-                "invalid_transition",
-                "request is not claimed by this lease",
-              )
-            const failure = yield* requestFailureEffect(input.failure)
-            const diagnostic = yield* persistedTextEffect(
-              "diagnostic",
-              input.diagnostic,
-              MAX_SUMMARY_TEXT,
-            )
-            const changes = yield* dbCall("Could not fail request", () =>
-              Number(
-                database
-                  .prepare(
-                    `UPDATE ${requestTable(request)} SET status = 'failed', failure = ?, diagnostic = ?, updated_at = ? WHERE request_id = ? AND status = 'claimed' AND lease_id = ?`,
-                  )
-                  .run(failure, diagnostic, now, request.id, lease.id).changes,
-              ),
-            )
-            if (changes !== 1)
-              return yield* failRegistry(
-                "invalid_transition",
-                "request terminal transition lost race",
-              )
-            const failed: RegistryRequest = {
-              ...request,
-              status: "failed",
-              failure,
-              diagnostic,
-              updatedAt: now,
-            }
-            return failed
           }),
         ),
       ),

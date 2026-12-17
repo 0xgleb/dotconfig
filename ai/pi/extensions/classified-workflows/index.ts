@@ -1004,7 +1004,7 @@ const classifiedWorkflows = (
   onOwnerAllowance?: (guard: ReturnType<typeof registerOwnerAllowance>) => void,
 ): void => {
   const withGitHookAuthority = registerGitHookAuthority(pi)
-  registerRuntimeVersion(pi, "classified-workflows", "2026.10.17.28")
+  registerRuntimeVersion(pi, "classified-workflows", "2026.12.15.1")
   const childTokenLimitResult = Effect.runSync(
     Effect.either(
       workflowChildTokenLimit(process.env[WORKFLOW_CHILD_TOKEN_LIMIT_ENV]),

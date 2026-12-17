@@ -417,12 +417,12 @@ export const registerNativeManager = (
       event.toolName === "agent_registry" &&
       (!record(event.input) ||
         !Object.hasOwn(event.input, "action") ||
-        (event.input.action !== "list" && event.input.action !== "requests"))
+        event.input.action !== "list")
     )
       return {
         block: true,
         reason:
-          "Manager sessions may read registry lists and reports, not mutate roles or request lifecycle.",
+          "Manager sessions may read registry listings, not mutate roles.",
       }
   })
 

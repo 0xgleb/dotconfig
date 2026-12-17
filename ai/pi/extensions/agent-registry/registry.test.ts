@@ -12,10 +12,8 @@ import {
   type SqliteRegistryStore,
 } from "./sqlite-store.ts"
 import {
-  activeReceiptLeases,
   reconcileSessionLease,
   RegistryError,
-  registryReceiptAvailable,
   registrySyncNotification,
   runRegistryEffect,
   type AgentActivity,
@@ -114,67 +112,6 @@ test("registry sync failures notify once per outage and report recovery", () => 
   assert.equal(registrySyncNotification(false), undefined)
 })
 
-test("registry receipt availability preserves active input and reload work", () => {
-  const available = {
-    notificationsEnabled: true,
-    idle: true,
-    pendingMessages: false,
-    editorText: "",
-    autoReloadPending: false,
-  } as const
-  assert.equal(registryReceiptAvailable(available), true)
-  assert.equal(
-    registryReceiptAvailable({ ...available, editorText: "owner draft" }),
-    false,
-  )
-  assert.equal(
-    registryReceiptAvailable({ ...available, pendingMessages: true }),
-    false,
-  )
-  assert.equal(registryReceiptAvailable({ ...available, idle: false }), false)
-  assert.equal(
-    registryReceiptAvailable({ ...available, autoReloadPending: true }),
-    false,
-  )
-  assert.equal(
-    registryReceiptAvailable({ ...available, notificationsEnabled: false }),
-    false,
-  )
-})
-
-test("receipts select active leases owned by the current session", () => {
-  const lease = (
-    id: string,
-    ownerId = "agent-a",
-    status: "active" | "paused" = "active",
-  ): Lease => ({
-    id,
-    project: "/project",
-    role: "driver-worker",
-    mode: "task",
-    owner: agent(ownerId),
-    policyDigest: "policy",
-    acquiredAt: 1,
-    heartbeatAt: 1,
-    expiresAt: 100,
-    status,
-  })
-  const snapshot: RegistrySnapshot = {
-    version: 1,
-    leases: [
-      lease("review"),
-      lease("research"),
-      lease("paused", "agent-a", "paused"),
-      lease("other-owner", "agent-b"),
-    ],
-    requests: [],
-  }
-  assert.deepEqual(
-    activeReceiptLeases(snapshot, "agent-a").map(({ id }) => id),
-    ["review", "research"],
-  )
-})
-
 test("registry uses WAL so fleet readers do not contend with ordinary writers", async () => {
   await withStores(async (store, _second, root) => {
     await Effect.runPromise(store.snapshot(0))
@@ -227,7 +164,7 @@ test("current schema reads do not acquire write locks during fleet heartbeats", 
   })
 })
 
-test("canonical agent roles survive lease and request persistence", async () => {
+test("canonical agent roles survive lease persistence", async () => {
   await withStores(async first => {
     const roles = ["manager", "driver-worker", "review-worker"] as const
 
@@ -243,15 +180,6 @@ test("canonical agent roles survive lease and request persistence", async () => 
           ttlMs: 10_000,
         }),
       )
-      await Effect.runPromise(
-        first.enqueue({
-          project: "/workspace/project",
-          role,
-          requesterId: "requester",
-          text: "Canonical role request",
-          now: 1_000,
-        }),
-      )
     }
 
     const snapshot = await Effect.runPromise(first.snapshot(1_000))
@@ -260,48 +188,32 @@ test("canonical agent roles survive lease and request persistence", async () => 
       snapshot.leases.map(lease => lease.role).sort(),
       [...roles].sort(),
     )
-    assert.deepEqual(
-      snapshot.requests.map(request => request.role).sort(),
-      [...roles].sort(),
-    )
   })
 })
 
-for (const action of ["claim", "enqueue"] as const) {
-  test(`registry ${action} rejects unsupported agent roles without writes`, async () => {
-    await withStores(async first => {
-      const operation: Effect.Effect<unknown, RegistryError> =
-        action === "claim"
-          ? first.claim({
-              agent: agent("agent-a"),
-              project: "/workspace/project",
-              role: "unsupported-role",
-              mode: "operational",
-              policyDigest: "policy-a",
-              now: 1_000,
-              ttlMs: 10_000,
-            })
-          : first.enqueue({
-              project: "/workspace/project",
-              role: "unsupported-role",
-              requesterId: "requester",
-              text: "Unsupported role request",
-              now: 1_000,
-            })
-      const result = await Effect.runPromise(Effect.either(operation))
-
-      assert.equal(result._tag, "Left")
-      if (result._tag !== "Left") assert.fail("expected a typed role rejection")
-      assert.equal(result.left.code, "invalid_input")
-
-      const snapshot = await Effect.runPromise(first.snapshot(1_000))
-
-      assert.deepEqual(snapshot.leases, [])
-      assert.deepEqual(snapshot.requests, [])
-      assert.deepEqual(snapshot.agents ?? [], [])
+test(`registry claim rejects unsupported agent roles without writes`, async () => {
+  await withStores(async first => {
+    const operation: Effect.Effect<unknown, RegistryError> = first.claim({
+      agent: agent("agent-a"),
+      project: "/workspace/project",
+      role: "unsupported-role",
+      mode: "operational",
+      policyDigest: "policy-a",
+      now: 1_000,
+      ttlMs: 10_000,
     })
+    const result = await Effect.runPromise(Effect.either(operation))
+
+    assert.equal(result._tag, "Left")
+    if (result._tag !== "Left") assert.fail("expected a typed role rejection")
+    assert.equal(result.left.code, "invalid_input")
+
+    const snapshot = await Effect.runPromise(first.snapshot(1_000))
+
+    assert.deepEqual(snapshot.leases, [])
+    assert.deepEqual(snapshot.agents ?? [], [])
   })
-}
+})
 
 test("concurrent claims produce exactly one exclusive role owner", async () => {
   await withStores(async (first, second) => {
@@ -370,34 +282,38 @@ test("one registry connection serializes concurrent lifecycle mutations", async 
     await Effect.runPromise(store.snapshot(0))
     barrierArmed = true
     const first = Effect.runPromise(
-      store.enqueue({
+      store.claim({
         project: "/workspace/project",
         role: "driver-worker",
-        requesterId: "requester",
-        text: "first parallel lifecycle mutation",
+        agent: agent("first"),
+        policyDigest: "p",
+        mode: "task",
+        ttlMs: 5000,
         now: 1_000,
       }),
     )
     await Effect.runPromise(Deferred.await(began))
     const second = Effect.runPromise(
-      store.enqueue({
+      store.claim({
         project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "second parallel lifecycle mutation",
+        role: "review-worker",
+        agent: agent("second"),
+        policyDigest: "p",
+        mode: "task",
+        ttlMs: 5000,
         now: 1_001,
       }),
     )
     await Effect.runPromise(Deferred.succeed(release, undefined))
-    const requests = await Promise.all([first, second])
+    const claims = await Promise.all([first, second])
     assert.deepEqual(
-      requests.map(request => request.status),
-      ["queued", "queued"],
+      claims.map(claim => claim.outcome),
+      ["claimed", "claimed"],
     )
     const persisted = await Effect.runPromise(store.snapshot(2_000))
     assert.deepEqual(
-      persisted.requests.map(request => request.id).sort(),
-      requests.map(request => request.id).sort(),
+      persisted.leases.map(request => request.id).sort(),
+      claims.map(claim => claim.lease.id).sort(),
     )
   } finally {
     await Effect.runPromise(
@@ -438,11 +354,13 @@ test("rollback failure retains both typed causes and retires the connection", as
   })
   try {
     const exit = await Effect.runPromiseExit(
-      store.enqueue({
+      store.claim({
         project: "/repo",
         role: "driver-worker",
-        requesterId: "sender",
-        text: "first",
+        agent: agent("first"),
+        mode: "task",
+        policyDigest: "p",
+        ttlMs: 5000,
         now: 1,
       }),
     )
@@ -455,18 +373,20 @@ test("rollback failure retains both typed causes and retires the connection", as
     )
     assert.equal(Array.from(Cause.defects(exit.cause)).length, 0)
     const next = await Effect.runPromise(
-      store.enqueue({
+      store.claim({
         project: "/repo",
         role: "driver-worker",
-        requesterId: "sender",
-        text: "second",
+        agent: agent("second"),
+        mode: "task",
+        policyDigest: "p",
+        ttlMs: 5000,
         now: 2,
       }),
     )
-    assert.equal(next.text, "second")
+    assert.equal(next.lease.owner.id, "second")
     assert.deepEqual(
-      (await Effect.runPromise(store.snapshot(2))).requests.map(
-        request => request.text,
+      (await Effect.runPromise(store.snapshot(2))).leases.map(
+        lease => lease.owner.id,
       ),
       ["second"],
     )
@@ -493,11 +413,13 @@ test("interrupting a registry transaction rolls back before releasing access", a
     await Effect.runPromise(store.snapshot(0))
     barrierArmed = true
     const interrupted = Effect.runFork(
-      store.enqueue({
+      store.claim({
         project: "/workspace/project",
         role: "driver-worker",
-        requesterId: "requester",
-        text: "interrupted mutation",
+        agent: agent("interrupted"),
+        mode: "task",
+        policyDigest: "p",
+        ttlMs: 5000,
         now: 1_000,
       }),
     )
@@ -505,19 +427,21 @@ test("interrupting a registry transaction rolls back before releasing access", a
     await Effect.runPromise(Fiber.interrupt(interrupted))
 
     const request = await Effect.runPromise(
-      store.enqueue({
+      store.claim({
         project: "/workspace/project",
         role: "driver-worker",
-        requesterId: "requester",
-        text: "after interruption",
+        agent: agent("after"),
+        mode: "task",
+        policyDigest: "p",
+        ttlMs: 5000,
         now: 2_000,
       }),
     )
-    assert.equal(request.status, "queued")
+    assert.equal(request.outcome, "claimed")
     const persisted = await Effect.runPromise(store.snapshot(2_001))
     assert.deepEqual(
-      persisted.requests.map(({ text }) => text),
-      ["after interruption"],
+      persisted.leases.map(lease => lease.owner.id),
+      ["after"],
     )
   } finally {
     await Effect.runPromise(
@@ -610,7 +534,7 @@ test("one agent holds multiple roles while a live lease cannot be stolen", async
   })
 })
 
-test("expired leases are reclaimable but stale owners cannot mutate requests", async () => {
+test("expired leases are reclaimable", async () => {
   await withStores(async store => {
     const firstClaim = await Effect.runPromise(
       store.claim({
@@ -629,23 +553,6 @@ test("expired leases are reclaimable but stale owners cannot mutate requests", a
         ? firstClaim.lease
         : assert.fail("missing lease")
 
-    const request = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "inspect health",
-        now: 1_010,
-      }),
-    )
-    await Effect.runPromise(
-      store.claimRequest({
-        requestId: request.id,
-        leaseId: leaseA.id,
-        agentId: "agent-a",
-        now: 1_011,
-      }),
-    )
     const secondClaim = await Effect.runPromise(
       store.claim({
         agent: agent("agent-b"),
@@ -663,27 +570,7 @@ test("expired leases are reclaimable but stale owners cannot mutate requests", a
         ? secondClaim.lease
         : assert.fail("missing replacement lease")
 
-    await assert.rejects(
-      Effect.runPromise(
-        store.completeRequest({
-          requestId: request.id,
-          leaseId: leaseA.id,
-          agentId: "agent-a",
-          summary: "stale completion",
-          now: 1_102,
-        }),
-      ),
-      /stale|lease/i,
-    )
-    const claimed = await Effect.runPromise(
-      store.claimRequest({
-        requestId: request.id,
-        leaseId: leaseB.id,
-        agentId: "agent-b",
-        now: 1_102,
-      }),
-    )
-    assert.equal(claimed.status, "claimed")
+    assert.notEqual(leaseA.id, leaseB.id)
   })
 })
 
@@ -739,26 +626,6 @@ test("manual pause stops authorization and can resume only before expiry under t
       store.pause({ leaseId: lease.id, agentId: "agent-a", now: 1_010 }),
     )
     assert.equal(paused.status, "paused")
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "wait",
-        now: 1_011,
-      }),
-    )
-    await assert.rejects(
-      Effect.runPromise(
-        store.claimRequest({
-          requestId: queued.id,
-          leaseId: lease.id,
-          agentId: "agent-a",
-          now: 1_012,
-        }),
-      ),
-      /stale|invalid lease/i,
-    )
     const resumed = await Effect.runPromise(
       store.resume({
         leaseId: lease.id,
@@ -772,7 +639,7 @@ test("manual pause stops authorization and can resume only before expiry under t
   })
 })
 
-test("operational leases remain live with an empty inbox until explicit release", async () => {
+test("operational leases remain live until explicit release", async () => {
   await withStores(async store => {
     const claimed = await Effect.runPromise(
       store.claim({
@@ -848,29 +715,11 @@ test("administrative clear is atomic and preserves only the selected project tre
         ttlMs: 10_000,
       }),
     )
-    await Effect.runPromise(
-      store.enqueue({
-        project: yielduck,
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "preserve",
-        now: 1_010,
-      }),
-    )
-    await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/config",
-        role: "manager",
-        requesterId: "requester",
-        text: "clear",
-        now: 1_011,
-      }),
-    )
 
     const cleared = await Effect.runPromise(
       store.clearExceptProject({ preservedProject: yielduck, now: 1_020 }),
     )
-    assert.deepEqual(cleared, { agents: 1, leases: 1, requests: 1 })
+    assert.deepEqual(cleared, { agents: 1, leases: 1 })
     const snapshot = await Effect.runPromise(store.snapshot(1_020))
     assert.deepEqual(
       snapshot.agents?.map(({ cwd }) => cwd),
@@ -880,21 +729,19 @@ test("administrative clear is atomic and preserves only the selected project tre
       snapshot.leases.map(({ project }) => project),
       [`${yielduck}/worker`],
     )
-    assert.deepEqual(
-      snapshot.requests.map(({ project }) => project),
-      [yielduck],
-    )
   })
 })
 
 test("administrative clear does not preserve lookalike path prefixes", async () => {
   await withStores(async store => {
     await Effect.runPromise(
-      store.enqueue({
+      store.claim({
         project: "/workspace/yielduck-evil",
         role: "driver-worker",
-        requesterId: "requester",
-        text: "remove",
+        agent: agent("outside"),
+        mode: "task",
+        policyDigest: "p",
+        ttlMs: 5000,
         now: 1_000,
       }),
     )
@@ -905,7 +752,7 @@ test("administrative clear does not preserve lookalike path prefixes", async () 
       }),
     )
     assert.equal(
-      (await Effect.runPromise(store.snapshot(1_001))).requests.length,
+      (await Effect.runPromise(store.snapshot(1_001))).leases.length,
       0,
     )
   })
@@ -1012,24 +859,6 @@ test("two live processes resumed from one session keep distinct presence and mig
       claimed.outcome === "claimed"
         ? claimed.lease
         : assert.fail("missing lease")
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/example",
-        role: "review-worker",
-        requesterId: "requester-session",
-        text: "review current PR",
-        now: 1_002,
-      }),
-    )
-    await Effect.runPromise(
-      store.claimRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: sessionId,
-        now: 1_003,
-      }),
-    )
-
     await heartbeat(secondLegacy, 1_004)
     await heartbeat({ id: secondRuntimeId, pid: secondLegacy.pid }, 1_005)
     await heartbeat({ id: firstRuntimeId, pid: firstLegacy.pid }, 1_006)
@@ -1041,11 +870,6 @@ test("two live processes resumed from one session keep distinct presence and mig
       [firstRuntimeId, secondRuntimeId].sort(),
     )
     assert.equal(snapshot.leases[0]?.owner.id, firstRuntimeId)
-    assert.equal(snapshot.requests[0]?.status, "claimed")
-    if (snapshot.requests[0]?.status !== "claimed")
-      assert.fail("request must remain claimed")
-    assert.equal(snapshot.requests[0].agentId, firstRuntimeId)
-    assert.equal(snapshot.requests[0].requesterId, "requester-session")
   })
 })
 
@@ -1086,509 +910,6 @@ test("lease heartbeats publish bounded component versions for fleet diagnostics"
     assert.deepEqual(
       snapshot.leases[0]?.owner.runtimeVersions,
       updated.owner.runtimeVersions,
-    )
-  })
-})
-
-test("an already-open legacy reader cannot see exact-target requests", async () => {
-  await withStores(async (store, _second, root) => {
-    const claim = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-a"),
-        project: "/workspace/project",
-        role: "driver-worker",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_000,
-        ttlMs: 100,
-      }),
-    )
-    assert.equal(claim.outcome, "claimed")
-    const { lease } = claim
-    const legacy = new DatabaseSync(join(root, "registry.sqlite"), {
-      readOnly: true,
-    })
-    try {
-      const legacyInbox = legacy.prepare(
-        "SELECT * FROM requests WHERE requester_acknowledged_at IS NULL ORDER BY created_at, request_id",
-      )
-      assert.deepEqual(legacyInbox.all(), [])
-      const input = {
-        project: lease.project,
-        role: lease.role,
-        requesterId: "requester",
-        text: "offline coordination",
-        now: 1_010,
-      }
-      const roleRequest = await Effect.runPromise(store.enqueue(input))
-      const targeted = await Effect.runPromise(
-        store.enqueue({ ...input, targetLeaseId: lease.id }),
-      )
-      const snapshot = await Effect.runPromise(store.snapshot(1_011))
-      assert.ok(snapshot.requests.some(request => request.id === targeted.id))
-      assert.deepEqual(
-        legacyInbox.all().map(row => row.request_id),
-        [roleRequest.id],
-      )
-    } finally {
-      legacy.close()
-    }
-  })
-})
-
-test("v6 migration hides existing targeted requests from connected legacy readers", async () => {
-  await withStores(async (store, migrated, root) => {
-    const claim = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-a"),
-        project: "/workspace/project",
-        role: "driver-worker",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_000,
-        ttlMs: 100,
-      }),
-    )
-    assert.equal(claim.outcome, "claimed")
-    const { lease } = claim
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: lease.project,
-        role: lease.role,
-        requesterId: "requester",
-        text: "v6 targeted request",
-        now: 1_010,
-      }),
-    )
-    const legacy = new DatabaseSync(join(root, "registry.sqlite"))
-    try {
-      legacy.exec("DROP TRIGGER IF EXISTS requests_reject_targeted_update")
-      legacy
-        .prepare("UPDATE requests SET target_lease_id = ? WHERE request_id = ?")
-        .run(lease.id, queued.id)
-      legacy.exec("DROP TABLE targeted_requests; PRAGMA user_version = 6;")
-      const inbox = legacy.prepare(
-        "SELECT request_id FROM requests WHERE requester_acknowledged_at IS NULL",
-      )
-      assert.equal(inbox.get()?.request_id, queued.id)
-
-      const snapshot = await Effect.runPromise(migrated.snapshot(1_011))
-      assert.deepEqual(snapshot.requests, [
-        { ...queued, targetLeaseId: lease.id },
-      ])
-      assert.deepEqual(inbox.all(), [])
-      assert.throws(
-        () =>
-          legacy
-            .prepare(
-              `
-          INSERT INTO requests (
-            request_id, project, role, requester_id, text, created_at,
-            updated_at, status, target_lease_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `,
-            )
-            .run(
-              "legacy-target",
-              lease.project,
-              lease.role,
-              "requester",
-              "must not enter legacy inbox",
-              1_012,
-              1_012,
-              "queued",
-              lease.id,
-            ),
-        /targeted request requires the targeted inbox/,
-      )
-      const ordinary = await Effect.runPromise(
-        migrated.enqueue({
-          project: lease.project,
-          role: lease.role,
-          requesterId: "requester",
-          text: "ordinary request",
-          now: 1_013,
-        }),
-      )
-      assert.throws(
-        () =>
-          legacy
-            .prepare(
-              "UPDATE requests SET target_lease_id = ? WHERE request_id = ?",
-            )
-            .run(lease.id, ordinary.id),
-        /targeted request requires the targeted inbox/,
-      )
-    } finally {
-      legacy.close()
-    }
-  })
-})
-
-test("request receipt is durable, lease-bound, and distinct from explicit acknowledgement", async () => {
-  await withStores(async store => {
-    const claimedLease = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-a"),
-        project: "/workspace/project",
-        role: "driver-worker",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_000,
-        ttlMs: 100,
-      }),
-    )
-    const lease =
-      claimedLease.outcome === "claimed"
-        ? claimedLease.lease
-        : assert.fail("missing lease")
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "inspect health",
-        now: 1_010,
-      }),
-    )
-
-    const received = await Effect.runPromise(
-      store.receiveRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: "agent-a",
-        now: 1_020,
-      }),
-    )
-    assert.equal(received.status, "queued")
-    assert.equal(received.recipientReceivedAt, 1_020)
-    assert.equal(received.recipientAgentId, "agent-a")
-    assert.equal(received.recipientLeaseId, lease.id)
-
-    const submission = {
-      project: lease.project,
-      role: lease.role,
-      targetLeaseId: lease.id,
-      requesterId: "requester",
-      dedupeKey: "worker-receipt-fixture",
-      text: "for this worker only",
-      now: 1_020,
-    }
-    const targeted = await Effect.runPromise(store.enqueue(submission))
-    const retry = await Effect.runPromise(store.enqueue(submission))
-    assert.equal(retry.id, targeted.id)
-    const targetedReceipt = await Effect.runPromise(
-      store.receiveRequest({
-        requestId: targeted.id,
-        leaseId: lease.id,
-        agentId: lease.owner.id,
-        now: 1_021,
-      }),
-    )
-    assert.equal(targetedReceipt.targetLeaseId, lease.id)
-    assert.equal(targetedReceipt.recipientLeaseId, lease.id)
-
-    const duplicate = await Effect.runPromise(
-      store.receiveRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: "agent-a",
-        now: 1_021,
-      }),
-    )
-    assert.equal(duplicate.recipientReceivedAt, 1_020)
-
-    await assert.rejects(
-      Effect.runPromise(
-        store.receiveRequest({
-          requestId: queued.id,
-          leaseId: lease.id,
-          agentId: "agent-a",
-          now: 1_101,
-        }),
-      ),
-      /stale|lease/i,
-    )
-
-    const replacementClaim = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-b"),
-        project: "/workspace/project",
-        role: "driver-worker",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_101,
-        ttlMs: 100,
-      }),
-    )
-    const replacement =
-      replacementClaim.outcome === "claimed"
-        ? replacementClaim.lease
-        : assert.fail("missing replacement lease")
-    const replacementAccess = {
-      requestId: targeted.id,
-      leaseId: replacement.id,
-      agentId: "agent-b",
-      now: 1_102,
-    }
-    await assert.rejects(
-      Effect.runPromise(store.receiveRequest(replacementAccess)),
-      /target lease/i,
-    )
-    await assert.rejects(
-      Effect.runPromise(store.claimRequest(replacementAccess)),
-      /target lease/i,
-    )
-
-    const rereceived = await Effect.runPromise(
-      store.receiveRequest({
-        requestId: queued.id,
-        leaseId: replacement.id,
-        agentId: "agent-b",
-        now: 1_102,
-      }),
-    )
-    assert.equal(rereceived.recipientReceivedAt, 1_102)
-    assert.equal(rereceived.recipientAgentId, "agent-b")
-    assert.equal(rereceived.recipientLeaseId, replacement.id)
-
-    const acknowledged = await Effect.runPromise(
-      store.claimRequest({
-        requestId: queued.id,
-        leaseId: replacement.id,
-        agentId: "agent-b",
-        now: 1_103,
-      }),
-    )
-    assert.equal(acknowledged.status, "claimed")
-    assert.equal(acknowledged.recipientReceivedAt, 1_102)
-  })
-})
-
-test("a live lease cannot receive a request for another role", async () => {
-  await withStores(async store => {
-    const claimedLease = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-a"),
-        project: "/workspace/project",
-        role: "driver-worker",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_000,
-        ttlMs: 100,
-      }),
-    )
-    const lease =
-      claimedLease.outcome === "claimed"
-        ? claimedLease.lease
-        : assert.fail("missing lease")
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "review-worker",
-        requesterId: "requester",
-        text: "review",
-        now: 1_010,
-      }),
-    )
-    await assert.rejects(
-      Effect.runPromise(
-        store.receiveRequest({
-          requestId: queued.id,
-          leaseId: lease.id,
-          agentId: "agent-a",
-          now: 1_020,
-        }),
-      ),
-      /does not own the request role/i,
-    )
-  })
-})
-
-test("acknowledged request history stays durable without entering operational snapshots", async () => {
-  await withStores(async (store, _second, root) => {
-    const claimedLease = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-a"),
-        project: "/workspace/project",
-        role: "manager",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_000,
-        ttlMs: 10_000,
-      }),
-    )
-    const lease =
-      claimedLease.outcome === "claimed"
-        ? claimedLease.lease
-        : assert.fail("missing lease")
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "manager",
-        requesterId: "requester",
-        requesterLabel: "example PR reviewer",
-        requesterCwd: "/workspace/example-api",
-        text: "fix classifier",
-        now: 1_010,
-      }),
-    )
-    const claimed = await Effect.runPromise(
-      store.claimRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: "agent-a",
-        now: 1_020,
-      }),
-    )
-    assert.equal(claimed.status, "claimed")
-    const completed = await Effect.runPromise(
-      store.completeRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: "agent-a",
-        summary: "fixed and tested",
-        now: 1_030,
-      }),
-    )
-    assert.equal(completed.status, "completed")
-    const awaitingAcknowledgement = await Effect.runPromise(
-      store.snapshot(1_030),
-    )
-    assert.equal(awaitingAcknowledgement.requests[0]?.status, "completed")
-    assert.equal(
-      awaitingAcknowledgement.requests[0]?.requesterAcknowledgedAt,
-      undefined,
-    )
-    const acknowledged = await Effect.runPromise(
-      store.acknowledgeRequest({
-        requestId: queued.id,
-        requesterId: "requester",
-        now: 1_040,
-      }),
-    )
-    assert.equal(acknowledged.requesterAcknowledgedAt, 1_040)
-    const snapshot = await Effect.runPromise(store.snapshot(1_040))
-    assert.deepEqual(snapshot.requests, [])
-
-    const persisted = new DatabaseSync(join(root, "registry.sqlite"), {
-      readOnly: true,
-    })
-      .prepare(
-        "SELECT status, requester_acknowledged_at, requester_label, requester_cwd FROM requests WHERE request_id = ?",
-      )
-      .get(queued.id)
-    assert.equal(persisted?.status, "completed")
-    assert.equal(persisted?.requester_acknowledged_at, 1_040)
-    assert.equal(persisted?.requester_label, "example PR reviewer")
-    assert.equal(persisted?.requester_cwd, "/workspace/example-api")
-  })
-})
-
-test("dot-quoted SQL JSONPath keys remain relayable while credential file paths stay protected", async () => {
-  await withStores(async store => {
-    const claimedLease = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-a"),
-        project: "/workspace/project",
-        role: "manager",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_000,
-        ttlMs: 10_000,
-      }),
-    )
-    const lease =
-      claimedLease.outcome === "claimed"
-        ? claimedLease.lease
-        : assert.fail("missing lease")
-    const protectedLookingKey = ["credentials", "json"].join(".")
-    const quote = String.fromCharCode(34)
-    const diagnostic = `SQL JSONPath $.state.${quote}${protectedLookingKey}${quote} triggered a false path match`
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "manager",
-        requesterId: "requester",
-        text: diagnostic,
-        now: 1_010,
-      }),
-    )
-    await Effect.runPromise(
-      store.claimRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: "agent-a",
-        now: 1_020,
-      }),
-    )
-    const completed = await Effect.runPromise(
-      store.completeRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: "agent-a",
-        summary: diagnostic,
-        now: 1_030,
-      }),
-    )
-    assert.ok(completed.status === "completed")
-    assert.equal(completed.summary, diagnostic)
-  })
-})
-
-test("terminal request transitions are first-writer-wins", async () => {
-  await withStores(async store => {
-    const claimedLease = await Effect.runPromise(
-      store.claim({
-        agent: agent("agent-a"),
-        project: "/workspace/project",
-        role: "driver-worker",
-        mode: "operational",
-        policyDigest: "p1",
-        now: 1_000,
-        ttlMs: 10_000,
-      }),
-    )
-    const lease =
-      claimedLease.outcome === "claimed"
-        ? claimedLease.lease
-        : assert.fail("missing lease")
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "race",
-        now: 1_010,
-      }),
-    )
-    await Effect.runPromise(
-      store.claimRequest({
-        requestId: queued.id,
-        leaseId: lease.id,
-        agentId: "agent-a",
-        now: 1_020,
-      }),
-    )
-    const cancelled = await Effect.runPromise(
-      store.cancelRequest({
-        requestId: queued.id,
-        requesterId: "requester",
-        now: 1_030,
-      }),
-    )
-    assert.equal(cancelled.status, "cancelled")
-    await assert.rejects(
-      Effect.runPromise(
-        store.completeRequest({
-          requestId: queued.id,
-          leaseId: lease.id,
-          agentId: "agent-a",
-          summary: "too late",
-          now: 1_030,
-        }),
-      ),
-      /terminal|claimed|transition/i,
     )
   })
 })
@@ -1656,59 +977,6 @@ test("store construction defers filesystem failures into the Effect error channe
   }
 })
 
-test("legacy v1 databases migrate requester acknowledgements and source identity before sync", async () => {
-  await withStores(async (store, _second, root) => {
-    await Effect.runPromise(store.snapshot(0))
-    store.close()
-    const legacy = new DatabaseSync(join(root, "registry.sqlite"))
-    legacy.exec(`
-      ALTER TABLE requests DROP COLUMN requester_acknowledged_at;
-      ALTER TABLE requests DROP COLUMN requester_label;
-      ALTER TABLE requests DROP COLUMN requester_cwd;
-      PRAGMA user_version = 1;
-    `)
-    legacy.close()
-
-    const reopened = makeSqliteRegistryStore(root)
-    try {
-      await Effect.runPromise(reopened.snapshot(1))
-      const migrated = new DatabaseSync(join(root, "registry.sqlite"), {
-        readOnly: true,
-      })
-      assert.equal(
-        migrated.prepare("PRAGMA user_version").get()?.user_version,
-        7,
-      )
-      const columns = migrated
-        .prepare("PRAGMA table_info(requests)")
-        .all()
-        .map(column => column.name)
-      assert.ok(columns.includes("requester_acknowledged_at"))
-      assert.ok(columns.includes("requester_label"))
-      assert.ok(columns.includes("requester_cwd"))
-      assert.ok(columns.includes("recipient_received_at"))
-      assert.ok(columns.includes("recipient_agent_id"))
-      assert.ok(columns.includes("recipient_lease_id"))
-      assert.ok(columns.includes("priority"))
-      const leaseColumns = migrated
-        .prepare("PRAGMA table_info(leases)")
-        .all()
-        .map(column => column.name)
-      assert.ok(leaseColumns.includes("runtime_versions"))
-      assert.ok(
-        migrated
-          .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'agents'",
-          )
-          .get(),
-      )
-      migrated.close()
-    } finally {
-      reopened.close()
-    }
-  })
-})
-
 test("rolling v3 state migrates additively to agent activities", async () => {
   await withStores(async (store, _second, root) => {
     await Effect.runPromise(store.snapshot(0))
@@ -1725,14 +993,8 @@ test("rolling v3 state migrates additively to agent activities", async () => {
       })
       assert.equal(
         compatible.prepare("PRAGMA user_version").get()?.user_version,
-        7,
+        8,
       )
-      const columns = compatible
-        .prepare("PRAGMA table_info(requests)")
-        .all()
-        .map(column => column.name)
-      assert.ok(columns.includes("requester_label"))
-      assert.ok(columns.includes("requester_cwd"))
       const agentColumns = compatible
         .prepare("PRAGMA table_info(agents)")
         .all()
@@ -1742,66 +1004,6 @@ test("rolling v3 state migrates additively to agent activities", async () => {
     } finally {
       reopened.close()
     }
-  })
-})
-
-test("request priority defaults to normal and urgent survives persistence", async () => {
-  await withStores(async store => {
-    const normal = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "normal",
-        now: 1_000,
-      }),
-    )
-    const urgent = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "urgent",
-        priority: "urgent",
-        now: 1_001,
-      }),
-    )
-    assert.equal(normal.priority, "normal")
-    assert.equal(urgent.priority, "urgent")
-    const snapshot = await Effect.runPromise(store.snapshot(1_002))
-    assert.equal(
-      snapshot.requests.find(({ id }) => id === normal.id)?.priority,
-      "normal",
-    )
-    assert.equal(
-      snapshot.requests.find(({ id }) => id === urgent.id)?.priority,
-      "urgent",
-    )
-  })
-})
-
-test("partial request receipt metadata fails closed", async () => {
-  await withStores(async (store, _second, root) => {
-    const queued = await Effect.runPromise(
-      store.enqueue({
-        project: "/workspace/project",
-        role: "driver-worker",
-        requesterId: "requester",
-        text: "inspect",
-        now: 1_000,
-      }),
-    )
-    const database = new DatabaseSync(join(root, "registry.sqlite"))
-    database
-      .prepare(
-        "UPDATE requests SET recipient_received_at = ? WHERE request_id = ?",
-      )
-      .run(1_001, queued.id)
-    database.close()
-    await assert.rejects(
-      Effect.runPromise(store.snapshot(1_002)),
-      /request receipt is malformed/i,
-    )
   })
 })
 
@@ -1855,31 +1057,6 @@ test("malformed input and unknown schema versions fail closed", async () => {
       ),
       /token usage is malformed/i,
     )
-    await assert.rejects(
-      Effect.runPromise(
-        store.enqueue({
-          project: "/workspace/project",
-          role: "driver-worker",
-          requesterId: "requester",
-          text: "read .env.production",
-          now: 1_000,
-        }),
-      ),
-      /protected credential-shaped path/i,
-    )
-    await assert.rejects(
-      Effect.runPromise(
-        store.enqueue({
-          project: "/workspace/project",
-          role: "driver-worker",
-          requesterId: "requester",
-          text: "wake",
-          priority: "critical" as "urgent",
-          now: 1_000,
-        }),
-      ),
-      /priority is malformed/i,
-    )
     await Effect.runPromise(store.snapshot(1_000))
     store.close()
     const database = new DatabaseSync(join(root, "registry.sqlite"))
@@ -1916,15 +1093,11 @@ test("SQLite adapter commits complete versioned state", async () => {
     try {
       assert.equal(
         database.prepare("PRAGMA user_version").get()?.user_version,
-        7,
+        8,
       )
       assert.equal(
         database.prepare("SELECT COUNT(*) AS count FROM leases").get()?.count,
         1,
-      )
-      assert.equal(
-        database.prepare("SELECT COUNT(*) AS count FROM requests").get()?.count,
-        0,
       )
     } finally {
       database.close()

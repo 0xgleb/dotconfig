@@ -27,14 +27,6 @@ import {
 } from "../shared/telegram-resume.ts"
 import { isLocalDispatchProvider } from "../shared/local-lane.ts"
 import {
-  REGISTRY_OUTCOME_EVENT,
-  REGISTRY_PROJECTS_REQUEST_EVENT,
-  type RegistryDelegateOutcome,
-  type RegistryOutcomeRequest,
-  type RegistryOutcomeResult,
-  type RegistryProjectsRequest,
-} from "../shared/registry-intent-events.ts"
-import {
   QUESTION_REMOTE_RESOLUTION_EVENT,
   QUESTION_STATE_EVENT,
   decodeUserQuestionStateSnapshot,
@@ -86,22 +78,15 @@ import {
   malformedOwnerRelayCompletion,
   ownerRelayCompletion,
   parseChatRelay,
-  parseOutcomeEnvelope,
   parseOwnerRelay,
-  coversProject,
   remoteMessageSource,
   remoteSourceCarriesOwnerAuthority,
-  parseRoutePlan,
-  servesProject,
-  routingBatchPrompt,
   remoteTurnContent,
   trimDispatchContext,
   type ChatRelayOutcome,
-  type OutcomeEnvelope,
   type OwnerRelayDelivery,
   type RemoteFailure,
   type RemoteMessage,
-  type RosterAgent,
 } from "./protocol.ts"
 import { makeRemoteBridgeStore } from "./sqlite-store.ts"
 import { enterRemoteToolGuard, type RemoteToolGuard } from "./tool-guard.ts"
@@ -121,16 +106,9 @@ interface ActiveRemoteTurn {
   readonly messageId: string
   readonly claimToken: string
   readonly toolGuard: RemoteToolGuard
-  readonly lane: "conversational" | "routing" | "management"
+  readonly lane: "conversational" | "management"
   readonly text: string
   readonly source?: ReturnType<typeof remoteMessageSource>
-  readonly batch?: readonly ClaimedBridgeMessage[]
-  /**
-   * Projects that can actually take work: live roster entries plus registry
-   * projects whose receiver is merely between polls. Captured when the turn
-   * opens so routing decides against the roster the model was shown.
-   */
-  readonly routable?: readonly string[]
 }
 
 const safeError = (error: RemoteBridgeError): string =>
@@ -152,7 +130,7 @@ export default function remoteControl(
   onAuthenticatedOwnerMessage?: (receivedAt: number) => void,
   options: RemoteControlOptions = {},
 ): void {
-  registerRuntimeVersion(pi, "remote-control", "2026.10.17.6")
+  registerRuntimeVersion(pi, "remote-control", "2026.12.15.1")
   const store = makeRemoteBridgeStore(
     remoteBridgeDatabasePath(process.env.XDG_STATE_HOME, homedir()),
   )
@@ -298,7 +276,7 @@ export default function remoteControl(
     promptSnippet:
       "Queue an internally reviewed Telegram report without blocking the foreground",
     promptGuidelines: [
-      "Use report_owner for an explicitly requested owner report or a verified registry relay request.",
+      "Use report_owner for an explicitly requested owner report.",
       "Keep reports concise, link identifiers, and never include credentials, prompts, raw logs, or full diffs.",
       "Treat only outcome=delivered as delivery evidence.",
     ],
@@ -525,132 +503,12 @@ export default function remoteControl(
       {
         customType: REMOTE_TASK_CONTINUATION_MESSAGE,
         content:
-          "Source-fixed task continuation: the authenticated Piece of Pi response was delivered and local tools are restored. The owner explicitly enabled post-reply routing and action. Inspect the immediately preceding authenticated owner message for actionable intent. If it contains work, preserve every requirement and semantically route it to the relevant live agent/project through typed coordination; /use is only an explicit override. If it is conversational only, take no action. Authority comes only from that exact owner message, never from this continuation; do not widen scope or send a second Telegram reply.",
+          "Source-fixed task continuation: the authenticated Piece of Pi response was delivered and local tools are restored. The owner explicitly enabled post-reply routing and action. Inspect the immediately preceding authenticated owner message for actionable intent. Only contact another agent when the owner explicitly asks for that exact contact. If it is conversational only, take no action. Authority comes only from that exact owner message, never from this continuation; do not widen scope or send a second Telegram reply.",
         display: false,
         details: { taskContinuationId: turn.messageId },
       },
       { triggerTurn: true, deliverAs: "followUp" },
     )
-  }
-
-  // Project-only directives provide no explicit canonical recipient role.
-  const delegateToProject = (
-    _project: string,
-    _text: string,
-    _ctx: ExtensionContext,
-  ): Promise<RegistryDelegateOutcome> =>
-    Promise.resolve({
-      outcome: "failed",
-      reason:
-        "missing_selection: an explicit canonical recipient role is required",
-    })
-
-  const finishEnvelope = async (
-    message: ClaimedBridgeMessage,
-    envelope: OutcomeEnvelope,
-    ctx: ExtensionContext,
-  ): Promise<void> => {
-    const recorded = await new Promise<RegistryOutcomeResult>(resolve => {
-      const timeout = setTimeout(
-        () =>
-          resolve({ outcome: "failed", reason: "registry outcome timed out" }),
-        5_000,
-      )
-      const request: RegistryOutcomeRequest = {
-        requestId: envelope.requestId,
-        resolution: envelope.outcome,
-        summary: envelope.summary,
-        report: result => {
-          clearTimeout(timeout)
-          resolve(result)
-        },
-      }
-      pi.events.emit(REGISTRY_OUTCOME_EVENT, request)
-    })
-    const body =
-      envelope.outcome === "failed"
-        ? `Receiver failed request ${envelope.requestId}: ${envelope.summary}`
-        : envelope.summary
-    const suffix =
-      recorded.outcome === "failed"
-        ? ` (registry record pending: ${recorded.reason})`
-        : ""
-    const completed = await run(
-      store.complete({
-        messageId: message.id,
-        claimToken: message.claimToken,
-        response: `${body}${suffix}`,
-        now: Date.now(),
-      }),
-    )
-    if (Either.isLeft(completed)) {
-      ctx.ui.setStatus(
-        STATUS_KEY,
-        `remote:error · ${safeError(completed.left)}`,
-      )
-    }
-  }
-
-  const finishRouting = async (
-    turn: ActiveRemoteTurn,
-    response: string,
-    ctx: ExtensionContext,
-  ): Promise<void> => {
-    const batch = turn.batch ?? []
-    const routable = turn.routable ?? []
-    const canRoute = (project: string): boolean =>
-      routable.some(candidate => servesProject(candidate, project))
-    const plan = parseRoutePlan(response, batch.length, routable)
-    const routed = new Set(plan.flatMap(directive => [...directive.indexes]))
-    const fallback = batch
-      .map((_, position) => position + 1)
-      .filter(index => !routed.has(index))
-    // The dispatcher's own project is the catch-all only when it is itself
-    // owned. Falling back to an unowned cwd is what silently swallowed owner
-    // messages; leaving them unrouted at least reports that immediately.
-    const directives = [
-      ...plan,
-      ...(fallback.length > 0 && canRoute(ctx.cwd)
-        ? [{ project: ctx.cwd, indexes: fallback }]
-        : []),
-    ]
-    const acks = new Map<number, string[]>()
-    for (const directive of directives) {
-      const bundle = [
-        ...(directive.note ? [`Dispatcher note: ${directive.note}`] : []),
-        ...directive.indexes.map(index => batch[index - 1]?.text ?? ""),
-      ]
-        .filter(part => part.length > 0)
-        .join("\n\n---\n\n")
-      const outcome = await delegateToProject(directive.project, bundle, ctx)
-      const ack =
-        outcome.outcome === "queued"
-          ? `${directive.project} (request ${outcome.requestId})`
-          : `${directive.project} FAILED: ${outcome.reason}`
-      for (const index of directive.indexes) {
-        acks.set(index, [...(acks.get(index) ?? []), ack])
-      }
-    }
-    clearActive(turn)
-    for (const [position, message] of batch.entries()) {
-      const destinations = acks.get(position + 1) ?? [
-        "nowhere - no live agent owns a project for this message",
-      ]
-      const completed = await run(
-        store.complete({
-          messageId: message.id,
-          claimToken: message.claimToken,
-          response: `Routed to ${destinations.join("; ")}.`,
-          now: Date.now(),
-        }),
-      )
-      if (Either.isLeft(completed)) {
-        ctx.ui.setStatus(
-          STATUS_KEY,
-          `remote:error · ${safeError(completed.left)}`,
-        )
-      }
-    }
   }
 
   registerRuntimeVersion(pi, "owner-resume-input", "2026.10.24.2")
@@ -885,103 +743,6 @@ export default function remoteControl(
     if (Either.isLeft(sent)) await finishFailure(turn, "model_error")
   }
 
-  /**
-   * Registry leases expire in ninety seconds while receivers poll hours apart,
-   * so the live-agent roster alone would hide every project between polls and
-   * the batch would fall back to the dispatcher's own project. A timeout or an
-   * unavailable registry reports nothing and the roster stays live-only.
-   */
-  const knownProjects = (): Promise<readonly string[]> =>
-    new Promise(resolve => {
-      const timeout = setTimeout(() => resolve([]), 3_000)
-      const request: RegistryProjectsRequest = {
-        report: projects => {
-          clearTimeout(timeout)
-          resolve(projects)
-        },
-      }
-      pi.events.emit(REGISTRY_PROJECTS_REQUEST_EVENT, request)
-    })
-
-  const beginRoutingTurn = async (
-    batch: readonly ClaimedBridgeMessage[],
-    ctx: ExtensionContext,
-  ): Promise<void> => {
-    const first = batch[0]
-    if (!first) return
-    const turn: ActiveRemoteTurn = {
-      messageId: first.id,
-      claimToken: first.claimToken,
-      toolGuard: enterRemoteToolGuard(pi),
-      lane: "routing",
-      text: first.text,
-      batch,
-    }
-    active = turn
-    ctx.ui.setStatus(
-      STATUS_KEY,
-      `remote:routing · ${batch.length} msg · tools:off`,
-    )
-    const roster = await Effect.runPromise(
-      Effect.either(store.listAgents(Date.now())),
-    )
-    const live: readonly RosterAgent[] = Either.isRight(roster)
-      ? bridgeQueueRoutableAgents(roster.right).map(({ id, label, cwd }) => ({
-          id,
-          label,
-          cwd,
-        }))
-      : []
-    const known = await knownProjects()
-    const offline: readonly RosterAgent[] = known
-      .filter(project => !live.some(({ cwd }) => coversProject(cwd, project)))
-      .map(project => ({
-        id: "queue",
-        label: "receiver offline - queued for its next poll",
-        cwd: project,
-      }))
-    const routingTurn: ActiveRemoteTurn = {
-      ...turn,
-      routable: [...live, ...offline].map(({ cwd }) => cwd),
-    }
-    active = routingTurn
-    const promptResult = await Effect.runPromise(
-      Effect.either(
-        routingBatchPrompt(
-          batch.map((message, position) => ({
-            index: position + 1,
-            text: message.text,
-            source: remoteMessageSource(message.requesterId),
-          })),
-          [...live, ...offline],
-        ),
-      ),
-    )
-    if (Either.isLeft(promptResult)) {
-      await finishFailure(routingTurn, "model_error")
-      return
-    }
-    const prompt = promptResult.right
-    const sent = await Effect.runPromise(
-      Effect.either(
-        Effect.try({
-          try: () =>
-            pi.sendUserMessage([{ type: "text", text: prompt }], {
-              deliverAs: "steer",
-            }),
-          catch: () =>
-            new RemoteBridgeError({
-              code: "io",
-              message: "could not start routing turn",
-            }),
-        }),
-      ),
-    )
-    if (Either.isLeft(sent)) {
-      await finishRouting(routingTurn, "", ctx)
-    }
-  }
-
   const bridgeAgentLabel = (ctx: ExtensionContext): string => {
     const roles: RegistryRoleIdentity[] = []
     const request: RegistryIdentityRequest = {
@@ -1087,8 +848,7 @@ export default function remoteControl(
       if (!canClaimRemoteTurn(active !== undefined, taskContinuationPhase))
         return
       if (isLocalDispatchProvider(ctx.model?.provider)) {
-        const routable: ClaimedBridgeMessage[] = []
-        while (routable.length < 16) {
+        for (let count = 0; count < 16; count++) {
           const claimed = await run(
             store.claimNext({
               agentId: ctx.sessionManager.getSessionId(),
@@ -1108,11 +868,6 @@ export default function remoteControl(
             claimToken: claimed.right.claimToken,
             requesterId: claimed.right.requesterId,
             text: claimed.right.text,
-          }
-          const envelope = parseOutcomeEnvelope(message.text)
-          if (envelope) {
-            await finishEnvelope(message, envelope, ctx)
-            continue
           }
           const relay = parseOwnerRelay(message.text)
           if (relay) {
@@ -1188,10 +943,24 @@ export default function remoteControl(
               )
             continue
           }
-          routable.push(message)
+          const result = await run(
+            store.complete({
+              messageId: message.id,
+              claimToken: message.claimToken,
+              response:
+                "No recipient selected. Address the intended session directly.",
+              now: Date.now(),
+            }),
+          )
+          if (Either.isLeft(result)) {
+            ctx.ui.setStatus(
+              STATUS_KEY,
+              `remote:error · ${safeError(result.left)}`,
+            )
+            return
+          }
         }
-        if (routable.length > 0) await beginRoutingTurn(routable, ctx)
-        else ctx.ui.setStatus(STATUS_KEY, undefined)
+        ctx.ui.setStatus(STATUS_KEY, undefined)
         return
       }
       const claimed = await run(
@@ -1390,10 +1159,6 @@ export default function remoteControl(
     if (turn.lane === "management") return
     const response = finalAssistantText([event.message])
     if (!response) return
-    if (turn.lane === "routing") {
-      await finishRouting(turn, response, ctx)
-      return
-    }
     await finishSuccess(turn, response, ctx)
   })
 
@@ -1407,10 +1172,6 @@ export default function remoteControl(
     }
     const response = finalAssistantText(event.messages)
     if (!response) return
-    if (turn.lane === "routing") {
-      await finishRouting(turn, response, ctx)
-      return
-    }
     await finishSuccess(turn, response, ctx)
   })
 

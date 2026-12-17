@@ -141,12 +141,11 @@ After approval and final verification, send the exact approved update through
 the typed `deliver_stakeholder_update` tool. This lane intentionally omits the
 visible agent provenance banner so the owner can forward the message unchanged;
 sender, time, size, and outcome remain in private audit metadata. Do not use
-`report_owner`, a dispatcher, an inbound registry request, or the retired
-`relay-to-owner:` frame. Only `deliver_stakeholder_update` evidence with
-`outcome=delivered` proves completion. If delivery fails, preserve the exact
-draft and the bounded transport error in durable task state; do not claim the
-EOD is complete. Do not send it to Slack, email, GitHub, or any other
-stakeholder channel.
+`report_owner`, a dispatcher, or the retired `relay-to-owner:` frame. Only
+`deliver_stakeholder_update` evidence with `outcome=delivered` proves
+completion. If delivery fails, preserve the exact draft and the bounded
+transport error in durable task state; do not claim the EOD is complete. Do not
+send it to Slack, email, GitHub, or any other stakeholder channel.
 
 ## Draft
 

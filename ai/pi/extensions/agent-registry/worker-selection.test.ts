@@ -22,7 +22,6 @@ const snapshot = (agents: readonly RegisteredAgent[]): RegistrySnapshot => ({
   version: 1,
   agents: [...agents],
   leases: [],
-  requests: [],
 })
 const invoke = (value: RegistrySnapshot, query: RegistryListQuery) =>
   Effect.runSync(
@@ -173,29 +172,6 @@ test("an oversized exact page fails explicitly and can be retried at limit one w
     ) <= 32000,
   )
   assert.ok(JSON.stringify(selectionsFromModelText(retry)).includes("\\n"))
-})
-
-test("selection is rejected on request-only/detail calls before inspecting any roster", () => {
-  const value: RegistrySnapshot = {
-    version: 1,
-    requests: [],
-    get agents() {
-      return assert.fail("requests must not inspect agents")
-    },
-    get leases() {
-      return assert.fail("requests must not inspect leases")
-    },
-  }
-  for (const query of [
-    { action: "requests", includeSelection: true },
-    { action: "requests", includeSelection: true, requestId: "r" },
-  ] satisfies RegistryListQuery[]) {
-    const result = Effect.runSync(
-      Effect.either(registryListingResult(value, query, "me", 1000)),
-    )
-    assert.equal(result._tag, "Left")
-    if (result._tag === "Left") assert.equal(result.left.code, "invalid_input")
-  }
 })
 
 test("maximum accepted registration values survive SQLite and model-visible selection unchanged", async (t: TestContext) => {

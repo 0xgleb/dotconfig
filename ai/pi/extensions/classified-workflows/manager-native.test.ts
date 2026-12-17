@@ -287,23 +287,11 @@ test("manager profile preserves the native editor and exposes registry managemen
   assert.equal(denied.block, true)
 })
 
-const registryMutations = [
-  "clear",
-  "claim",
-  "release",
-  "delegate",
-  "claim_request",
-  "start_request",
-  "review_request",
-  "publish_request",
-  "complete_request",
-  "fail_request",
-  "cancel_request",
-] as const
+const registryMutations = ["clear", "claim", "release"] as const
 
 for (const profile of [true, "global"] as const) {
   const name = profile === true ? "legacy" : "global"
-  test(`${name} manager cannot mutate registry roles or request lifecycle`, async t => {
+  test(`${name} manager cannot mutate registry roles`, async t => {
     const f = fixture(t, profile)
     await f.emit("session_start")
     for (const action of registryMutations) {
@@ -399,7 +387,7 @@ for (const profile of [true, "global"] as const) {
       object(
         await f.emit("tool_call", {
           toolName: "agent_registry",
-          input: { action: "delegate" },
+          input: { action: "claim" },
         }),
       ).block,
       true,
@@ -532,10 +520,10 @@ for (const profile of [true, "global"] as const) {
     assert.deepEqual(f.messages, [])
   })
 
-  test(`${name} manager can discover reports before selection and retain backlog controls`, async t => {
+  test(`${name} manager can discover sessions before selection and retain backlog controls`, async t => {
     const f = fixture(t, profile)
     await f.emit("session_start")
-    for (const action of ["list", "requests"]) {
+    for (const action of ["list"]) {
       assert.equal(
         await f.emit("tool_call", {
           toolName: "agent_registry",
@@ -570,7 +558,7 @@ for (const profile of [true, "global"] as const) {
 test("ordinary workers retain their registry capabilities without a manager restriction", async t => {
   const f = fixture(t)
   await f.emit("session_start")
-  for (const action of [...registryMutations, "list", "requests"]) {
+  for (const action of [...registryMutations, "list"]) {
     assert.equal(
       await f.emit("tool_call", {
         toolName: "agent_registry",
@@ -666,7 +654,6 @@ test("model-visible registry identity selects the exact existing worker through 
       {
         version: 1,
         leases: [],
-        requests: [],
         agents: [
           {
             identity: { id: `${target.workerSessionId}:pid:123`, pid: 123 },

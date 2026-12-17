@@ -43,9 +43,9 @@ test("fleet diagnostics retain the managed configuration generation", () => {
   )
 })
 
-test("the classifier runtime marker identifies the retry-budget revision", () => {
+test("the classifier runtime marker identifies the coordination revision", () => {
   assert.match(
     read("../pi/extensions/classified-workflows/index.ts"),
-    /classified-workflows", "2026\.10\.17\.28"/,
+    /classified-workflows", "2026\.12\.15\.1"/,
   )
 })

@@ -59,10 +59,6 @@ test("management turns retain the narrow GitHub CLI exception without registry a
     prompt,
     /General shell execution, coding and operational worker launches remain excluded/u,
   )
-  assert.match(
-    prompt,
-    /Do not delegate registry work or change registry roles or request lifecycle/u,
-  )
   assert.match(prompt, /Use write and edit for owner-authorized manager work/u)
   assert.match(prompt, /necessary formatting and verification of those files/u)
   assert.match(
@@ -144,7 +140,7 @@ test("tool-call commentary is not a final reply even at agent_end", () => {
 
 test("completed management replies do not launch the old post-ACK routing continuation", async () => {
   const start = source.indexOf("  const finishSuccess = async (")
-  const end = source.indexOf("  const delegateToProject = (", start)
+  const end = source.indexOf("  registerRuntimeVersion(", start)
   assert.ok(start >= 0 && end > start)
   let followups = 0
   let restored = 0

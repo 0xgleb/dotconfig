@@ -7,7 +7,6 @@ import {
   REMOTE_CAPABILITY_MESSAGE,
   REMOTE_TASK_CONTINUATION_MESSAGE,
 } from "../shared/remote-capability.ts"
-import { trustedCoordinationIntent } from "./coordination-intent.ts"
 import { todoWorkSnapshot } from "./goal.ts"
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -312,8 +311,6 @@ export const conversationIntentEvidence = (
       return text ? [`Human message: ${text}`] : []
     }
     if (message.role !== "assistant") return []
-    const coordination = trustedCoordinationIntent(message)
-    if (coordination) return [`Trusted coordination context: ${coordination}`]
     const text = messageText(message)
     return text
       ? [

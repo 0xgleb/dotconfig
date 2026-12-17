@@ -11,13 +11,9 @@ const scope = realpathSync(process.cwd())
 const command =
   "gh pr view 274 --repo example/service --json number,state,headRefOid,url,body"
 const subject = {
-  toolName: "agent_registry",
+  toolName: "workflow",
   cwd: scope,
-  input: {
-    action: "start_request",
-    requestId: "11111111-1111-4111-8111-111111111111",
-    evidenceRef: "Current pull request metadata was independently observed.",
-  },
+  input: { code: "Check the pull request metadata." },
 }
 const observation = (id: string, command: string, text: string) => [
   {
