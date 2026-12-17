@@ -247,7 +247,7 @@ clusters):
    checks pass for the published head, run `gh pr ready <number>` or the
    repository's equivalent and verify the resulting state. This applies to all
    authorized audit-fix PRs, not only global resources; do not invent a second
-   approval gate. Honor an explicit owner instruction to retain a draft.
+   approval gate. Honor an explicit Gleb instruction to retain a draft.
    Otherwise continue unfinished scoped work or report its concrete blocker; do
    not call a still-draft delivery complete.
 
@@ -278,8 +278,8 @@ each exact draft and obtain confirmation before creating it.
 
 1. **Deliver verified PRs, not permanent drafts.** Publish scoped draft
    checkpoints, then mark each PR ready once its work and required checks pass
-   for the published head, unless the owner explicitly requires draft-only
-   delivery. Self-assign; never merge or override branch protection.
+   for the published head, unless Gleb explicitly requires draft-only delivery.
+   Self-assign; never merge or override branch protection.
 2. **Confirm new publication scope before creating branches/PRs.** Do not ask
    again for the exact scoped global-resource workflow already authorized by
    `GLOBAL_AGENTS.md`; unrelated extra PRs still need authority.
