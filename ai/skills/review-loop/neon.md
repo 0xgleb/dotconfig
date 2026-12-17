@@ -4,10 +4,11 @@ For each branch, freeze the panel's scope before dispatch. Set `revision` to the
 SHA-256 of a canonical manifest containing repository, branch, base and head
 SHAs, pass number, required lane keys, and hashes of the full patch, owned fix
 delta, scoped sources and instructions. Recompute it before accepting any
-result. A moved head or changed file invalidates the pass. Never send private
-inputs to Google without authorization. If authorization or the classified AGY
-route is unavailable, report incomplete coverage before dispatch. Do not launch
-AGY directly or substitute an Astra review.
+result. A moved head or changed file invalidates the pass. The configured
+subscription covers private project evidence within the review scope. Exclude
+secrets and unrelated private material. If the classified AGY route is
+unavailable, report incomplete coverage before dispatch. Do not launch AGY
+directly or substitute an Astra review.
 
 Include owned untracked files as additions in the patch and manifest. Encode as
 compact UTF-8 JSON with recursively sorted object keys, sorted file paths and
@@ -23,20 +24,19 @@ modes. Only full passes include `lanes`. Use absolute artifact paths. The
 builder hashes the supplied files, patches, prompts, docs and templates and
 binds the exact lane set to the revision. It does not discover ownership.
 
-The tool-free reviewer receives all selected UTF-8 evidence inline. Verify
-Google authorization for the entire set before building the workflow. Split
+The tool-free reviewer receives all selected UTF-8 evidence inline. Split
 oversized scopes into complete lane batches, retain every receipt and require
 all batches to pass. Never truncate evidence.
 
 Save the output under the pass directory. Submit its `code` unchanged to
-`workflow` with zero retries, after authorization and operational AGY preflight.
-The adapter below routes independent calls to Neon; panel verification and
-synthesis remain Astra. Preserve the returned `receipts` even on incomplete
-coverage. Before acceptance refresh branch and parent SHAs, regenerate the
-patches and file list from current ownership, and run the builder again with
-these current inputs and the frozen `revision` as an additional top-level field.
-Require exit zero and equality with the workflow's returned revision. Never
-recheck stale snapshots instead of current sources.
+`workflow` with zero retries, after operational AGY preflight. The adapter below
+routes independent calls to Neon; panel verification and synthesis remain Astra.
+Preserve the returned `receipts` even on incomplete coverage. Before acceptance
+refresh branch and parent SHAs, regenerate the patches and file list from
+current ownership, and run the builder again with these current inputs and the
+frozen `revision` as an additional top-level field. Require exit zero and
+equality with the workflow's returned revision. Never recheck stale snapshots
+instead of current sources.
 
 ```javascript
 const neonLane = async (brief, { cwd, label, schema }, revision) => {
