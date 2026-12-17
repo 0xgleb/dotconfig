@@ -129,7 +129,7 @@ export const runNeon = async (
   try {
     if (signal.aborted) return blocked("AGY cancelled")
     workspace = await mkdtemp(join(tmpdir(), "pi-neon-"))
-    connection = await open(handlers)
+    connection = await open(handlers).catch(() => undefined)
     if (!connection) return blocked("Pinned AGY client or binary unavailable")
     signal.addEventListener("abort", cancel, { once: true })
     await connection.ensureInitialized(signal)

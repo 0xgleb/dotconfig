@@ -2,6 +2,20 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { runNeon } from "./neon.ts"
 
+test("missing thin client blocks before an ACP prompt", async () => {
+  const result = await runNeon(
+    "brief",
+    new AbortController().signal,
+    async () => {
+      throw Object.assign(new Error("missing package"), {
+        code: "ERR_MODULE_NOT_FOUND",
+      })
+    },
+  )
+  assert.equal(result.status, "blocked")
+  assert.match(result.reason, /Pinned AGY client or binary unavailable/)
+})
+
 const turn = async (mode: string) => {
   const events: string[] = []
   const controller = new AbortController()
