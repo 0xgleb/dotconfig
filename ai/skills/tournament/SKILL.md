@@ -13,10 +13,10 @@ selects a proposal; it grants no implementation or publication authority.
 Require an objective. Freeze the user's constraints and evaluation criteria in
 one rubric before dispatch. If unspecified, compare fitness for the objective,
 simplicity, risk and verifiability. Default to 16 unrestricted entrants and Neon
-judges. Use `judge: "astra"` only on an explicit Astra-only request. Reject
-missing authorization to share the rubric or proposals with Google for Neon
-runs. Recognition of `backend` alone is insufficient: a blocked preflight means
-Neon is unavailable. Verify the active classified workflow supports explicit AGY
+judges. Use `judge: "astra"` only on an explicit Astra-only request. Exclude
+secrets and unrelated private material from the rubric and proposals.
+Recognition of `backend` alone is insufficient: a blocked preflight means Neon
+is unavailable. Verify the active classified workflow supports explicit AGY
 dispatch before sending a brief; older versions can ignore the backend. Never
 substitute another backend after a failure.
 
