@@ -203,32 +203,13 @@ const isSkillView = (
   toolName: string,
   input: Readonly<Record<string, unknown>>,
 ): boolean => toolName === "skill_manage" && input.action === "view"
-const REGISTRY_ACTIONS = new Set([
-  "list",
-  "claim",
-  "release",
-  "delegate",
-  "requests",
-  "claim_request",
-  "cancel_request",
-  "complete_request",
-  "fail_request",
-])
+const REGISTRY_ACTIONS = new Set(["list", "claim", "release"])
 const PI_BRIDGE_LIST = /^pi-bridge agents$/
-const PI_BRIDGE_SEND =
-  /^(?:(?:printf '%s'|echo) '[^']{1,2000}' \| )?pi-bridge send(?: --(?:agent|dedupe|requester) [A-Za-z0-9:._-]{1,128}){1,6}$/
 const PI_BRIDGE_OWNER_REPORT =
   /^(?:printf '%s'|echo) '[^']{1,16000}' \| pi-bridge owner-report --sender [A-Za-z0-9:._-]{1,128}$/
 const isPiBridgeRoutingCommand = (command: string): boolean => {
   const trimmed = command.trim()
-  const bridgeSend =
-    PI_BRIDGE_SEND.test(trimmed) &&
-    !/--requester (?:telegram-owner-|owner-pane(?: |$))/u.test(trimmed)
-  return (
-    PI_BRIDGE_LIST.test(trimmed) ||
-    bridgeSend ||
-    PI_BRIDGE_OWNER_REPORT.test(trimmed)
-  )
+  return PI_BRIDGE_LIST.test(trimmed) || PI_BRIDGE_OWNER_REPORT.test(trimmed)
 }
 
 export { isLocalDispatchProvider } from "../shared/local-lane.ts"
