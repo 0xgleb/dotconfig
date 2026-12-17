@@ -31,7 +31,11 @@ test("managed engineering harness entrypoints use the canonical source", () => {
 })
 
 test("Codex retains its independent research and administration instructions", () => {
-  assert.ok(!home.includes('".codex/AGENTS.md".source = globalInstructions;'))
+  assert.ok(lstatSync(`${root}CODEX_AGENTS.md`).isFile())
+  assert.match(
+    home,
+    /"\.codex\/AGENTS\.md"\.source =\s*config\.lib\.file\.mkOutOfStoreSymlink\s*"\$\{config.home.homeDirectory\}\/\.config\/CODEX_AGENTS\.md";/,
+  )
 })
 
 test("repository CLAUDE instructions resolve to repository policy, not global policy", () => {
