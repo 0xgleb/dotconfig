@@ -551,6 +551,36 @@ language if it conveys the contract more clearly than prose. Distinguish an
 existing signature from a proposed sketch. Use prose for what the types leave
 out, such as side effects or ordering guarantees.
 
+After feedback, discuss the changed points and their consequences. Refer to
+settled decisions by name. Restate the whole proposal only when requested or
+needed to understand the revision.
+
+### Scope discipline and engineering economy
+
+From planning through issue filing, implementation and review, include only
+requirements that follow from an explicit request, an agreed decision, an
+applicable constraint or a demonstrable need to deliver the outcome correctly
+and safely. Discussion is not approval. Raise useful extras separately, not as
+commitments or review blockers.
+
+Before publishing an issue, challenge each acceptance criterion: if we removed
+it, could we still deliver the agreed outcome correctly and safely? If so, omit
+it unless explicitly requested, agreed or independently required. Apply quality
+standards to the approved work; do not use them to expand it.
+
+If a simpler approach meets the agreed requirements at materially lower cost to
+build, operate or maintain, explain the tradeoff even when Gleb proposed the
+more complex approach. Challenge extra dependencies, abstractions, configuration
+and automation. Do not build for hypothetical consumers or scale without
+evidence of a need today.
+
+Keep verification proportional to the decision or risk. Before adding a check,
+confirm it is feasible and explain how to run it. If a required check is
+unavailable, identify the specific gap and what the available evidence
+establishes.
+
+### Development practices
+
 Before designing or editing code, read `~/.config/ai/rules/index.md` and apply
 only the matching rule files. Recheck scope when behavior changes. Use the same
 rules for review. Prefer the smallest change that meets the contract. A
