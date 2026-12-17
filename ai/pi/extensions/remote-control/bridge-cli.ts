@@ -7,10 +7,7 @@ import {
   MAX_OWNER_REPORT_CHARACTERS,
 } from "./owner-telegram.ts"
 import { remoteBridgeDatabasePath } from "./paths.ts"
-import {
-  selectBridgeWorkerLease,
-  targetedReceiptWorkerIds,
-} from "../agent-registry/bridge-workers.ts"
+import { selectBridgeWorkerLease } from "../agent-registry/bridge-workers.ts"
 import { registryStateRoot } from "../agent-registry/paths.ts"
 import type { RegistryError } from "../agent-registry/registry.ts"
 import { makeSqliteRegistryStore } from "../agent-registry/sqlite-store.ts"
@@ -176,7 +173,7 @@ const command = (
       Effect.mapError(registryError),
       Effect.map(snapshot => {
         const agents = snapshot.agents ?? []
-        const liveIds = targetedReceiptWorkerIds(agents)
+        const liveIds = new Set(agents.map(agent => agent.identity.id))
         return agents.flatMap(agent => {
           const id = agent.identity.id
           const lease = selectBridgeWorkerLease(
@@ -190,71 +187,12 @@ const command = (
             {
               id,
               label: agent.label,
-              accepting: true,
               expiresAt: Math.min(agent.expiresAt, lease.expiresAt),
-              workDelivery: "native-pi",
-              queuedMessages: snapshot.requests.filter(
-                request =>
-                  request.targetLeaseId === lease.id &&
-                  request.status === "queued",
-              ).length,
-              queueState: "drainable",
             },
           ]
         })
       }),
     )
-  }
-  if (action === "send") {
-    return Effect.gen(function* () {
-      const targetAgentId = yield* requiredOption(args, "--agent")
-      const dedupeKey = yield* requiredOption(args, "--dedupe")
-      const requesterId =
-        option(args, "--requester")?.trim() || "unknown-bridge-sender"
-      if (
-        requesterId === "owner-pane" ||
-        requesterId.startsWith("telegram-owner-")
-      ) {
-        return yield* Effect.fail(
-          new RemoteBridgeError({
-            code: "invalid_input",
-            message: "--requester uses a reserved owner-ingress identity",
-          }),
-        )
-      }
-      const text = yield* readStdin()
-      const now = Date.now()
-      const snapshot = yield* registry
-        .snapshot(now)
-        .pipe(Effect.mapError(registryError))
-      const liveIds = targetedReceiptWorkerIds(snapshot.agents ?? [])
-      const lease = selectBridgeWorkerLease(
-        snapshot.leases,
-        liveIds,
-        targetAgentId,
-        now,
-      )
-      if (!lease)
-        return yield* Effect.fail(
-          new RemoteBridgeError({
-            code: "undrainable_agent",
-            message:
-              "target session needs targeted-receipt support and exactly one live, active worker lease",
-          }),
-        )
-      return yield* registry
-        .enqueue({
-          project: lease.project,
-          role: lease.role,
-          targetLeaseId: lease.id,
-          requesterId,
-          requesterLabel: requesterId,
-          dedupeKey,
-          text,
-          now: Date.now(),
-        })
-        .pipe(Effect.mapError(registryError))
-    })
   }
   // Outbound reports are transport, not inbox messages. The old relay frame
   // enqueued a report to a dispatcher and depended on that agent to notice the
@@ -439,22 +377,7 @@ const command = (
   if (action === "result") {
     return Effect.gen(function* () {
       const id = yield* requiredOption(args, "--id")
-      const request = yield* registry.getRequest(id).pipe(
-        Effect.mapError(registryError),
-        Effect.filterOrFail(
-          request => request.targetLeaseId !== undefined,
-          () =>
-            new RemoteBridgeError({
-              code: "not_found",
-              message: "Not a bridge request",
-            }),
-        ),
-        Effect.catchIf(
-          error => error.code === "not_found",
-          () => Effect.succeed(undefined),
-        ),
-      )
-      return request ?? publicMessage(yield* store.get(id, Date.now()))
+      return publicMessage(yield* store.get(id, Date.now()))
     })
   }
   if (action === "register") {
@@ -563,7 +486,7 @@ const command = (
     new RemoteBridgeError({
       code: "invalid_input",
       message:
-        "usage: pi-bridge agents | send --agent ID --dedupe KEY | owner-report --sender ID | stakeholder-update --sender ID | result --id ID | inbox --agent ID | respond --id ID --token TOKEN | register --agent-id ID --label LABEL --cwd PATH [--work-delivery cli-poll|inline-only|monitor-only] [--watch] [--interval-ms N] | ask --agent ID [--header TEXT] [--options 'A|B'] | answer --agent ID | dismiss --agent ID --question ID | enable | disable | status",
+        "usage: pi-bridge agents | owner-report --sender ID | stakeholder-update --sender ID | result --id ID | inbox --agent ID | respond --id ID --token TOKEN | register --agent-id ID --label LABEL --cwd PATH [--work-delivery cli-poll|inline-only|monitor-only] [--watch] [--interval-ms N] | ask --agent ID [--header TEXT] [--options 'A|B'] | answer --agent ID | dismiss --agent ID --question ID | enable | disable | status",
     }),
   )
 }

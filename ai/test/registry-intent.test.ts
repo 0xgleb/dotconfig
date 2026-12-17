@@ -11,19 +11,7 @@ const workflows = readFileSync(
   "utf8",
 )
 
-test("classifier receives live registry assignment metadata and current claimed request bodies", () => {
-  assert.match(
-    registry,
-    /REGISTRY_INTENT_REQUEST_EVENT[\s\S]*claimed request IDs/,
-  )
-  assert.match(
-    registry,
-    /request\.status === "claimed" &&\s*request\.leaseId === lease\.id/,
-  )
-  assert.match(
-    registry,
-    /Trusted current claimed registry request \$\{request\.id\} full bounded body: \$\{request\.text\.slice\(0, 4_000\)\}/,
-  )
+test("classifier receives live registry assignment metadata", () => {
   assert.match(workflows, /const registryRequest: RegistryIntentRequest =/)
   assert.match(
     workflows,

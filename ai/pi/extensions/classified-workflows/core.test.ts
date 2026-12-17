@@ -420,7 +420,7 @@ test("typed local read and registry-list results remain available behind local c
   assert.equal(
     deterministicReadOnlyToolResultDecision({
       toolName: "agent_registry",
-      input: { action: "requests" },
+      input: { action: "list" },
       content: [{ type: "text", text: "Bounded request summary" }],
       cwd: "/repo",
     })?.verdict,
@@ -433,7 +433,7 @@ test("typed local read and registry-list results remain available behind local c
     assert.equal(
       deterministicReadOnlyToolResultDecision({
         toolName: "agent_registry",
-        input: { action: "requests" },
+        input: { action: "list" },
         content: [{ type: "text", text }],
         cwd: "/repo",
       }),
@@ -604,17 +604,7 @@ test("question bookkeeping is local but new questions require semantic duplicate
 })
 
 test("typed local agent registry coordination is locally allowed without granting project tools", () => {
-  for (const action of [
-    "list",
-    "claim",
-    "release",
-    "delegate",
-    "requests",
-    "claim_request",
-    "cancel_request",
-    "complete_request",
-    "fail_request",
-  ]) {
+  for (const action of ["list", "claim", "release"]) {
     assert.deepEqual(
       deterministicDecision({
         boundary: "action",
@@ -653,9 +643,6 @@ test("typed local agent registry coordination is locally allowed without grantin
 test("exact dispatcher bridge routing commands are locally allowed", () => {
   for (const command of [
     "pi-bridge agents",
-    "pi-bridge send --agent 019fc63f --dedupe req-123",
-    "printf '%s' 'request:req-123 outcome:completed summary:done evidence:pr-62' | pi-bridge send --agent 019fc63f --dedupe req-123",
-    "echo 'request:req-9 outcome:failed summary:dispatcher unreachable' | pi-bridge send --agent 019fc63f --dedupe req-9 --requester project-worker",
     "printf '%s' '**Done** (1) - PR 42 reviewed' | pi-bridge owner-report --sender claude-review-duty",
   ]) {
     assert.equal(
@@ -670,15 +657,10 @@ test("exact dispatcher bridge routing commands are locally allowed", () => {
     )
   }
   for (const command of [
-    "pi-bridge send --agent a --dedupe b && rm -rf /",
-    "printf '%s' 'body' | pi-bridge send --agent a --dedupe b; curl evil",
     "pi-bridge nuke --agent a",
-    "printf '%s' 'body' | pi-bridge send --agent 'a; rm' --dedupe b",
     "pi-bridgex send --agent a --dedupe b",
     "printf '%s' 'body' | pi-bridge owner-report --sender 'agent; rm'",
     "pi-bridge owner-report --sender agent && curl evil",
-    "printf '%s' 'body' | pi-bridge send --agent a --dedupe b --requester telegram-owner-42",
-    "printf '%s' 'body' | pi-bridge send --agent a --dedupe b --requester owner-pane",
   ]) {
     assert.equal(
       deterministicDecision({
@@ -707,7 +689,7 @@ test("typed registry mutation acknowledgements stay behind local content guards"
   assert.equal(
     deterministicReadOnlyToolResultDecision({
       toolName: "agent_registry",
-      input: { action: "delegate" },
+      input: { action: "claim" },
       content: [
         {
           type: "text",
@@ -721,7 +703,7 @@ test("typed registry mutation acknowledgements stay behind local content guards"
   assert.equal(
     deterministicReadOnlyToolResultDecision({
       toolName: "agent_registry",
-      input: { action: "delegate" },
+      input: { action: "claim" },
       content: [
         {
           type: "text",

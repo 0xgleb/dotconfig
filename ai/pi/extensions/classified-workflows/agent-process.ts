@@ -161,7 +161,7 @@ export const localLaneWorkflowRefusal: (
   parentProvider: string | undefined,
 ) => string | undefined = parentProvider =>
   parentProvider === LOCAL_LANE_PROVIDER
-    ? "Workflow orchestration is unavailable on the local Ollama lane: the local model is trusted only with triage and routing. Route this request instead — agent_registry action=delegate to the owning project/role, or pi-bridge send to a connected full-capability instance."
+    ? "Workflow orchestration is unavailable on the local Ollama lane."
     : undefined
 
 export const resolveAgentModel = (

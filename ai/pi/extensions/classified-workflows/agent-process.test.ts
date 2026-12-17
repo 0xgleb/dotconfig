@@ -33,8 +33,6 @@ const resolveAgentModel = (
 test("workflow orchestration is refused on the local Ollama lane", () => {
   const refusal = localLaneWorkflowRefusal(LOCAL_LANE_PROVIDER)
   assert.ok(refusal, "local lane must receive a refusal message")
-  assert.match(refusal ?? "", /route/i)
-  assert.match(refusal ?? "", /agent_registry/)
 })
 
 test("workflow orchestration stays available to full-capability providers", () => {

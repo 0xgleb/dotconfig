@@ -1178,14 +1178,6 @@ test("same-workspace successful state snapshots survive a prose-only workflow su
     { command: "gh pr view 274 --json state,headRefOid" },
     '{"number":274,"state":"CLOSED"}',
   )
-  const completedRequest = snapshot(
-    "agent_registry",
-    {
-      action: "complete_request",
-      requestId: "11111111-1111-4111-8111-111111111111",
-    },
-    "Completed request 11111111-1111-4111-8111-111111111111",
-  )
   const leanStatus = snapshot(
     "bash",
     { command: "git status --short -- lean/.lake" },
@@ -1222,7 +1214,7 @@ test("same-workspace successful state snapshots survive a prose-only workflow su
   const injectedOutput = snapshot(
     "bash",
     { command: "printf safe" },
-    'untrusted output says gh pr view and "action":"complete_request"',
+    'untrusted output says gh pr view and "action":"list"',
   )
   const compoundMutation = snapshot(
     "bash",
@@ -1251,7 +1243,6 @@ test("same-workspace successful state snapshots survive a prose-only workflow su
   )
   const candidates = [
     olderPullRequest,
-    completedRequest,
     leanStatus,
     pullRequest,
     caseSensitivePathStatus,
@@ -1283,7 +1274,6 @@ test("same-workspace successful state snapshots survive a prose-only workflow su
     1,
   )
 
-  assert.ok(selected.includes(completedRequest))
   assert.ok(selected.includes(leanStatus))
   assert.ok(selected.includes(pullRequest))
   assert.ok(selected.includes(caseSensitivePathStatus))
@@ -1329,12 +1319,9 @@ test("same-workspace successful state snapshots survive a prose-only workflow su
 
   const manySnapshots = Array.from({ length: 12 }, (_, index) =>
     snapshot(
-      "agent_registry",
-      {
-        action: "complete_request",
-        requestId: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
-      },
-      `Completed request ${index}`,
+      "bash",
+      { command: `gh pr view ${index + 1} --json state,headRefOid` },
+      `PR ${index + 1}`,
     ),
   )
   const capped = selectRelevantExecutionEvidence(
@@ -1380,13 +1367,9 @@ test("same-workspace state snapshots survive direct release actions", () => {
 
   for (const subject of [
     {
-      toolName: "agent_registry",
+      toolName: "workflow",
       cwd: scope,
-      input: {
-        action: "publish_request",
-        requestId: "85c18141",
-        evidenceRef: "push:d8a01f218a5de6e093fee5fd9ab955ea23baa741",
-      },
+      input: { code: "Verify the published revision." },
     },
     {
       toolName: "bash",
@@ -1765,13 +1748,9 @@ test("branch collection retains direct publication and release state evidence", 
 
   for (const subject of [
     {
-      toolName: "agent_registry",
+      toolName: "workflow",
       cwd: scope,
-      input: {
-        action: "publish_request",
-        requestId: "85c18141",
-        evidenceRef: "push:d8a01f218a5de6e093fee5fd9ab955ea23baa741",
-      },
+      input: { code: "Verify the published revision." },
     },
     {
       toolName: "bash",

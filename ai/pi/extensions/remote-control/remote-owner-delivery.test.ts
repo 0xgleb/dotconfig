@@ -27,7 +27,7 @@ import {
 
 const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
 const start = source.indexOf("  const beginTurn = async (")
-const end = source.indexOf("  /**\n   * Registry leases", start)
+const end = source.indexOf("  const bridgeAgentLabel =", start)
 assert.ok(start >= 0 && end > start)
 const body = stripTypeScriptTypes(source.slice(start, end))
 

@@ -4,7 +4,7 @@ import test from "node:test"
 
 const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
 
-test("runtime registration identity is process-scoped while request ownership remains session-scoped", () => {
+test("runtime registration identity is process-scoped", () => {
   assert.match(
     source,
     /id: runtimeAgentId\(ctx\.sessionManager\.getSessionId\(\), process\.pid\)/u,
@@ -12,70 +12,6 @@ test("runtime registration identity is process-scoped while request ownership re
   assert.match(
     source,
     /requestedAgentId === ctx\.sessionManager\.getSessionId\(\)[\s\S]*?identity\(ctx\)\.id/u,
-  )
-  assert.match(
-    source,
-    /const requesterId = ctx\.sessionManager\.getSessionId\(\)/u,
-  )
-  assert.match(
-    source,
-    /terminalOutcomeBelongsToContext\(\s*candidate,\s*requesterId,\s*ctx\.cwd,\s*\)/u,
-  )
-})
-
-test("cross-project terminal outcomes stay out of unrelated model context", () => {
-  const syncStart = source.indexOf("  const sync = async")
-  const outcomeEnd = source.indexOf("      snapshot = await run", syncStart)
-  const outcomeSource = source.slice(syncStart, outcomeEnd)
-  assert.match(outcomeSource, /terminalOutcomeBelongsToContext/)
-  assert.match(outcomeSource, /ctx\.ui\.notify\(/)
-  assert.doesNotMatch(outcomeSource, /pi\.sendMessage\(/)
-})
-
-test("request mutation shortcuts require an active owned lease", () => {
-  assert.match(
-    source,
-    /ownedLeases\(snapshot, agent\.id\)\.find\([\s\S]*?candidate\.status === "active"[\s\S]*?candidate\.project === target\.project[\s\S]*?candidate\.role === target\.role/,
-  )
-})
-
-test("request mutations resolve an exact id or unique prefix to the canonical id", () => {
-  assert.match(
-    source,
-    /id === requestedRequestId \|\| id\.startsWith\(requestedRequestId\)/,
-  )
-  assert.match(source, /const requestId = target\.id/)
-  assert.match(source, /request prefix is ambiguous/)
-})
-
-test("delegate results show bounded request content instead of only queue metadata", () => {
-  assert.match(
-    source,
-    /renderResult\(result, \{ expanded, isPartial \}, theme, context\)/,
-  )
-  assert.match(source, /context\.args\.action !== "delegate"/)
-  assert.match(
-    source,
-    /boundedRegistryRequestPreview\([\s\S]*?context\.args\.text/,
-  )
-  assert.match(source, /Request content/)
-  assert.match(source, /delivery pending recipient receipt/i)
-  assert.match(source, /requestDeliveryStatus\(queued\)/)
-})
-
-test("owner-directed delegation attributes intervention to the receiving agent", () => {
-  assert.match(source, /OWNER_INTERVENTION_QUERY_EVENT/)
-  assert.match(
-    source,
-    /const ownerInteractionAt = currentOwnerIntervention\(pi\)/,
-  )
-  assert.match(
-    source,
-    /targetAgentId: lease\.owner\.id,[\s\S]*?targetCwd: project,[\s\S]*?ownerInteractionAt/,
-  )
-  assert.match(
-    source,
-    /pi\.events\.emit\(OWNER_INTERVENTION_RELAY_EVENT, relay\)/,
   )
 })
 
@@ -89,7 +25,7 @@ test("startup and sync abandon captured contexts when reload shuts down their ru
   assert.match(source, /expectedEpoch !== activeLifecycleEpoch/)
   assert.match(
     source,
-    /const epoch = \+\+lifecycleEpoch[\s\S]*?activeLifecycleEpoch = epoch[\s\S]*?await sync\(ctx, false, epoch\)/,
+    /const epoch = \+\+lifecycleEpoch[\s\S]*?activeLifecycleEpoch = epoch[\s\S]*?await sync\(ctx, epoch\)/,
   )
   assert.match(
     source,
@@ -101,15 +37,7 @@ test("startup and sync abandon captured contexts when reload shuts down their ru
   )
   assert.match(
     source,
-    /pi\.on\("agent_settled"[\s\S]*?const epoch = activeLifecycleEpoch[\s\S]*?ctx !== latestCtx \|\| epoch === undefined[\s\S]*?sync\(ctx, true, epoch\)/,
-  )
-  assert.match(
-    source,
-    /snapshot = await run\(store\.snapshot\(now\)\)\s*if \(expectedEpoch !== activeLifecycleEpoch \|\| ctx !== latestCtx\) return\s*if \(\s*registryReceiptAvailable/,
-  )
-  assert.match(
-    source,
-    /store\s*\.\s*receiveRequest\([\s\S]*?if \(expectedEpoch !== activeLifecycleEpoch \|\| ctx !== latestCtx\)\s*return\s*notifiedRequests\.add/,
+    /pi\.on\("agent_settled"[\s\S]*?const epoch = activeLifecycleEpoch[\s\S]*?ctx !== latestCtx \|\| epoch === undefined[\s\S]*?sync\(ctx, epoch\)/,
   )
 })
 
@@ -119,24 +47,5 @@ test("destructive clear requires explicit confirmation and preserves one project
   assert.match(
     source,
     /store\.clearExceptProject\(\{ preservedProject, now \}\)/,
-  )
-})
-
-test("registry outcome handler stores the resolved full id, not the requested prefix", () => {
-  assert.match(source, /request\.id\.startsWith\(requestId\)/)
-  assert.match(source, /request id prefix is ambiguous/)
-  assert.match(source, /store\.claimRequest\(\{\s*requestId: target\.id,/)
-  assert.match(source, /store\.completeRequest\(\{\s*requestId: target\.id,/)
-  assert.match(source, /store\.failRequest\(\{\s*requestId: target\.id,/)
-})
-
-test("stale lease errors name the required request role and owned leases", () => {
-  assert.match(
-    source,
-    /this session does not own the request role: \$\{target\.project\}\/\$\{target\.role\} is required/,
-  )
-  assert.match(
-    source,
-    /active owned leases: \$\{[\s\S]*?candidate\.project\}\/\$\{candidate\.role\}/,
   )
 })

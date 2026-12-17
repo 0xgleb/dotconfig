@@ -5,7 +5,6 @@ import type { AgentRole } from "../shared/agent-role.ts"
 export type LeaseMode = "task" | "operational"
 export type LeaseStatus = "active" | "paused" | "suspended"
 export type LeaseSuspensionReason = "policy_changed"
-export type RegistryRequestPriority = "normal" | "urgent"
 
 export interface AgentIdentity {
   readonly id: string
@@ -33,47 +32,6 @@ export type Lease =
       readonly reason: LeaseSuspensionReason
     })
 
-interface RequestBase {
-  readonly id: string
-  readonly project: string
-  readonly role: AgentRole
-  readonly requesterId: string
-  readonly requesterLabel?: string
-  readonly requesterCwd?: string
-  readonly text: string
-  readonly priority: RegistryRequestPriority
-  readonly createdAt: number
-  readonly updatedAt: number
-  readonly requesterAcknowledgedAt?: number
-  readonly recipientReceivedAt?: number
-  readonly recipientAgentId?: string
-  readonly recipientLeaseId?: string
-  /** Exact lease selected at enqueue, distinct from a recorded receipt. */
-  readonly targetLeaseId?: string
-}
-
-export type RegistryRequest =
-  | (RequestBase & { readonly status: "queued" })
-  | (RequestBase & {
-      readonly status: "claimed"
-      readonly leaseId: string
-      readonly agentId: string
-    })
-  | (RequestBase & {
-      readonly status: "completed"
-      readonly leaseId: string
-      readonly agentId: string
-      readonly summary: string
-    })
-  | (RequestBase & {
-      readonly status: "failed"
-      readonly leaseId: string
-      readonly agentId: string
-      readonly failure: "blocked" | "cancelled" | "error" | "timed_out"
-      readonly diagnostic: string
-    })
-  | (RequestBase & { readonly status: "cancelled" })
-
 export type AgentActivityStatus = "in_progress" | "in_review" | "pending"
 
 export interface AgentActivity {
@@ -96,7 +54,6 @@ export interface RegistrySnapshot {
   readonly version: 1
   readonly agents?: readonly RegisteredAgent[]
   readonly leases: readonly Lease[]
-  readonly requests: readonly RegistryRequest[]
 }
 
 export interface AgentHeartbeatInput {
@@ -144,35 +101,6 @@ export interface ReleaseLeaseInput {
   readonly now: number
 }
 
-export interface EnqueueRequestInput {
-  /** Retry key scoped to the requester for exact-lease submissions. */
-  readonly dedupeKey?: string
-  /** Optional exact recipient lease; omission retains role-based routing. */
-  readonly targetLeaseId?: string
-  readonly project: string
-  readonly role: string
-  readonly requesterId: string
-  readonly requesterLabel?: string
-  readonly requesterCwd?: string
-  readonly text: string
-  readonly priority?: RegistryRequestPriority
-  readonly now: number
-}
-
-export interface AcknowledgeRequestInput {
-  readonly requestId: string
-  readonly requesterId: string
-  readonly now: number
-}
-
-export interface ReceiveRequestInput extends ClaimRequestInput {}
-
-export interface CancelRequestInput {
-  readonly requestId: string
-  readonly requesterId: string
-  readonly now: number
-}
-
 export interface ClearExceptProjectInput {
   readonly preservedProject: string
   readonly now: number
@@ -181,23 +109,6 @@ export interface ClearExceptProjectInput {
 export interface ClearedRegistryCounts {
   readonly agents: number
   readonly leases: number
-  readonly requests: number
-}
-
-export interface ClaimRequestInput {
-  readonly requestId: string
-  readonly leaseId: string
-  readonly agentId: string
-  readonly now: number
-}
-
-export interface CompleteRequestInput extends ClaimRequestInput {
-  readonly summary: string
-}
-
-export interface FailRequestInput extends ClaimRequestInput {
-  readonly failure: "blocked" | "cancelled" | "error" | "timed_out"
-  readonly diagnostic: string
 }
 
 export class RegistryError extends Data.TaggedError("RegistryError")<{
@@ -221,31 +132,6 @@ export const registrySyncNotification = (
     return failureActive ? undefined : `Agent registry: ${failureMessage}`
   return failureActive ? "Agent registry recovered." : undefined
 }
-
-export interface RegistryReceiptAvailability {
-  readonly notificationsEnabled: boolean
-  readonly idle: boolean
-  readonly pendingMessages: boolean
-  readonly editorText: string
-  readonly autoReloadPending: boolean
-}
-
-export const registryReceiptAvailable = (
-  availability: RegistryReceiptAvailability,
-): boolean =>
-  availability.notificationsEnabled &&
-  availability.idle &&
-  !availability.pendingMessages &&
-  availability.editorText.length === 0 &&
-  !availability.autoReloadPending
-
-export const activeReceiptLeases = (
-  snapshot: RegistrySnapshot,
-  agentId: string,
-): readonly Lease[] =>
-  snapshot.leases.filter(
-    lease => lease.owner.id === agentId && lease.status === "active",
-  )
 
 export interface ReconcileLeaseInput extends ClaimLeaseInput {
   readonly store: RegistryStore
@@ -273,30 +159,9 @@ export interface RegistryStore {
   readonly release: (
     input: ReleaseLeaseInput,
   ) => Effect.Effect<void, RegistryError>
-  readonly enqueue: (
-    input: EnqueueRequestInput,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
-  readonly receiveRequest: (
-    input: ReceiveRequestInput,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
-  readonly acknowledgeRequest: (
-    input: AcknowledgeRequestInput,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
-  readonly cancelRequest: (
-    input: CancelRequestInput,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
   readonly clearExceptProject: (
     input: ClearExceptProjectInput,
   ) => Effect.Effect<ClearedRegistryCounts, RegistryError>
-  readonly claimRequest: (
-    input: ClaimRequestInput,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
-  readonly completeRequest: (
-    input: CompleteRequestInput,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
-  readonly failRequest: (
-    input: FailRequestInput,
-  ) => Effect.Effect<RegistryRequest, RegistryError>
 }
 
 export const RegistryStore = Context.GenericTag<RegistryStore>(
@@ -341,20 +206,9 @@ export const registrySnapshotForProject = (
     ? { agents: snapshot.agents.filter(agent => agent.cwd === project) }
     : {}),
   leases: snapshot.leases.filter(lease => lease.project === project),
-  requests: snapshot.requests.filter(request => request.project === project),
 })
-
-export const terminalOutcomeBelongsToContext = (
-  request: RegistryRequest,
-  requesterId: string,
-  cwd: string,
-): boolean =>
-  request.requesterId === requesterId &&
-  request.requesterCwd === cwd &&
-  request.project === cwd
 
 export const emptyRegistrySnapshot: RegistrySnapshot = {
   version: 1,
   leases: [],
-  requests: [],
 }

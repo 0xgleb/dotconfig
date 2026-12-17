@@ -64,16 +64,28 @@ const claim = (store: Store, project: string) =>
     }),
   )
 
-const enqueue = (store: Store, project: string) =>
-  Effect.runPromise(
-    store.enqueue({
-      project,
-      role: "driver-worker",
-      requesterId: "fixture-requester",
-      text: "Historical coordination request",
-      now: 1010,
-    }),
+test("upgrades v7 preserving historical records and live lease ownership", async t => {
+  const { store, project, database, reopen } = fixture(t)
+  await claim(store, project)
+  database(db =>
+    db.exec(`
+    PRAGMA user_version = 7;
+    CREATE TABLE IF NOT EXISTS requests (request_id TEXT PRIMARY KEY, role TEXT);
+    CREATE TABLE IF NOT EXISTS targeted_requests (request_id TEXT PRIMARY KEY, role TEXT);
+    INSERT INTO requests VALUES ('legacy', 'driver-worker');
+  `),
   )
+  const upgraded = await reopen()
+  const snapshot = await Effect.runPromise(upgraded.snapshot(1000))
+  assert.equal(snapshot.leases[0]?.project, project)
+  database(db => {
+    assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 8)
+    assert.equal(
+      db.prepare("SELECT role FROM requests").get()?.role,
+      "driver-worker",
+    )
+  })
+})
 
 const expectCorruptRole = async <T>(
   operation: Effect.Effect<T, RegistryError>,
@@ -96,9 +108,6 @@ test("legacy schema repair rolls back when persisted role validation fails", asy
 
   f.database(database => {
     database.exec(`
-      ALTER TABLE requests DROP COLUMN requester_acknowledged_at;
-      ALTER TABLE requests DROP COLUMN requester_label;
-      ALTER TABLE requests DROP COLUMN requester_cwd;
       PRAGMA user_version = 1;
     `)
     database
@@ -111,13 +120,6 @@ test("legacy schema repair rolls back when persisted role validation fails", asy
 
   f.database(database => {
     assert.equal(database.prepare("PRAGMA user_version").get()?.user_version, 1)
-    const columns = database
-      .prepare("PRAGMA table_info(requests)")
-      .all()
-      .map(row => row.name)
-    assert.equal(columns.includes("requester_acknowledged_at"), false)
-    assert.equal(columns.includes("requester_label"), false)
-    assert.equal(columns.includes("requester_cwd"), false)
     assert.equal(
       database
         .prepare("SELECT role FROM leases WHERE lease_id = ?")
@@ -160,54 +162,6 @@ for (const role of ["developer", "pi-support"])
       )
     })
 
-for (const role of ["developer", "pi-support"])
-  for (const acknowledged of [false, true])
-    test(`opening rejects ${acknowledged ? "acknowledged" : "queued"} legacy request role ${role}`, async t => {
-      const f = fixture(t)
-      await claim(f.store, f.project)
-      const request = await enqueue(f.store, f.project)
-
-      if (acknowledged) {
-        await Effect.runPromise(
-          f.store.cancelRequest({
-            requestId: request.id,
-            requesterId: "fixture-requester",
-            now: 1020,
-          }),
-        )
-        await Effect.runPromise(
-          f.store.acknowledgeRequest({
-            requestId: request.id,
-            requesterId: "fixture-requester",
-            now: 1030,
-          }),
-        )
-      }
-
-      f.database(database =>
-        database
-          .prepare("UPDATE requests SET role = ? WHERE request_id = ?")
-          .run(role, request.id),
-      )
-      const before = f.database(database =>
-        database
-          .prepare("SELECT * FROM requests WHERE request_id = ?")
-          .get(request.id),
-      )
-      const reopened = await f.reopen()
-
-      await expectCorruptRole(reopened.snapshot(1500), request.id)
-
-      assert.deepEqual(
-        f.database(database =>
-          database
-            .prepare("SELECT * FROM requests WHERE request_id = ?")
-            .get(request.id),
-        ),
-        before,
-      )
-    })
-
 test("a cached snapshot cannot hide an unsupported expired lease", async t => {
   const f = fixture(t)
   const { lease } = await claim(f.store, f.project)
@@ -219,34 +173,6 @@ test("a cached snapshot cannot hide an unsupported expired lease", async t => {
   )
 
   await expectCorruptRole(f.store.snapshot(3000), lease.id)
-})
-
-test("a cached snapshot cannot hide an unsupported acknowledged request", async t => {
-  const f = fixture(t)
-  await claim(f.store, f.project)
-  const request = await enqueue(f.store, f.project)
-  await Effect.runPromise(
-    f.store.cancelRequest({
-      requestId: request.id,
-      requesterId: "fixture-requester",
-      now: 1020,
-    }),
-  )
-  await Effect.runPromise(
-    f.store.acknowledgeRequest({
-      requestId: request.id,
-      requesterId: "fixture-requester",
-      now: 1030,
-    }),
-  )
-
-  f.database(database =>
-    database
-      .prepare("UPDATE requests SET role = 'developer' WHERE request_id = ?")
-      .run(request.id),
-  )
-
-  await expectCorruptRole(f.store.snapshot(1500), request.id)
 })
 
 test("an already-open store cannot heartbeat a lease with a legacy role", async t => {
@@ -311,81 +237,6 @@ test("an already-open store cannot resume a lease with a legacy role", async t =
         .get(lease.id),
     )?.status,
     "paused",
-  )
-})
-
-test("matching legacy request and lease labels cannot authorize receipt", async t => {
-  const f = fixture(t)
-  const { lease } = await claim(f.store, f.project)
-  const request = await enqueue(f.store, f.project)
-
-  f.database(database => {
-    database
-      .prepare("UPDATE leases SET role = 'developer' WHERE lease_id = ?")
-      .run(lease.id)
-    database
-      .prepare("UPDATE requests SET role = 'developer' WHERE request_id = ?")
-      .run(request.id)
-  })
-
-  await expectCorruptRole(
-    f.store.receiveRequest({
-      requestId: request.id,
-      leaseId: lease.id,
-      agentId: lease.owner.id,
-      now: 1100,
-    }),
-    lease.id,
-  )
-
-  assert.equal(
-    f.database(database =>
-      database
-        .prepare(
-          "SELECT recipient_received_at FROM requests WHERE request_id = ?",
-        )
-        .get(request.id),
-    )?.recipient_received_at,
-    null,
-  )
-})
-
-test("an already-open store cannot acknowledge an unsupported historical role", async t => {
-  const f = fixture(t)
-  await claim(f.store, f.project)
-  const request = await enqueue(f.store, f.project)
-  await Effect.runPromise(
-    f.store.cancelRequest({
-      requestId: request.id,
-      requesterId: "fixture-requester",
-      now: 1020,
-    }),
-  )
-
-  f.database(database =>
-    database
-      .prepare("UPDATE requests SET role = 'developer' WHERE request_id = ?")
-      .run(request.id),
-  )
-
-  await expectCorruptRole(
-    f.store.acknowledgeRequest({
-      requestId: request.id,
-      requesterId: "fixture-requester",
-      now: 1100,
-    }),
-    request.id,
-  )
-
-  assert.equal(
-    f.database(database =>
-      database
-        .prepare(
-          "SELECT requester_acknowledged_at FROM requests WHERE request_id = ?",
-        )
-        .get(request.id),
-    )?.requester_acknowledged_at,
-    null,
   )
 })
 
@@ -643,58 +494,5 @@ test("administrative clear cannot silently discard an unsupported role", async t
         .prepare("SELECT lease_id FROM leases WHERE lease_id = ?")
         .get(lease.id),
     ),
-  )
-})
-
-test("a prior live lease check cannot mask an unsupported role", async t => {
-  const f = fixture(t)
-  const { lease: prior } = await claim(f.store, f.project)
-  const request = await enqueue(f.store, f.project)
-  const { lease: receiver } = await Effect.runPromise(
-    f.store.claim({
-      agent: { id: "replacement-role-worker", pid: process.pid },
-      project: f.project,
-      role: "review-worker",
-      mode: "operational",
-      policyDigest: "fixture-policy",
-      now: 1015,
-      ttlMs: 5000,
-    }),
-  )
-  await Effect.runPromise(
-    f.store.claimRequest({
-      requestId: request.id,
-      leaseId: prior.id,
-      agentId: prior.owner.id,
-      now: 1020,
-    }),
-  )
-
-  f.database(database => {
-    database
-      .prepare("UPDATE leases SET role = 'developer' WHERE lease_id = ?")
-      .run(prior.id)
-    database
-      .prepare("UPDATE leases SET role = 'driver-worker' WHERE lease_id = ?")
-      .run(receiver.id)
-  })
-
-  await expectCorruptRole(
-    f.store.claimRequest({
-      requestId: request.id,
-      leaseId: receiver.id,
-      agentId: receiver.owner.id,
-      now: 1100,
-    }),
-    prior.id,
-  )
-
-  assert.equal(
-    f.database(database =>
-      database
-        .prepare("SELECT agent_id FROM requests WHERE request_id = ?")
-        .get(request.id),
-    )?.agent_id,
-    prior.owner.id,
   )
 })

@@ -98,7 +98,6 @@ test("the callable extraction prerequisite preserves authority and runtime bound
     "Require current exact evidence binding the nominated source revision, file allowlist, API, and license/provenance identity to its passed intake gates",
     "no production consumer or runtime wiring",
     "not inspect input, return a successful domain value, mutate state, perform I/O, throw, or change another API",
-    "A registry request, queue status, scaffold label, or passing malformed-input case supplies neither authority nor behavioral RED.",
     "Remove the temporary body before completion or publication",
     "This exception grants no source import, production adoption, gate waiver, or authority beyond the independently authorized extraction.",
   ])

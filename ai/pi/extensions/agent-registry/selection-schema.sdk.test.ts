@@ -17,9 +17,6 @@ test("actual SDK registry registration exposes the exact-selection boolean to th
     pathToFileURL(join(root, "dist", "core", "event-bus.js")).href
   )
   let parameters: unknown
-  let description: string | undefined
-  let guidelines: readonly string[] = []
-  let snippet = ""
   await loader.loadExtensionFromFactory(
     (pi: ExtensionAPI) => {
       registryExtension({
@@ -27,9 +24,6 @@ test("actual SDK registry registration exposes the exact-selection boolean to th
         registerTool: definition => {
           if (definition.name === "agent_registry") {
             parameters = definition.parameters
-            description = definition.description
-            guidelines = definition.promptGuidelines ?? []
-            snippet = definition.promptSnippet ?? ""
           }
           pi.registerTool(definition)
         },
@@ -53,11 +47,4 @@ test("actual SDK registry registration exposes the exact-selection boolean to th
     "registered schema must expose includeSelection",
   )
   assert.deepEqual(properties.includeSelection, { type: "boolean" })
-  assert.match(description ?? "", /includeSelection/)
-  assert.match(description ?? "", /unsupported-identity/)
-  assert.match(
-    guidelines[0] ?? "",
-    /Read\/report-only manager sessions use registry list\/requests only/,
-  )
-  assert.match(snippet, /read\/report-only managers may only inspect/)
 })
