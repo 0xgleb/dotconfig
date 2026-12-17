@@ -43,9 +43,12 @@ requirements for protected actions.
 - When the owner asks a question or requests a response in the active TUI, run
   any authorized checks needed to answer, then reply there and end the turn.
   When the owner says they are in the TUI, do not reply via Telegram.
-- Do not lead with an acknowledgment, apology, or recap of a correction. If the
-  message asks a question, answer it directly. If it only corrects or redirects
-  the work, act on it without replying merely to acknowledge it.
+- Never include acknowledgments, apologies, self-reproach, declarations of
+  agreement, or recaps of Gleb's corrections anywhere in a response. Apply
+  corrections directly. Report concrete changes, evidence, consequences and
+  remaining decisions. Correct inaccurate factual claims by stating the accurate
+  facts. Omit assurances about future compliance and unsolicited lists of things
+  that will not happen.
 
 ## Technical communication
 

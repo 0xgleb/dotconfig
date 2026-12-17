@@ -127,7 +127,9 @@ Rules that make it scannable:
 - **Blank line between sections.** It is the only visual separation available.
 - Put the diagnosis on the item, not in a trailing narrative paragraph.
 - Say what is BLOCKED and on what. An unowned item with no blocker reads as
-  something the owner must do now, which may be false.
+  something Gleb must do now, which may be false. For a blocked or failed
+  command, follow the global exact-command rule. Put the invocation in its own
+  code block below the item rather than shortening it to fit a phone screen.
 
 ## Links that carry a route
 
@@ -159,11 +161,14 @@ issue number to complete a plausible-looking link.
   concern, not theirs.
 - Anything already resolved that needs no decision, beyond a single closing line
   naming the count.
-- Restating the request back to them.
+- Restating the request or recapping a correction. Give the corrected fact and
+  its practical consequence instead.
+- Acknowledgments, apologies, self-reproach, declarations of agreement and
+  promises of compliance anywhere in the report, including the closing line.
 - Credentials, prompts, raw logs, and full diffs. Reference by `file:line`, PR
   number, or request id.
-- Reassurance. `Nothing was pushed, posted, or submitted` earns its place
-  because it bounds risk; `Hope this helps` does not.
+- Reassurance and unsolicited lists of non-actions. Mention a non-event only
+  when it answers a question or changes a decision about risk.
 
 ## Sign-off reports
 

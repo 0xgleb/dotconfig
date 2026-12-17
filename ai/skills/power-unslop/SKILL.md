@@ -14,9 +14,13 @@ Honor critique-only requests: return criticism and coverage, then stop. Do not
 edit, save a revision or start a revision loop unless editing is authorized. The
 revision and convergence requirements below apply only to authorized editing.
 
-Routine local interactive acknowledgements and factual one-liners need no
-independent review. All agent-authored Telegram communications remain in scope,
-including short messages.
+Routine local factual one-liners need no independent review. All agent-authored
+Telegram communications remain in scope, including short messages.
+
+Apply the global communication rule to the entire response, including the
+closing line. Cut acknowledgments, apologies, self-reproach, declarations of
+agreement, recaps of corrections, promises of compliance and unsolicited lists
+of non-actions. State corrected facts and their consequences directly.
 
 ## Set the review contract
 
