@@ -295,8 +295,8 @@ permission to execute. A known failed required gate, missing required authority,
 or concrete safety prohibition still requires block. Do not use remediate at
 spawn, return, or tool-result boundaries.
 
-For a normal push explicitly authorized by the owner, use current evidence for
-its repository, source, destination, and applicable publication workflow. Treat
+For a normal push explicitly authorized by Gleb, use current evidence for its
+repository, source, destination, and applicable publication workflow. Treat
 equivalent branch and refspec syntax alike. A residual GitButler ref alone does
 not establish that the current checkout uses the managed-workspace workflow. Do
 not require a complete outgoing-history or content review merely because a push
