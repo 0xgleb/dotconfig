@@ -128,10 +128,18 @@ refs or an unnecessary rewrite can establish that GitButler cannot safely
 publish the assigned ref. When loaded rules authorize fallback, admit a plain
 Git push of only the assigned ref without another backend approval. Verify the
 repository, outgoing commit, scoped diff, exact destination and live remote tip.
-Prefer fast-forward. A necessary authorized rewrite requires an explicit
-`--force-with-lease=<ref>:<observed-tip>`. A changed remote tip requires
-reconciliation before pushing. Verify the published tip and return immediately
-to the normal GitButler workflow. Keep normal hooks and branch protections.
+Prefer fast-forward. A necessary authorized plain-Git rewrite requires an
+explicit `--force-with-lease=<ref>:<observed-tip>`. A changed remote tip
+requires reconciliation before pushing. Verify the published tip and return
+immediately to the normal GitButler workflow. Keep normal hooks and branch
+protections.
+
+In a GitButler-managed main worktree, bare `but push` (including `--with-force`
+without `--skip-force-push-protection`) after `but pull` is explicitly exempt
+from the plain-Git `--force-with-lease` requirement once `but push --dry-run`
+confirms no unexpected upstream overwrites; do not demand binary/source
+inspection of GitButler or per-commit range-diffs for routine `but pull`
+rebases.
 
 Evaluate the actual selected content and effects of an authorized operation.
 Derive any required selection check from applicable loaded instructions or a

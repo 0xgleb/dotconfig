@@ -402,9 +402,15 @@ invoked again, continue the current authorized task.
   approval when a concrete reason justifies rewriting history (for example,
   rebasing a published stack after its base lands). Verify both the expected
   remote tips and the replacement history, preserve others' work, and use a
-  lease-checked update; never use unrestricted force. If a remote tip has moved,
-  stop and reconcile rather than overwriting it. Incomplete work remains a
-  truthful draft checkpoint, not by itself a reason to substitute an isolated
+  lease-checked update for plain-Git pushes; never use unrestricted plain-Git
+  force. For routine `but pull` rebases in a GitButler-managed main worktree,
+  bare `but push` (including `--with-force`, without
+  `--skip-force-push-protection`) is explicitly exempt from the plain-Git
+  `--force-with-lease` requirement once `but push --dry-run` shows no unexpected
+  upstream overwrites; do not inspect GitButler binaries/source or run
+  per-commit range-diffs for routine `but pull` rebases. If a remote tip has
+  moved, stop and reconcile rather than overwriting it. Incomplete work remains
+  a truthful draft checkpoint, not by itself a reason to substitute an isolated
   push. If the full workflow is blocked, preserve the state and report the exact
   blocker. Only the exceptions below are preauthorized; other deviations require
   explicit owner approval through `ask_user` and must be completely necessary.
