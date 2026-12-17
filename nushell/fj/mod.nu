@@ -160,10 +160,7 @@ def active-pi-session-ids [cwd: string, home: string]: nothing -> list<string> {
   live-pi-session-ids $agents $live_pids
 }
 
-def pi-session-ids-newest-first [
-  pi_dir: string
-  --agy
-]: nothing -> list<string> {
+def pi-session-ids-newest-first [pi_dir: string]: nothing -> list<string> {
   if not ($pi_dir | path exists) {
     return []
   }
@@ -174,13 +171,6 @@ def pi-session-ids-newest-first [
   ls ...$paths
   | sort-by modified --reverse
   | get name
-  | where {|path|
-      not $agy or (
-        open --raw $path | lines | any {|line|
-        $line =~ '^\{"type":"custom",[^{}]*"customType":"antigravity-acp-state"'
-      }
-      )
-    }
   | each {|path| pi-session-id-from-path $path }
 }
 
@@ -190,20 +180,18 @@ def live-safe-pi-resume [
   cwd: string
   home: string
 ]: nothing -> record {
-  if ($route.tool not-in [pi, pi-agy]) or (not ("--continue" in $route.args)) {
+  if ($route.tool != "pi") or (not ("--continue" in $route.args)) {
     return $route
   }
   live-safe-pi-resume-route (
     $route
-  ) (pi-session-ids-newest-first $pi_dir --agy=($route.tool == "pi-agy")) (
-    active-pi-session-ids $cwd $home
-  )
+  ) (pi-session-ids-newest-first $pi_dir) (active-pi-session-ids $cwd $home)
 }
 
 # Launch Pi with its configured thinking and classified workflows. Pass `--claude` for
 # Claude Code's high-effort Auto Mode, or `--dispatcher` for a Pi session on the
 # local Ollama model that loops the shared dispatcher skill (ollama serve is
-# started on demand). `--agy` resumes Antigravity sessions with Neon classification.
+# started on demand). `--agy` selects Antigravity without changing Pi session selection.
 # `--new` starts fresh.
 export def --wrapped clanker [...args: string] {
   let claude_dir = $"($env.HOME)/.claude/projects/(claude-project-dirname $env.PWD)"
@@ -225,12 +213,12 @@ export def --wrapped clanker [...args: string] {
   )
   let route = (live-safe-pi-resume $routed $pi_dir $env.PWD $env.HOME)
   match $route.tool {
-    "pi" => { ^pi ...$route.args }
-    "pi-agy" => {
+    "pi" if "--agy" in $args => {
       with-env { PI_CLASSIFIER_MODEL: "google-ai-ultra/gemini-4-neon" } {
         ^pi ...$route.args
       }
     }
+    "pi" => { ^pi ...$route.args }
     "pi-dispatcher" => { run-local-dispatcher $route.cwd $route.args }
     "claude" => { ^claude ...$route.args }
   }

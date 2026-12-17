@@ -294,18 +294,11 @@ export def live-safe-pi-resume-route [
   ordered_session_ids: list<string>
   active_session_ids: list<string>
 ]: nothing -> record {
-  if ($route.tool not-in [pi, pi-agy]) or (not ("--continue" in $route.args)) {
+  if ($route.tool != "pi") or (not ("--continue" in $route.args)) {
     return $route
   }
   let latest = ($ordered_session_ids | get 0?)
-  if $route.tool == "pi-agy" and $latest == null {
-    return (
-      $route | upsert args ($route.args | where {|arg| $arg != "--continue" })
-    )
-  }
-  if $route.tool == "pi" and (
-    ($latest == null) or ($latest not-in $active_session_ids)
-  ) {
+  if ($latest == null) or ($latest not-in $active_session_ids) {
     return $route
   }
   let selected = (
@@ -367,7 +360,7 @@ export def --wrapped clanker-route [
     )
     if ($models | is-empty) {
       return {
-        tool: "pi-agy"
+        tool: "pi"
         args: [
           "--model"
           "antigravity/gemini-4-neon"
@@ -384,7 +377,7 @@ export def --wrapped clanker-route [
         msg: "Use --agy --model antigravity/<model> to select a foreground model"
       }
     }
-    return { tool: "pi-agy", args: [...$resume, ...$forwarded] }
+    return { tool: "pi", args: [...$resume, ...$forwarded] }
   }
   if $wants_dispatcher {
     let resume = (
