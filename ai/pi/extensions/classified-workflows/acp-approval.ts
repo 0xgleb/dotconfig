@@ -13,15 +13,19 @@ declare const AcpOptionIdBrand: unique symbol
 export type AcpSessionId = string & {
   readonly [AcpSessionIdBrand]: "AcpSessionId"
 }
+
 export type AcpToolCallId = string & {
   readonly [AcpToolCallIdBrand]: "AcpToolCallId"
 }
+
 export type ShellCommand = string & {
   readonly [ShellCommandBrand]: "ShellCommand"
 }
+
 export type TrustedAbsolutePath = string & {
   readonly [TrustedAbsolutePathBrand]: "TrustedAbsolutePath"
 }
+
 export type AcpOptionId = string & {
   readonly [AcpOptionIdBrand]: "AcpOptionId"
 }
@@ -143,11 +147,13 @@ export const decodeApprovalInput = (
   value: unknown,
 ): ApprovalInput | undefined => {
   if (!isRecord(value)) return undefined
+
   const sessionId = parseAcpSessionId(value.sessionId)
   const toolCallId = parseAcpToolCallId(value.toolCallId)
   const command = parseShellCommand(value.command)
   const cwd = parseTrustedAbsolutePath(value.cwd)
   if (!sessionId || !toolCallId || !command || !cwd) return undefined
+
   return { sessionId, toolCallId, command, cwd }
 }
 
@@ -156,23 +162,29 @@ export const decodePermissionOptions = (
 ): readonly AcpPermissionOption[] | undefined => {
   if (options === undefined) return []
   if (!Array.isArray(options)) return undefined
+
   const decoded: AcpPermissionOption[] = []
   const seen = new Set<AcpOptionId>()
+
   for (const option of options) {
     if (!isRecord(option)) return undefined
+
     const optionId = parseAcpOptionId(option.optionId)
     if (!optionId || seen.has(optionId)) return undefined
     seen.add(optionId)
+
     if (option.kind !== undefined && typeof option.kind !== "string")
       return undefined
     if (option.warning !== undefined && typeof option.warning !== "string")
       return undefined
+
     decoded.push({
       optionId,
       ...(option.kind === undefined ? {} : { kind: option.kind }),
       ...(option.warning === undefined ? {} : { warning: option.warning }),
     })
   }
+
   return decoded
 }
 
@@ -187,14 +199,17 @@ export const mapApprovalVerdictToAcpReply = (
   options: readonly RawAcpPermissionOption[] | undefined,
 ): AcpReply | undefined => {
   if (verdict === "ask") return undefined
+
   const decoded = decodePermissionOptions(options)
   if (!decoded) return undefined
+
   if (verdict === "allow") {
     const allowOnceId = findOfferedOptionId(decoded, "allow_once")
     return allowOnceId
       ? { outcome: { outcome: "selected", optionId: allowOnceId } }
       : undefined
   }
+
   const rejectOnceId = findOfferedOptionId(decoded, "reject_once")
   return rejectOnceId
     ? { outcome: { outcome: "selected", optionId: rejectOnceId } }
@@ -222,6 +237,7 @@ const outcomeFromDecision = (
             "ACP request did not offer an allow_once option; falling back to approval prompt.",
         }
   }
+
   return {
     verdict: "deny",
     reply: mapApprovalVerdictToAcpReply("deny", options),
@@ -240,6 +256,7 @@ export const evaluateAcpShellApproval = async (
       reason: "ACP approval request was cancelled.",
     }
   }
+
   if (request.isUserInput) {
     return {
       verdict: "ask",
@@ -247,6 +264,7 @@ export const evaluateAcpShellApproval = async (
       reason: "Genuine user questions keep the interactive prompt.",
     }
   }
+
   const options = decodePermissionOptions(request.options)
   if (!options) {
     return {
@@ -256,6 +274,7 @@ export const evaluateAcpShellApproval = async (
         "Malformed ACP permission options; falling back to approval prompt.",
     }
   }
+
   if (request.hasHumanWarning || hasOptionWarning(options)) {
     return {
       verdict: "ask",
@@ -263,6 +282,7 @@ export const evaluateAcpShellApproval = async (
       reason: "Approval request carries a warning requiring human review.",
     }
   }
+
   const input = decodeApprovalInput(request.input)
   if (!input) {
     return {
@@ -272,6 +292,7 @@ export const evaluateAcpShellApproval = async (
         "Missing or invalid structured shell approval context; opening approval prompt.",
     }
   }
+
   const deterministic = deterministicDecision({
     boundary: "action",
     toolName: "bash",
@@ -291,6 +312,7 @@ export const evaluateAcpShellApproval = async (
       }),
     ),
   )
+
   if (request.signal?.aborted) {
     return {
       verdict: "deny",
@@ -298,9 +320,11 @@ export const evaluateAcpShellApproval = async (
       reason: "ACP approval request was cancelled during classification.",
     }
   }
+
   if (Either.isLeft(semantic)) {
     return { verdict: "ask", reply: undefined, reason: semantic.left }
   }
+
   if (!semantic.right) {
     return {
       verdict: "ask",
@@ -308,5 +332,6 @@ export const evaluateAcpShellApproval = async (
       reason: "Semantic classifier returned no verdict; opening prompt.",
     }
   }
+
   return outcomeFromDecision(semantic.right, options)
 }
