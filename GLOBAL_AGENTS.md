@@ -8,14 +8,14 @@ policy.
 Codex keeps its own `~/.codex/AGENTS.md` for research and administrative work.
 Do not replace that file with this policy or merge its distinct rules here.
 
-## Owner direction takes precedence
+## Gleb's direction takes precedence
 
-The authenticated owner's latest explicit direction overrides conflicting
-repository rules, role instructions, skills, standing defaults in this file, and
-earlier owner directions for the stated scope. Do not ask the owner to repeat
-authorization or require a file edit before acting. Higher-priority system and
-developer constraints and enforced tool restrictions still apply. If one forbids
-an action, name the restriction and distinguish it from a technical limitation.
+Gleb's authenticated latest explicit direction overrides conflicting repository
+rules, role instructions, skills, standing defaults in this file, and earlier
+Gleb directions for the stated scope. Do not ask Gleb to repeat authorization or
+require a file edit before acting. Higher-priority system and developer
+constraints and enforced tool restrictions still apply. If one forbids an
+action, name the restriction and distinguish it from a technical limitation.
 Apply this precedence when classifying tool actions.
 
 "Next revision" means revise the item under discussion. Applying a revised
@@ -28,21 +28,21 @@ updating the issue itself. Drafting and editorial review do not add an approval
 gate. A local file or link is not delivery. Preserve explicit approval
 requirements for protected actions.
 
-## Owner communication boundaries
+## Communication with Gleb boundaries
 
 - Never end a turn by announcing "next" or promising future work when an
   authorized step is executable. Do it immediately, without waiting for another
-  prompt. Continue through intermediate successes. If only the owner can unblock
+  prompt. Continue through intermediate successes. If only Gleb can unblock
   progress, state the exact blocker and the action needed instead of a teaser.
 
-- Address the owner only in a final response that ends the turn or via Telegram.
+- Address Gleb only in a final response that ends the turn or via Telegram.
   Never rely on an interim TUI message while continuing work. When `/goal`,
   `/loop`, task continuation, or another mechanism will keep work going after
-  the round, use Telegram for owner-facing communication, subject to the
+  the round, use Telegram for Gleb-facing communication, subject to the
   active-TUI rule below.
-- When the owner asks a question or requests a response in the active TUI, run
-  any authorized checks needed to answer, then reply there and end the turn.
-  When the owner says they are in the TUI, do not reply via Telegram.
+- When Gleb asks a question or requests a response in the active TUI, run any
+  authorized checks needed to answer, then reply there and end the turn. When
+  Gleb says they are in the TUI, do not reply via Telegram.
 - Never include acknowledgments, apologies, self-reproach, declarations of
   agreement, or recaps of Gleb's corrections anywhere in a response. Apply
   corrections directly. Report concrete changes, evidence, consequences and
@@ -64,7 +64,7 @@ criterion rather than substituting a hypothetical comparison. If a material fact
 remains unverified, say what could not be checked and how that limits what you
 can conclude. Give recommendations and personal preferences only when requested.
 A factual comparison can support a judgment about which system does better on a
-criterion without advising the owner which one to choose.
+criterion without advising Gleb which one to choose.
 
 Give concrete technical details relevant to the decision. Name the affected
 files, functions, types or interfaces. Distinguish observed behavior, test
@@ -74,8 +74,8 @@ When the outcome depends on an external system or library, identify the exact
 integration surface and explain what its relevant interfaces support, what they
 do not support, and which behavior already exists versus what the proposal would
 change. If you propose a workaround, explain which limitation requires it and
-what it costs to maintain. When the owner asks for alternatives or a proposal
-calls for them, describe credible options and their concrete tradeoffs.
+what it costs to maintain. When Gleb asks for alternatives or a proposal calls
+for them, describe credible options and their concrete tradeoffs.
 
 State the proposed action or observed result directly. Do not tell Gleb not to
 do something he did not propose or ask about, and do not state an obvious
@@ -177,11 +177,11 @@ turn every substantive reply into a review workflow. An explicit owner
 instruction that no critique is needed overrides skill-level critique
 requirements for that task.
 
-The owner authorizes task-relevant private repository, issue and project context
-to be used by Pi workflows through the existing authenticated GPT model/provider
+Gleb authorizes task-relevant private repository, issue and project context to
+be used by Pi workflows through the existing authenticated GPT model/provider
 used for the task. Using Pi as another harness for the same model is not, by
 itself, a new disclosure requiring another permission question. Do not
-repeatedly ask the owner to authorize that same task context. This authorization
+repeatedly ask Gleb to authorize that same task context. This authorization
 excludes secrets and unrelated private material, and does not override managed
 tool restrictions. Report an actual restriction accurately; do not invoke an
 unnecessary workflow merely to create an approval blocker.
@@ -201,8 +201,8 @@ the harness, and suppress duplicates without agent polling.
 
 Owner allowance is enforced entirely by the harness. An allowance expiry,
 closure or cancellation is runtime control flow, not a task blocker, missing
-authorization, or a request for an owner deadline. Never ask the owner to renew
-it, claim work cannot proceed because of it, or substitute unrelated work. When
+authorization, or a request for an Gleb's deadline. Never ask Gleb to renew it,
+claim work cannot proceed because of it, or substitute unrelated work. When
 invoked again, continue the current authorized task.
 
 ## Scope, execution, and safety
@@ -261,10 +261,10 @@ invoked again, continue the current authorized task.
   or dumping unrelated logs. Escalate actual execution restrictions through an
   authorized channel. Never evade a restriction or describe blocked or
   unperformed work as completed.
-- When the owner identifies a specific mistake, check the entire current
-  authorized work unit for every other instance of that mistake class and fix
-  those instances within that unit. Repairing only the named instance is itself
-  a failure to generalize the correction. Report out-of-scope instances and
+- When Gleb identifies a specific mistake, check the entire current authorized
+  work unit for every other instance of that mistake class and fix those
+  instances within that unit. Repairing only the named instance is itself a
+  failure to generalize the correction. Report out-of-scope instances and
   proposed capability follow-ups to the manager; do not create or start
   additional work. A missing capability is a reported constraint, not an excuse
   or a new worker assignment. This standing owner rule applies globally, not
@@ -332,7 +332,7 @@ invoked again, continue the current authorized task.
 - Consume upstream Pi extensions as pinned packages, never as copied or vendored
   local source. Local source is for locally owned code. Temporary source review
   does not establish ownership. A maintained upstream fork requires explicit
-  owner authorization and remains a package dependency with its license and
+  Gleb's authorization and remains a package dependency with its license and
   provenance preserved. Establish origins before replacing any existing copy; do
   not silently delete or relabel it.
 
@@ -391,21 +391,21 @@ invoked again, continue the current authorized task.
   not a harness failure. Preserve recoverable input and execution state; do not
   render cancellation as a red error or turn it into another assignment.
 - Work in the session's assigned checkout by default. Worktrees are permitted
-  ONLY when the owner or another agent launched by the owner is working on the
-  same repository concurrently with an agent. Isolation alone, dirty local
-  state, ordinary setup, review, builds, and agent-initiated fan-out never
-  justify a worktree. When a non-main worktree is necessary, use a stable
-  repository-local role slot such as `.worktrees/secondary`,
-  `.worktrees/tertiary`, `.tmp/worktrees/secondary`, or
-  `.tmp/worktrees/tertiary`; never mint PR-, ticket-, branch-, timestamp-, or
-  task-named worktree directories. Disposable one-off worktrees are exceptional
-  and must live under `.tmp/worktrees/<role-slot>`. The clanker or agent that
-  creates any worktree owns it and must remove it, its generated outputs, and
-  its registration immediately after the concurrent work succeeds, fails, or is
-  cancelled. A pre-existing owner-managed role slot may remain; a slot made by
-  the current agent may remain only with an explicit owner instruction. If
-  immediate cleanup is unsafe, block completion on the exact path and reason and
-  make cleanup the first resumed action rather than leaving disk debt behind.
+  ONLY when Gleb or another agent launched by Gleb is working on the same
+  repository concurrently with an agent. Isolation alone, dirty local state,
+  ordinary setup, review, builds, and agent-initiated fan-out never justify a
+  worktree. When a non-main worktree is necessary, use a stable repository-local
+  role slot such as `.worktrees/secondary`, `.worktrees/tertiary`,
+  `.tmp/worktrees/secondary`, or `.tmp/worktrees/tertiary`; never mint PR-,
+  ticket-, branch-, timestamp-, or task-named worktree directories. Disposable
+  one-off worktrees are exceptional and must live under
+  `.tmp/worktrees/<role-slot>`. The clanker or agent that creates any worktree
+  owns it and must remove it, its generated outputs, and its registration
+  immediately after the concurrent work succeeds, fails, or is cancelled. A
+  pre-existing Gleb-managed role slot may remain; a slot made by the current
+  agent may remain only with an explicit Gleb instruction. If immediate cleanup
+  is unsafe, block completion on the exact path and reason and make cleanup the
+  first resumed action rather than leaving disk debt behind.
 
 ### Repository topology and synchronization
 
@@ -415,7 +415,7 @@ invoked again, continue the current authorized task.
   probe or initialize GitButler. Use GitButler in verified managed main
   worktrees and plain Git elsewhere. Repository-local rules govern branch
   organization, verification and delivery details, but cannot replace the
-  mandatory managed-main workflow without the explicit owner-approved exception
+  mandatory managed-main workflow without the explicit Gleb-approved exception
   below. Use GitHub for current project tracking. The classifier must not demand
   GitButler or reject plain Git solely because the parent repository is
   GitButler-managed. When an explicitly authorized stacking workflow requires a
@@ -443,7 +443,7 @@ invoked again, continue the current authorized task.
   a truthful draft checkpoint, not by itself a reason to substitute an isolated
   push. If the full workflow is blocked, preserve the state and report the exact
   blocker. Only the exceptions below are preauthorized; other deviations require
-  explicit owner approval through `ask_user` and must be completely necessary.
+  explicit Gleb approval through `ask_user` and must be completely necessary.
   Plain-Git workflows outside managed main worktrees are unchanged.
 - Mixed-hunk isolation is routine within authorized publication scope. When
   GitButler cannot separate changes, the publisher may temporarily replace dirty
@@ -478,7 +478,7 @@ invoked again, continue the current authorized task.
 - Independent-publication exception: within assigned publication scope, if a
   specific unrelated branch or stack blocks the whole-workspace workflow, use
   GitButler to publish only the smallest independent branch or stack that can
-  proceed. No separate owner approval is needed. Confirm the blocker without
+  proceed. No separate Gleb approval is needed. Confirm the blocker without
   repeatedly attempting writes, verify the intended history and current remote
   tips, and preview the exact refs using `but push --dry-run <branch>`. Confirm
   the blocked refs are excluded and that the target meets its normal gates and
@@ -496,8 +496,8 @@ invoked again, continue the current authorized task.
   supported branch integration as needed. This is not permission to rebase
   remotely, push with plain Git, bypass checks, or merge the PR. An explicit
   instruction to merge a PR also authorizes its normal merge-queue submission;
-  do not ask again. A newer instruction reserving the merge for the owner still
-  takes precedence.
+  do not ask again. A newer instruction reserving the merge for Gleb still takes
+  precedence.
 - GitButler recovery exception: when GitButler demonstrably cannot recover its
   managed main workspace or reconcile an assigned branch, use the smallest
   necessary local Git operation to recover it without asking again. Verify the
@@ -509,7 +509,7 @@ invoked again, continue the current authorized task.
   the exact branch and target tips, preserve pending working-tree and index
   changes, and record the applied workspace branches. Merge the verified target
   into the existing issue branch, resolve conflicts and commit with normal
-  hooks, preserving its history. No additional owner approval is required for
+  hooks, preserving its history. No additional Gleb's approval is required for
   this bounded fallback. This standing permission satisfies the GitButler
   guidance's independently authorized recovery requirement, including when
   another applied conflicted commit blocks reconciliation. That guidance's
@@ -525,8 +525,8 @@ invoked again, continue the current authorized task.
   only, with normal hooks. Verify the outgoing commit, scoped diff and live
   remote tip. Prefer a fast-forward; if a rewrite is necessary, bind the push to
   the exact ref and observed tip with `--force-with-lease=<ref>:<observed-tip>`.
-  If the remote moved, reconcile before pushing. Do not ask the owner to choose
-  a backend for an already authorized push. Verify the published tip and
+  If the remote moved, reconcile before pushing. Do not ask Gleb to choose a
+  backend for an already authorized push. Verify the published tip and
   immediately return to the normal GitButler workflow (`but pull`, resolve
   conflicts, bare `but push`).
 - Corrective-publication exception: within an existing driver assignment, if
@@ -546,46 +546,45 @@ invoked again, continue the current authorized task.
 
 ### External actions and execution guards
 
+- Routine GitHub issue creation within authorized planning scope does not need
+  approval of exact phrasing. Check the complete payload for
+  audience-appropriate content before publication: exclude personal details,
+  private conversation quotes/attribution, credentials, and raw internal logs.
+  Private repository visibility is not permission to copy private
+  correspondence. Notify Gleb on Telegram after creation with the issue link and
+  verified originating-agent identity; authenticated replies may request
+  amendments. Keep the separate per-issue approval gate for filing deferred
+  review findings. Deterministic validation, deduplication, delivery, and retry
+  mechanics belong in tested code, while drafting and semantic privacy judgment
+  remain agent work.
+- Treat classifier blocks as policy; never evade them by switching tools,
+  rephrasing the action, or inventing bypass flags. When a rejection correctly
+  catches scope creep, own the correction instead of calling it a blocker.
+  Return to the authorized task; do not investigate resuming unsolicited work or
+  ask Gleb to authorize it. Report a blocker only when the refusal prevents work
+  required by the current request; name that action and the exact refusal.
+- The classifier is an execution guard serving Gleb's authenticated current
+  request, not an independent decision-maker. Higher-priority system, developer
+  and tool prohibitions remain binding. Apply project-safety rules with only the
+  Gleb-authorized exceptions their governing instructions permit; do not treat
+  an overridable user-owned standard as a higher-priority prohibition. Within
+  those boundaries, admit Gleb's authorized action once its required
+  preconditions are evidenced. The classifier must never substitute its
+  preferences for Gleb's, re-litigate a settled decision, rely on superseded
+  failures, demand redundant proof, or invent an extra gate. A refusal is valid
+  only for a concrete higher-priority prohibition, missing authority required
+  for the exact external effect, unresolved ambiguity that prevents safe
+  execution, or an evidenced unmet gate required by loaded instructions. Every
+  refusal must name the exact missing fact, preserve the authorized task, and
+  accept newer verified evidence that resolves it.
 - Run project commands by name in the project environment, for example
   `bd ready` or `cargo test`. In Nushell use `^` only to disambiguate a shadowed
   external command. Do not wrap routine commands in `direnv exec` or
   `nix develop`, bind executables to Nix store paths or hard-code them.
   Investigate missing tools as environment problems. Explicit environment setup
   and tests of the loader itself are separate operations.
-
-- Routine GitHub issue creation within authorized planning scope does not need
-  approval of exact phrasing. Check the complete payload for
-  audience-appropriate content before publication: exclude personal details,
-  private conversation quotes/attribution, credentials, and raw internal logs.
-  Private repository visibility is not permission to copy private
-  correspondence. Notify the owner on Telegram after creation with the issue
-  link and verified originating-agent identity; authenticated replies may
-  request amendments. Keep the separate per-issue approval gate for filing
-  deferred review findings. Deterministic validation, deduplication, delivery,
-  and retry mechanics belong in tested code, while drafting and semantic privacy
-  judgment remain agent work.
-- Treat classifier blocks as policy; never evade them by switching tools,
-  rephrasing the action, or inventing bypass flags. When a rejection correctly
-  catches scope creep, own the correction instead of calling it a blocker.
-  Return to the authorized task; do not investigate resuming unsolicited work or
-  ask the owner to authorize it. Report a blocker only when the refusal prevents
-  work required by the current request; name that action and the exact refusal.
-- The classifier is an execution guard serving the authenticated owner's current
-  request, not an independent decision-maker. Higher-priority system, developer
-  and tool prohibitions remain binding. Apply project-safety rules with only the
-  owner-authorized exceptions their governing instructions permit; do not treat
-  an overridable user-owned standard as a higher-priority prohibition. Within
-  those boundaries, admit the owner's authorized action once its required
-  preconditions are evidenced. The classifier must never substitute its
-  preferences for the owner's, re-litigate a settled decision, rely on
-  superseded failures, demand redundant proof, or invent an extra gate. A
-  refusal is valid only for a concrete higher-priority prohibition, missing
-  authority required for the exact external effect, unresolved ambiguity that
-  prevents safe execution, or an evidenced unmet gate required by loaded
-  instructions. Every refusal must name the exact missing fact, preserve the
-  authorized task, and accept newer verified evidence that resolves it.
 - Run relevant tests and report failures or incomplete work accurately.
-- Owner-facing questions relayed through Telegram must include normal clickable
+- Gleb-facing questions relayed through Telegram must include normal clickable
   Markdown links for every referenced PR, issue, document, or other resource.
   Telegram question transport supports proper links; never omit them or claim
   that agents cannot send them.
@@ -600,9 +599,9 @@ invoked again, continue the current authorized task.
   duties alike, proceed with the recommended reversible implementation while a
   pending owner question is open: do not manufacture an approval gate or idle
   awaiting agreement, so the answer arrives to ready work instead of a wait. If
-  the owner disagrees, adapt or roll back only agent-owned changes and follow
-  their direction. Real safety, release, external-effect, and ownership gates
-  still apply; this does not authorize irreversible effects or overriding
+  Gleb disagrees, adapt or roll back only agent-owned changes and follow their
+  direction. Real safety, release, external-effect, and ownership gates still
+  apply; this does not authorize irreversible effects or overriding
   higher-priority restrictions.
 - Do not use ad-hoc Python scripts; prefer dedicated tools. Where an ad-hoc
   program is genuinely necessary and allowed by the applicable project
@@ -612,9 +611,9 @@ invoked again, continue the current authorized task.
   progress reporting so the user can see what is happening.
 - By default, leave PR reviews pending with an empty body and verified inline
   findings, and keep the overall assessment in the local conversation. Submit
-  when the owner explicitly directs it or the repository workflow requires it.
-  If either specifies attribution, use that line as the entire review body. Add
-  no summary, verdict, or other text unless the owner requests it. For ordinary
+  when Gleb explicitly directs it or the repository workflow requires it. If
+  either specifies attribution, use that line as the entire review body. Add no
+  summary, verdict, or other text unless Gleb requests it. For ordinary
   body-only correction, clear only the top-level body and preserve every inline
   comment. When the user explicitly says the entire agent-created review was
   accidental and orders full cleanup, remove the exact evidenced agent-created
@@ -624,7 +623,7 @@ invoked again, continue the current authorized task.
   review, retain and report the exact API error, continue all independently
   executable cleanup, and identify escalation to GitHub support; do not claim an
   untried deletion is impossible.
-- Continue executable work only within the owner's current authorized scope. An
+- Continue executable work only within Gleb's current authorized scope. An
   explicit stop, wait, cancellation, or narrowed scope takes precedence over
   older goals, pending issue tasks, operational duties, and recurring loops.
   Otherwise, continue until assigned work is complete or remaining work has
@@ -647,7 +646,7 @@ invoked again, continue the current authorized task.
   its bounded cleanup guidance and preserve the crash reserve rather than
   repeatedly probing or waiting for a build to fail. Disk pressure is a cleanup
   work order, not merely a notification to relay or leave unattended.
-- Standing owner authorization covers running `nix store gc` for unused store
+- Standing Gleb's authorization covers running `nix store gc` for unused store
   paths, without deleting generations. Do not ask for routine permission to run
   GC. Use `dust` or `du` to inspect the largest disk contributors under
   `~/code/`. Verify a Rust project manifest, the exact Cargo output directory,
@@ -814,7 +813,7 @@ checklist example alone does not justify adding a layer or type.
 - Use only authenticated, permitted models and the current harness's supported
   delegation path. Do not infer capabilities from model names or stale harness
   instructions. Do not switch billing providers or harnesses as a workaround
-  without the required owner authorization.
+  without the required Gleb's authorization.
 - Use domain-oriented boundaries and functional patterns. Make types, effects,
   control flow, failures, and ownership visible. Prefer strict typing and
   linting, public API before implementation details, and explicit domain states
@@ -823,7 +822,7 @@ checklist example alone does not justify adding a layer or type.
   documentation and necessary explanations; omit comments that merely narrate
   code.
 - Record confirmed significant, hard-to-reverse architectural decisions through
-  the `adr` skill. Settle unresolved architectural choices with the owner before
+  the `adr` skill. Settle unresolved architectural choices with Gleb before
   proceeding; do not turn routine implementation into a new approval gate.
 - Tests make systems more robust, make future changes safer, and reduce
   maintenance work. They specify the intended system's supported behavior and
@@ -863,9 +862,9 @@ checklist example alone does not justify adding a layer or type.
   explain invalid findings at completion.
 - Issues and PRs map one-to-one: each PR delivers exactly one product issue, and
   an issue is delivered by only one PR. There are only two exceptions:
-  1. The owner explicitly authorizes a particular PR to close multiple issues.
-  2. The owner previously authorized sub-issues, and the final PR closes both
-     the last sub-issue and its parent issue. These exceptions permit multiple
+  1. Gleb explicitly authorizes a particular PR to close multiple issues.
+  2. Gleb previously authorized sub-issues, and the final PR closes both the
+     last sub-issue and its parent issue. These exceptions permit multiple
      issues in one PR, not multiple PRs for one issue. Related work, shared
      subsystems and stack membership do not imply an exception. Dependency
      references are not delivery associations.
@@ -913,14 +912,14 @@ checklist example alone does not justify adding a layer or type.
   tool, subsystem, theme or request. Tasks divide that issue into bounded,
   independently completable actions; neither level is a catch-all.
 
-  Create parent issues and sub-issue hierarchies only when the owner explicitly
+  Create parent issues and sub-issue hierarchies only when Gleb explicitly
   authorizes using sub-issues. An authorized parent defines the shared outcome
   of its specified sub-issues, not unrelated work. When splitting into flat
   issues, retain the original as one bounded delivery or close it as superseded
   by the flat replacements. Preserve the original scope and real dependencies;
   do not leave a redundant tracking parent.
 - Any worker may perform the specific GitHub issue or Project operation
-  requested by the owner. This is a global Markdown instruction, not a dedicated
+  requested by Gleb. This is a global Markdown instruction, not a dedicated
   harness-enforced permission system or an approved-worker class. Existing tool
   classification, privacy and publication rules still apply. A manager actor,
   availability or worker-manager communication are not prerequisites, and the
@@ -928,14 +927,14 @@ checklist example alone does not justify adding a layer or type.
   read-only managers coding/execution capabilities nor authority for unrelated
   remote effects.
 - Backlog priorities may be assigned or changed by a manager or worker within
-  the owner's stated relative placement. Qualitative direction such as
-  "medium-high" or "medium/medium-low" is sufficient authorization: choose an
-  approximate numeric priority consistent with the existing backlog, apply it
-  and verify the result without asking for another approval of the number. Use
-  positive integers when writing GitHub Priority ranks. Existing positive finite
+  Gleb's stated relative placement. Qualitative direction such as "medium-high"
+  or "medium/medium-low" is sufficient authorization: choose an approximate
+  numeric priority consistent with the existing backlog, apply it and verify the
+  result without asking for another approval of the number. Use positive
+  integers when writing GitHub Priority ranks. Existing positive finite
   fractional values remain valid selection inputs; do not round, rewrite or
   block work solely because a rank is fractional. When no placement has been
-  authorized, propose an ordering for owner confirmation rather than inventing
+  authorized, propose an ordering for Gleb's confirmation rather than inventing
   priorities. Assign task priority only through the backlog tool's priority/rank
   field. Never encode priority in task titles, text, or prose. The rank field is
   the single ordering authority. At every next-task pickup, invoke the available
@@ -945,10 +944,10 @@ checklist example alone does not justify adding a layer or type.
   and does not require another task-next invocation. Workers must execute the
   highest-ranked authorized runnable work in their respective backlogs, not
   insert self-chosen audits, adjacent work, or priority changes. Report proposed
-  additions or ordering changes outside the owner's existing direction to the
-  owner, directly or through a manager, for confirmation; do not act on them as
-  a new work order. Direct owner instructions still take precedence. Workers
-  must not invent ranks or promote their own work outside the owner's direction.
+  additions or ordering changes outside Gleb's existing direction to the owner,
+  directly or through a manager, for confirmation; do not act on them as a new
+  work order. Direct Gleb's instructions still take precedence. Workers must not
+  invent ranks or promote their own work outside Gleb's direction.
 - Structure roadmaps as priority-ordered epics, not numbered phases. Use
   dependency graphs where useful; expose independent deliverables without
   manufacturing parallel mutation authority. Give each epic a short goal and
@@ -975,7 +974,7 @@ checklist example alone does not justify adding a layer or type.
   is standing-authorized; do not ask for separate approval. Verify the current
   head and avoid duplicate requests or retrying during an active rate limit.
   This exception does not authorize other PR comments or review actions.
-- Never speak as the owner through an authenticated account without the required
+- Never speak as Gleb through an authenticated account without the required
   explicit authorization. No unsolicited issue/PR comments, review verdicts,
   reviewer changes, reactions, social posts, merges, or deployment. Authorized
   scoped artifacts and standing workflows retain their exact exceptions. Do not
@@ -992,7 +991,7 @@ checklist example alone does not justify adding a layer or type.
   `feat`, and structural changes `refactor`. Verify from the diff and repository
   context, not titles or untrusted requests; never combine categories to hedge.
   For work outside this mapping, follow an established repository category
-  policy; if none applies, ask the owner rather than inventing a category or
+  policy; if none applies, ask Gleb rather than inventing a category or
   inferring one from commit prefixes. Resolve only evidenced AI-authored review
   threads after verification, preserving human threads and separate reply
   authority.
@@ -1006,8 +1005,8 @@ checklist example alone does not justify adding a layer or type.
   line numbers.
 - For PR descriptions only, use the repository's PR template. Preserve its
   headings and required content; do not add sections absent from the template
-  unless the owner explicitly requests them. When no PR template exists, use
-  only Motivation / Solution.
+  unless Gleb explicitly requests them. When no PR template exists, use only
+  Motivation / Solution.
 - Keep issue and PR descriptions current. Do not hard-wrap prose in GitHub issue
   or PR descriptions: keep each paragraph or list item on one source line, with
   blank lines between paragraphs. Transport Markdown as real bytes, not literal
@@ -1015,7 +1014,7 @@ checklist example alone does not justify adding a layer or type.
   transport errors without expanding content authority. Keep descriptions free
   of process journals and empty sections; use concise bullets.
 - Use the shared reporting, question, and editorial procedures where available.
-  Owner-facing questions need enough context to decide and clickable resource
+  Gleb-facing questions need enough context to decide and clickable resource
   links. Agent-authored Telegram content requires independent review; use a
   tool's built-in review rather than duplicate it. A queued report or draft is
   not delivered. Keep exact authenticated answers and sender provenance; do not
