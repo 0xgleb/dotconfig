@@ -131,15 +131,14 @@ Draft the update in the current conversation after the evidence gate passes. Do
 not discover, read, create, or modify an Obsidian note or any other draft
 staging file. Present the exact stakeholder-forwardable draft for owner
 approval. A request to prepare or correct an EOD is not delivery approval;
-deliver only after the owner explicitly approves the exact draft or explicitly
-orders immediate delivery of that exact content. If the owner corrects it,
-reconcile the correction against current evidence, present the revised exact
-draft, and await approval unless the correction itself explicitly orders
-delivery.
+deliver only after Gleb explicitly approves the exact draft or explicitly orders
+immediate delivery of that exact content. If Gleb corrects it, reconcile the
+correction against current evidence, present the revised exact draft, and await
+approval unless the correction itself explicitly orders delivery.
 
 After approval and final verification, send the exact approved update through
 the typed `deliver_stakeholder_update` tool. This lane intentionally omits the
-visible agent provenance banner so the owner can forward the message unchanged;
+visible agent provenance banner so Gleb can forward the message unchanged;
 sender, time, size, and outcome remain in private audit metadata. Do not use
 `report_owner`, a dispatcher, an inbound registry request, or the retired
 `relay-to-owner:` frame. Only `deliver_stakeholder_update` evidence with
@@ -200,7 +199,7 @@ Verify the exact draft once more:
 - Graphite children and their batch group are reconciled without
   double-counting;
 - the draft preserves every current user correction and requested emphasis;
-- formatting is ASCII, terse, grammatical, and consistent with the owner's
+- formatting is ASCII, terse, grammatical, and consistent with Gleb's
   stakeholder-update preferences.
 
 If any sentence cannot be traced to the user's words or the evidence JSON,
