@@ -78,7 +78,7 @@ implementation and does not prevent writing the rest of the handover. Record the
 missing field as `unverified`, including the exact command and failure reason,
 and preserve relevant durable todo/session evidence under that label. Never turn
 durable state into asserted Git truth. Do not inspect unrelated repositories
-merely because their todos or registry requests are globally visible.
+merely because their tasks are globally visible.
 
 ## Step 2 -- Decide the pause type
 
