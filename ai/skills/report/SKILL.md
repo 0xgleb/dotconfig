@@ -1,6 +1,6 @@
 ---
 name: report
-description: Prepare and deliver authorized, provenance-bearing Telegram messages for the owner. Covers status, findings, handoffs, questions, corrections, sign-offs, and escalations.
+description: Prepare and deliver authorized, provenance-bearing Telegram messages for Gleb. Covers status, findings, handoffs, questions, corrections, sign-offs, and escalations.
 ---
 
 # Report
@@ -19,7 +19,7 @@ owner envelope.
 In Pi, queue an authorized owner report with its goal:
 
 ```
-report_owner { text: "<report>", goal: "<what the owner needs from this report>" }
+report_owner { text: "<report>", goal: "<what Gleb needs from this report>" }
 ```
 
 Use `report_owner { text: "<report>" }` for the default goal: what changed,
@@ -55,8 +55,8 @@ pi-bridge stakeholder-update --sender "$stable_agent_id" < "$reviewed_update"
 That Telegram message carries the stakeholder copy without a sender banner.
 Review either CLI payload without surrounding whitespace. Native job audit
 metadata records sender, timestamp, size, and outcome. Never use this lane for
-status, findings, handoffs, questions, or anything addressed to the owner as
-owner; those remain ordinary provenance-bearing reports.
+status, findings, handoffs, questions, or anything addressed to Gleb as owner;
+those remain ordinary provenance-bearing reports.
 
 Only typed delivery evidence counts. A queued bridge message is not delivery.
 Use the native job ID to confirm `status=delivered` in
