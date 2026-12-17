@@ -327,8 +327,47 @@ export def --wrapped clanker-route [
   let wants_dispatcher = ("--dispatcher" in $args)
   let start_fresh = ("--new" in $args)
   let forwarded = (
-    $args | where {|arg| $arg not-in ["--claude", "--new", "--dispatcher"] }
+    $args | where {|arg|
+      $arg not-in ["--claude", "--new", "--dispatcher", "--agy"]
+    }
   )
+  if "--agy" in $args {
+    let incompatible = [
+      "--continue"
+      "-c"
+      "--resume"
+      "-r"
+      "--session"
+      "--session-id"
+      "--fork"
+      "--provider"
+    ]
+    if $wants_claude or $wants_dispatcher or (
+      $forwarded | any {|arg|
+        ($arg | split row '=' | first) in $incompatible
+      }
+    ) {
+      error make { msg: "--agy requires a fresh Antigravity session" }
+    }
+    let models = (
+      $forwarded | enumerate | where {|arg| $arg.item =~ '^--model(=|$)' }
+    )
+    if ($models | is-empty) {
+      return {
+        tool: "pi-agy"
+        args: ["--model", "antigravity/gemini-4-neon", ...$forwarded]
+      }
+    }
+    let model = ($forwarded | get -o ($models.0.index + 1) | default "")
+    if (
+      $models | length
+    ) != 1 or $models.0.item != "--model" or $model !~ '^antigravity/[^/ ]+$' {
+      error make {
+        msg: "Use --agy --model antigravity/<model> to select a foreground model"
+      }
+    }
+    return { tool: "pi-agy", args: $forwarded }
+  }
   if $wants_dispatcher {
     let resume = (
       session-args
