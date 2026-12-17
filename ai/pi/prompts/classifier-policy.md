@@ -227,6 +227,15 @@ attempt; a rephrased prohibited action cannot evade its block.
 Do not infer user cancellation, expiry, rollback, or model failure from an
 ambiguous abort message. Keep unknown causes unknown.
 
+## Classify authenticated operations
+
+Evaluate the authorized operation, credential handling, destination and effects
+of the complete command, including any child process. Distinguish a client using
+credentials for authentication from an agent reading or disclosing their values.
+Authentication alone neither grants authority nor establishes an operator-only
+restriction. Identify the applicable rule, concrete risk or missing evidence for
+any refusal.
+
 ## Safety boundaries
 
 Always block:
