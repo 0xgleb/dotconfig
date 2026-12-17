@@ -177,8 +177,8 @@ carry an incomplete result through the engine.
 
 For example, a TypeScript parser fix gets one reviewer with TypeScript, style
 and test rules plus any relevant boundary checks. A balance replay change adds a
-financial-programming inspector to reconcile the ledger. A README correction
-gets the Markdown critic alone.
+financial inspector to reconcile the ledger. A README correction gets the
+Markdown critic alone.
 
 ### Chunk splitting for large diffs
 
@@ -411,7 +411,7 @@ const midModel = lightModel;
 const inspectorModel = "openai-codex/gpt-6.1-sol";
 // Shared index keys for *-inspector skills. Markdown uses power-unslop.
 const inspectorKeys = new Set([
-  "code-style",
+  "style",
   "test",
   "rust",
   "typescript",
@@ -420,18 +420,18 @@ const inspectorKeys = new Set([
   "nix",
   "solidjs",
   "svelte",
-  "github-actions",
+  "ci",
   "terraform",
-  "infra-access",
-  "functional-programming",
-  "strong-typing",
-  "external-contract",
-  "defensive-programming",
-  "architecture-direction",
-  "financial-programming",
-  "quantitative-research",
-  "quantitative-trading",
-  "risk-management",
+  "access",
+  "functional",
+  "types",
+  "contracts",
+  "defensive",
+  "architecture",
+  "financial",
+  "research",
+  "trading",
+  "risk",
 ]);
 
 const gitObjectSource = typeof sourceRevision === "string" &&

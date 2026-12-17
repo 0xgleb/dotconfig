@@ -811,13 +811,13 @@ test("mixed reviewer evidence retains successful justifications and incomplete r
 
 test("inspector skills use GPT-6.1 Sol while Markdown and other stages stay on GPT-6.3 Astra", async () => {
   const index = readFileSync(
-    new URL("../skills/review-core/rules.md", import.meta.url),
+    new URL("../rules/index.md", import.meta.url),
     "utf8",
   )
-  const inspectors = [
-    ...index.matchAll(/^\| ([\w-]+) +\| `[\w-]+-inspector`/gm),
-  ].map(match => match[1]!)
-  assert.ok(inspectors.includes("code-style") && inspectors.includes("test"))
+  const inspectors = [...index.matchAll(/^\| ([a-z][a-z-]*) +\|/gm)].map(
+    match => match[1]!,
+  )
+  assert.ok(inspectors.includes("style") && inspectors.includes("test"))
   for (const key of inspectors) {
     const models = new Map<string, string | undefined>()
     const { report } = await runReview(
