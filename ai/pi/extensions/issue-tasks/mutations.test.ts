@@ -244,7 +244,7 @@ test("operation count is bounded without partial decoding", () => {
   rejected(batch([]), "invalid_batch")
 })
 
-test("aggregate text and reference budgets bound the whole atomic call", () => {
+test("aggregate text and reference budgets bound the whole request", () => {
   const text = "x".repeat(MAX_BATCH_TEXT / 2)
 
   accepted(batch([add("first", first, text), add("second", first, text)]))

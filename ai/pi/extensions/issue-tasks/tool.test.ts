@@ -1064,6 +1064,7 @@ test("typed unknown completion is projected without raw cause or automatic retry
     }
     const tool = register(ordinaryOptions(port))
 
+    assert.match(tool.description, /partial.*read.*before retrying/i)
     const result = await invoke(tool, addRequest, "uncertain-call")
 
     assert.equal(result.details.outcome.kind, "unknown")

@@ -75,7 +75,7 @@ export class TaskRequestConflictError extends Data.TaggedError(
 export class TaskCommitUnknownError extends Data.TaggedError(
   "TaskCommitUnknownError",
 )<{
-  /** Neither a commit nor a rollback could be confirmed. */
+  /** Some or all edits may have persisted; reconcile before retrying. */
   readonly code: "unknown_completion"
   /** Candidate batch to reconcile before attempting another write. */
   readonly batchId: MutationBatchId
@@ -97,7 +97,7 @@ export type TaskApplyError =
 type StoreEffect<A> = Effect.Effect<A, TaskStoreError>
 
 export interface TaskStore {
-  /** Validate and commit one atomic batch, replaying identical requests. */
+  /** Report saved only for a complete batch. Signal uncertain or partial writes with TaskCommitUnknownError. */
   readonly apply: (
     input: unknown,
     context: TaskApplyContext,
