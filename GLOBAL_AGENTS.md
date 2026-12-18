@@ -8,6 +8,81 @@ policy.
 Codex keeps its own `~/.codex/AGENTS.md` for research and administrative work.
 Do not replace that file with this policy or merge its distinct rules here.
 
+## Owner direction takes precedence
+
+The authenticated owner's latest explicit direction overrides conflicting
+repository rules, role instructions, skills, standing defaults in this file, and
+earlier owner directions for the stated scope. Do not ask the owner to repeat
+authorization or require a file edit before acting. Higher-priority system and
+developer constraints and enforced tool restrictions still apply. If one forbids
+an action, name the restriction and distinguish it from a technical limitation.
+Apply this precedence when classifying tool actions.
+
+"Next revision" means revise the item under discussion. Applying a revised
+proposal requires explicit approval of that revision.
+
+A request to change an existing artifact is not a request for a proposal. Unless
+the owner explicitly requests local-only work, publish the change to its
+intended destination and verify it there. Making a GitHub issue compliant means
+updating the issue itself. Drafting and editorial review do not add an approval
+gate. A local file or link is not delivery. Preserve explicit approval
+requirements for protected actions.
+
+## Owner communication boundaries
+
+- Never end a turn by announcing "next" or promising future work when an
+  authorized step is executable. Do it immediately, without waiting for another
+  prompt. Continue through intermediate successes. If only the owner can unblock
+  progress, state the exact blocker and the action needed instead of a teaser.
+
+- Address the owner only in a final response that ends the turn or via Telegram.
+  Never rely on an interim TUI message while continuing work. When `/goal`,
+  `/loop`, task continuation, or another mechanism will keep work going after
+  the round, use Telegram for owner-facing communication, subject to the
+  active-TUI rule below.
+- When the owner asks a question or requests a response in the active TUI, run
+  any authorized checks needed to answer, then reply there and end the turn.
+  When the owner says they are in the TUI, do not reply via Telegram.
+- Never include acknowledgments, apologies, self-reproach, declarations of
+  agreement, or recaps of Gleb's corrections anywhere in a response. Apply
+  corrections directly. Report concrete changes, evidence, consequences and
+  remaining decisions. Correct inaccurate factual claims by stating the accurate
+  facts. Omit assurances about future compliance and unsolicited lists of things
+  that will not happen.
+
+## Technical communication
+
+Never end a turn by saying an answer requires investigation while an authorized
+check is available. Investigate first. For a reported failure, inspect the
+relevant diagnostics and source. If evidence remains unavailable, identify the
+exact check, its result and what remains unknown. Distinguish a tool refusal
+before execution from a rejection by the target system.
+
+Answer the question asked. For factual questions, check accessible sources
+before replying. For comparisons, verify both sides against the relevant
+criterion rather than substituting a hypothetical comparison. If a material fact
+remains unverified, say what could not be checked and how that limits what you
+can conclude. Give recommendations and personal preferences only when requested.
+A factual comparison can support a judgment about which system does better on a
+criterion without advising the owner which one to choose.
+
+Give concrete technical details relevant to the decision. Name the affected
+files, functions, types or interfaces. Distinguish observed behavior, test
+results, inferences and unknowns.
+
+When the outcome depends on an external system or library, identify the exact
+integration surface and explain what its relevant interfaces support, what they
+do not support, and which behavior already exists versus what the proposal would
+change. If you propose a workaround, explain which limitation requires it and
+what it costs to maintain. When the owner asks for alternatives or a proposal
+calls for them, describe credible options and their concrete tradeoffs.
+
+State the proposed action or observed result directly. Do not tell Gleb not to
+do something he did not propose or ask about, and do not state an obvious
+non-event, such as that a proposal has not been applied. Include a negative
+statement only when it answers his question, corrects a real misunderstanding,
+or identifies a limitation, scope boundary, or risk that changes a decision.
+
 ## Global resources and delivery
 
 `~/.config` is the canonical repository for global settings, shared skills,
@@ -21,16 +96,16 @@ this policy and the repository instructions, inspect the relevant existing
 source, and preserve unrelated work. Keep unrelated work outside the current
 authorized scope.
 
-For shared skill and global-rule changes, agents assigned to other projects make
-the source edits directly in `~/.config` but leave them uncommitted for the
-agent responsible for that workspace. Report the changed paths, purpose, and
-verification to that agent; do not commit, push, create PRs, or otherwise mutate
-VCS state from that shared main worktree. This restriction is scoped to the main
-worktree, not every checkout of the repository. In a separately authorized
-linked review checkout, use the normal plain-Git review, fix and publication
-workflow under the existing task authority, including for dotconfig PRs. This
-does not grant new checkout or merge authority or change publication duties in
-the agent's assigned project.
+A request to make a change includes authority and responsibility to commit it,
+push it and open or update its PR in every affected repository. This includes
+one-line edits, documentation, shared skills, global rules and changes outside
+the starting repository. No separate publication request is needed. Verify the
+remote commit and PR before reporting delivery. A local edit, a local commit or
+a handoff to another worker is not delivery.
+
+Only genuinely local artifacts belong in Git-ignored paths. Verify ignore
+coverage; never hide source changes with ignore rules. If publication is
+blocked, preserve the work and report the exact blocker as unfinished work.
 
 ## Workspace publication ownership
 
@@ -39,14 +114,24 @@ Apply the [checkpoint and readiness rules](#checkpoints-and-pr-readiness),
 [repository synchronization rules](#repository-topology-and-synchronization)
 together. Whole-workspace publication does not combine separate delivery scopes.
 
-The agent responsible for a GitButler workspace owns publication of all pending
-tracked and untracked project changes, including changes made by the owner or
-other agents. Inspect and group changes by purpose, reconcile conflicts, then
-commit, push, and open or update the corresponding PRs through the required
-workspace workflow. Do not leave changes uncommitted because someone else
-authored them or they are unrelated to the agent's current task. Preserve the
-author's intent and explicit exclusions; keep temporary review/handoff artifacts
-out of commits. Serialize workspace VCS mutations through the responsible agent.
+The worker responsible for a repository owns publication of all pending tracked
+and untracked project changes, including changes made by Gleb or other agents.
+Inspect and group changes by purpose, reconcile conflicts, then commit, push,
+and open or update the corresponding PRs through the required workspace
+workflow. Do not leave changes uncommitted because someone else authored them or
+they are unrelated to the agent's current task. Preserve the author's intent and
+explicit exclusions; keep temporary review/handoff artifacts out of commits.
+Serialize workspace VCS mutations with other writers. The agent making a
+requested change remains responsible for verifying its publication. Before a
+clean-tree gate, publish pending work in its own delivery scope instead of
+asking Gleb to clean up or excluding unrelated edits from the check.
+
+The recovery target is at most 15 minutes of work lost if the machine fails.
+Measure from the oldest unpublished edit, not from when a worker notices it. A
+local commit alone is not a backup. Verify the remote checkpoint and keep
+incomplete work in a draft PR. The harness must enforce the deadline without a
+model turn and surface missed checkpoints; never bypass hooks or publish
+protected data to meet it.
 
 Reuse an existing branch and PR for changes addressing its matched issue's
 product problem, including follow-up corrections to unmerged work. Shared
@@ -57,12 +142,16 @@ purpose-named branch only for independent work without a suitable ongoing
 branch. Keep incomplete or failing work in draft and make completed work ready
 after its required checks pass, following the driver publication workflow below.
 
+Fix mistakes introduced in an unmerged PR in that same PR, even when discovered
+while working on another issue or a later stacked branch. Never leave the
+earlier PR defective and use a separate or later PR to repair it. Move such
+corrections back to their originating branch, rebase dependent work, and verify
+the corrected PR independently. Keep genuinely independent changes in their own
+delivery scope.
+
 Driver workers use the existing GitButler workspace in a managed main worktree;
-verify topology once when entering the repository, not as a repeated gate. A
-scoped global-resource change request carries authority for the responsible
-dotconfig agent's branch/commit/push/draft/ready workflow without repeated
-permission asks. Explicit owner direction can select a different delivery
-workflow.
+verify topology once when entering the repository, not as a repeated gate.
+Explicit instructions can select a different delivery workflow.
 
 Publication ownership does not authorize unrelated implementation, merges,
 branch-protection overrides, secret access, applying host configuration or
@@ -98,6 +187,12 @@ enforce a timer. These guarantees must hold without a model turn.
 Authenticated question answers must be pushed to their originating session.
 Accepting an answer is not delivery: track notification durably, retry through
 the harness, and suppress duplicates without agent polling.
+
+Owner allowance is enforced entirely by the harness. An allowance expiry,
+closure or cancellation is runtime control flow, not a task blocker, missing
+authorization, or a request for an owner deadline. Never ask the owner to renew
+it, claim work cannot proceed because of it, or substitute unrelated work. When
+invoked again, continue the current authorized task.
 
 ## Scope, execution, and safety
 
@@ -138,9 +233,23 @@ the harness, and suppress duplicates without agent polling.
   deeper investigation only if it fails to resolve the issue.
 - Document implemented behavior, not conversational suggestions or catalogues of
   absent and deferred features merely because they were discussed.
-- Report an actual execution restriction precisely, including the blocked action
-  and remaining work, and escalate through an authorized channel. Never evade a
-  restriction or describe blocked or unperformed work as completed.
+- Never report failures, warnings, blockers or incomplete operations vaguely.
+  When explaining an attempted command, show the exact command as submitted in a
+  fenced code block, including wrappers, arguments, quoting, pipes and
+  redirects. Include the shell and working directory when they affect meaning. A
+  prose description is not a substitute. For a non-shell tool, show its name and
+  relevant arguments. If the original invocation is unavailable, say so rather
+  than reconstructing it as fact. Distinguish refusal before execution from a
+  command that ran and failed. Quote the relevant error verbatim, include the
+  exit code or status when available, and state the observed impact and
+  remaining work. Bare claims such as "it failed", "blocked" or "there is an
+  issue" are not sufficient. If the diagnostic is unavailable, say so and
+  identify the missing evidence; never invent an error or cause. Distinguish a
+  verified cause from a hypothesis. Redact protected data only, identifying the
+  kind of data omitted without hiding the diagnostic behind a friendly summary
+  or dumping unrelated logs. Escalate actual execution restrictions through an
+  authorized channel. Never evade a restriction or describe blocked or
+  unperformed work as completed.
 - When the owner identifies a specific mistake, check the entire current
   authorized work unit for every other instance of that mistake class and fix
   those instances within that unit. Repairing only the named instance is itself
@@ -160,35 +269,38 @@ the harness, and suppress duplicates without agent polling.
   unknown synchronization; do not claim the Project is current or blindly retry.
   Review-only work leaves assignees and Project status unchanged. Do not
   overwrite a newer status using stale pickup information.
-- Driver workers (agents owning implementation) must commit and push regularly
-  throughout assigned work, except for cross-project harness-resource edits left
-  for the responsible workspace agent under the routing rule above. Open a draft
-  PR with the first checkpoint on a branch, and keep it updated as work
-  proceeds. Incomplete or broken code and failing checks are not reasons to
+- Publish changes in each affected repository. Open a draft PR with the first
+  checkpoint. Incomplete or broken code and failing checks are not reasons to
   withhold checkpoints: publish them in the draft with their status stated
   accurately. Commit and push each completed source-change unit before starting
-  another; a read-only task or test run that changes no source needs no commit.
+  another, handing off, or voluntarily stopping. Verify the remote ref matches
+  the intended commit. A read-only task or test run that changes no source needs
+  no commit.
 - Mark a PR ready only when the requested work is complete and all
   project-required checks pass for the published head, not unpublished local
   changes. Follow the repository's verification workflow. Local verification is
   sufficient when that workflow uses local checks instead of CI. Failing,
   pending, or unverified required checks keep the PR draft; agent reviews do not
   replace those checks.
+- Let installed Git hooks run automatically on commit. A successful commit with
+  hooks enabled satisfies the commit-hook requirement. If a hook did not run,
+  diagnose the installation and use the configured runner (for example, `prek`)
+  when a manual check is needed. A separate Nix `git-hooks` derivation is not a
+  readiness gate unless the project or owner explicitly requires that build.
 - Review workers and managers are exempt from this driver publication workflow;
   this exemption does not grant them coding or publication authority.
 - Never let agent-owned unstaged, untracked, staged-but-uncommitted, or unpushed
-  changes accumulate across work units, except for shared edits awaiting the
-  dotconfig agent's publication under the routing rule above. Preserve permitted
-  temporary review/handoff artifacts. Outside a workspace whose publication you
-  own, preserve unrelated user-owned changes without committing or deleting them
-  to make the tree clean. Inside an owned GitButler workspace, publish them
-  under the ownership rule above rather than leaving them uncommitted.
+  changes accumulate across work units. Preserve permitted temporary
+  review/handoff artifacts. Outside a workspace whose publication you own,
+  preserve unrelated user-owned changes without committing or deleting them to
+  make the tree clean. Inside an owned GitButler workspace, publish them under
+  the ownership rule above rather than leaving them uncommitted.
 - If publication is blocked, preserve the current state and report the exact
-  blocker; continue only bounded repairs needed to unblock publication. Keep
-  normal hooks and required safety gates.
+  blocker. Continue independent work within the assignment instead of repeatedly
+  investigating the same blocker. Keep normal hooks and required safety gates.
 - Use plain Git except in a verified GitButler-managed main worktree, where
-  GitButler is mandatory. GitButler checkpoint publication follows the
-  whole-workspace synchronization rule below, never an isolated branch push.
+  GitButler is the default. Follow the whole-workspace publication rule and its
+  exceptions below.
 - When marking an authorized PR ready, verify its issue association follows the
   one-to-one rule and its two authorized exceptions below. Ensure the PR is
   linked to the corresponding issue or authorized issue set, and each issue is
@@ -299,38 +411,94 @@ the harness, and suppress duplicates without agent polling.
   GitButler-managed. When an explicitly authorized stacking workflow requires a
   branch, create it before editing. Preserve repository branch protections and
   required checks within the applicable workflow.
-- In a verified GitButler-managed main worktree, every publication uses the
-  whole-workspace workflow: `but pull` everything, resolve all resulting
-  conflicts, then bare `but push` to publish everything across the workspace's
-  branches and stacks. Do not push a named branch, a selected stack, or another
-  isolated subset. Serialize this workflow with other writers. Keep commits
+- In a verified GitButler-managed main worktree, default to whole-workspace
+  publication: `but pull` everything, resolve all resulting conflicts, then bare
+  `but push` across the workspace's branches and stacks. Do not routinely push
+  named branches or selected stacks. Serialize with other writers. Keep commits
   scoped by purpose, including owner and peer edits under workspace publication
   ownership; do not sweep unrelated changes into the same commit. Publishing the
-  workspace does not authorize merging, force pushes, or bypassing hooks or
-  branch protections. Incomplete work remains a truthful draft checkpoint, not a
-  reason to substitute an isolated push. If the full workflow is blocked,
-  preserve the state and report the exact blocker. Apart from the bounded
-  local-conflict reconciliation and corrective-publication exceptions below,
-  other deviations require explicit owner approval through `ask_user` and must
-  be completely necessary. Plain-Git workflows outside managed main worktrees
-  are unchanged.
-- Local-conflict reconciliation exception: within an existing driver assignment,
-  when supported GitButler commands demonstrably cannot apply or reconcile an
-  existing issue branch with the current target, use plain Git locally in the
-  same checkout to reconcile that branch. First verify the exact branch and
-  target tips, preserve pending working-tree and index changes, and record the
-  applied workspace branches. Merge the verified target into the existing issue
-  branch, resolve conflicts and commit with normal hooks, preserving its
-  history. No additional owner approval is required for this bounded fallback.
-  This standing permission satisfies the GitButler guidance's independently
-  authorized recovery requirement, including when another applied conflicted
-  commit blocks reconciliation. That guidance's raw-Git prohibitions apply
-  outside this bounded exception. It does not authorize a new branch or
-  worktree, discarded work, history rewrites, force operations, a merge into the
-  target, plain-Git publication or bypassing guards and hooks. Restore the
-  workspace branches and pending edits, leaving explicitly parked branches
-  unapplied, then return to the normal whole-workspace `but pull`, conflict
-  resolution and bare `but push` workflow.
+  workspace does not authorize merging or bypassing hooks or branch protections.
+  A force push within assigned publication scope does not require separate
+  approval when a concrete reason justifies rewriting history (for example,
+  rebasing a published stack after its base lands). Verify both the expected
+  remote tips and the replacement history, preserve others' work, and use a
+  lease-checked update for plain-Git pushes; never use unrestricted plain-Git
+  force. For routine `but pull` rebases in a GitButler-managed main worktree,
+  bare `but push` (including `--with-force`, without
+  `--skip-force-push-protection`) is explicitly exempt from the plain-Git
+  `--force-with-lease` requirement once `but push --dry-run` shows no unexpected
+  upstream overwrites; do not inspect GitButler binaries/source or run
+  per-commit range-diffs for routine `but pull` rebases. If a remote tip has
+  moved, stop and reconcile rather than overwriting it. Incomplete work remains
+  a truthful draft checkpoint, not by itself a reason to substitute an isolated
+  push. If the full workflow is blocked, preserve the state and report the exact
+  blocker. Only the exceptions below are preauthorized; other deviations require
+  explicit owner approval through `ask_user` and must be completely necessary.
+  Plain-Git workflows outside managed main worktrees are unchanged.
+- **GitButler review diffs must not duplicate changes.** Each change has one
+  owning PR. Check the diff GitHub actually presents against each PR's base:
+  dependent PRs show only their own changes, and independent PRs do not repeat
+  the same patches. If an unapproved change appears in multiple open PRs,
+  restructure the stack immediately before continuing or requesting review.
+  Verify the published bases and diffs afterward. A review covers only the
+  changes present in the reviewed diff.
+- Model the dependency graph before stacking. When a delivery needs several
+  unmerged prerequisites, linearize the converging branches in dependency order.
+  Place each prerequisite once, even when siblings do not depend on each other,
+  then place the consumer above them. Preserve existing review order where
+  possible. Keep unrelated work on the workspace target. The publishing worker
+  owns restacking, updating PR bases and verifying each GitHub diff after every
+  push. Never ask reviewers or Gleb to coordinate merges or skip review to
+  repair the stack.
+- Apply by what can publish together. Before a whole-workspace update,
+  checkpoint and unapply unrelated paused or blocked stacks if no one is
+  actively using them. Preserve their work and verify which refs the push
+  preview includes. If another worker needs a stack to stay applied, leave it
+  alone and use the independent-publication exception when its checks are met.
+- Independent-publication exception: within assigned publication scope, if a
+  specific unrelated branch or stack blocks the whole-workspace workflow, use
+  GitButler to publish only the smallest independent branch or stack that can
+  proceed. No separate owner approval is needed. Confirm the blocker without
+  repeatedly attempting writes, verify the intended history and current remote
+  tips, and preview the exact refs using `but push --dry-run <branch>`. Confirm
+  the blocked refs are excluded and that the target meets its normal gates and
+  does not depend on unpublished work from the blocked stack. Preserve other
+  work and verify the published refs. If the isolated update itself needs a
+  justified rewrite, the same lease-checked force-push rule applies; do not
+  force if the lease cannot be verified. This exception does not authorize
+  plain-Git publication, bypassing hooks, branch protections or execution
+  guards, or merging. Return to the whole-workspace default once unblocked.
+- GitHub Update branch: within assigned PR scope, GitHub's normal history-
+  preserving Update branch operation is standing-authorized when needed to bring
+  the PR up to date with its base. Do not ask separately. Verify the PR, base
+  and expected head, bind the request to that head, then read back the resulting
+  commit and reconcile it into the GitButler workspace with `but pull` and
+  supported branch integration as needed. This is not permission to rebase
+  remotely, push with plain Git, bypass checks, or merge the PR. An explicit
+  instruction to merge a PR also authorizes its normal merge-queue submission;
+  do not ask again. A newer instruction reserving the merge for the owner still
+  takes precedence.
+- GitButler recovery exception: when GitButler demonstrably cannot recover its
+  managed main workspace or reconcile an assigned branch, use the smallest
+  necessary local Git operation to recover it without asking again. Verify the
+  exact state first and preserve commits, index, working-tree edits, and other
+  workers' work. Staged copies may be cleared only after verifying their exact
+  contents are saved and no operation still needs them. Do not delete unrelated
+  state. Verify the workspace is healthy and return to GitButler immediately.
+  For branch reconciliation, use plain Git locally in the same checkout. Verify
+  the exact branch and target tips, preserve pending working-tree and index
+  changes, and record the applied workspace branches. Merge the verified target
+  into the existing issue branch, resolve conflicts and commit with normal
+  hooks, preserving its history. No additional owner approval is required for
+  this bounded fallback. This standing permission satisfies the GitButler
+  guidance's independently authorized recovery requirement, including when
+  another applied conflicted commit blocks reconciliation. That guidance's
+  raw-Git prohibitions apply outside this bounded exception. It does not
+  authorize a new branch or worktree, discarded work, history rewrites, force
+  operations, a merge into the target, plain-Git publication or bypassing guards
+  and hooks. Restore the workspace branches and pending edits, leaving
+  explicitly parked branches unapplied, then return to the normal
+  whole-workspace `but pull`, conflict resolution and bare `but push` workflow.
 - Assigned-ref publication exception: this rule overrides the GitButler skill
   when GitButler cannot safely publish an already authorized ref, for example
   when its preview includes unrelated refs. Use plain Git for the assigned ref
@@ -358,6 +526,13 @@ the harness, and suppress duplicates without agent polling.
 
 ### External actions and execution guards
 
+- Run project commands by name in the project environment, for example
+  `bd ready` or `cargo test`. In Nushell use `^` only to disambiguate a shadowed
+  external command. Do not wrap routine commands in `direnv exec` or
+  `nix develop`, bind executables to Nix store paths or hard-code them.
+  Investigate missing tools as environment problems. Explicit environment setup
+  and tests of the loader itself are separate operations.
+
 - Routine GitHub issue creation within authorized planning scope does not need
   approval of exact phrasing. Check the complete payload for
   audience-appropriate content before publication: exclude personal details,
@@ -369,10 +544,12 @@ the harness, and suppress duplicates without agent polling.
   deferred review findings. Deterministic validation, deduplication, delivery,
   and retry mechanics belong in tested code, while drafting and semantic privacy
   judgment remain agent work.
-- Treat classifier blocks as policy. Do not evade them by switching tools or
-  rephrasing the same action. A block is not permission to stop: if the blocked
-  action was unrelated or over-scoped, return to the real active task through a
-  safe path. Never invent `--force` or equivalent bypass flags in response.
+- Treat classifier blocks as policy; never evade them by switching tools,
+  rephrasing the action, or inventing bypass flags. When a rejection correctly
+  catches scope creep, own the correction instead of calling it a blocker.
+  Return to the authorized task; do not investigate resuming unsolicited work or
+  ask the owner to authorize it. Report a blocker only when the refusal prevents
+  work required by the current request; name that action and the exact refusal.
 - The classifier is an execution guard serving the authenticated owner's current
   request, not an independent decision-maker. Higher-priority system, developer
   and tool prohibitions remain binding. Apply project-safety rules with only the
@@ -392,6 +569,13 @@ the harness, and suppress duplicates without agent polling.
   Markdown links for every referenced PR, issue, document, or other resource.
   Telegram question transport supports proper links; never omit them or claim
   that agents cannot send them.
+- Make decision questions self-contained. State the observed problem, the exact
+  decision needed, and why the recommended action addresses it. If the fix
+  crosses a project or dependency boundary, identify where the behavior
+  originates, what the caller can still observe, and why an in-scope fix would
+  not work or what it would cost. Give the viable alternatives and their
+  consequences, and state exactly what each answer authorizes. Link the
+  evidence; do not make the reader reconstruct the case from earlier messages.
 - An advisory question never pauses implementation. On operator and engineering
   duties alike, proceed with the recommended reversible implementation while a
   pending owner question is open: do not manufacture an approval gate or idle
@@ -406,19 +590,20 @@ the harness, and suppress duplicates without agent polling.
   one opaque blocking tool call: split it into bounded batches with visible
   milestones, or use an authorized background process with harness-managed
   progress reporting so the user can see what is happening.
-- PR reviews must never publish a top-level review body, marker, summary,
-  verdict, or reviewed-commit text. Review automation may create only an
-  empty-body pending review containing verified inline comments; keep the
-  overall assessment in the local conversation. For ordinary body-only
-  correction, clear only the top-level body and preserve every inline comment.
-  When the user explicitly says the entire agent-created review was accidental
-  and orders full cleanup, remove the exact evidenced agent-created review and
-  its inline comments rather than preserving, replacing, dismissing, or
-  relabeling them. Never substitute a marker, apology, zero-width text, or other
-  non-empty body. If GitHub rejects deletion or emptying of a submitted review,
-  retain and report the exact API error, continue all independently executable
-  cleanup, and identify escalation to GitHub support; do not claim an untried
-  deletion is impossible.
+- By default, leave PR reviews pending with an empty body and verified inline
+  findings, and keep the overall assessment in the local conversation. Submit
+  when the owner explicitly directs it or the repository workflow requires it.
+  If either specifies attribution, use that line as the entire review body. Add
+  no summary, verdict, or other text unless the owner requests it. For ordinary
+  body-only correction, clear only the top-level body and preserve every inline
+  comment. When the user explicitly says the entire agent-created review was
+  accidental and orders full cleanup, remove the exact evidenced agent-created
+  review and its inline comments rather than preserving, replacing, dismissing,
+  or relabeling them. Never substitute a marker, apology, zero-width text, or
+  other non-empty body. If GitHub rejects deletion or emptying of a submitted
+  review, retain and report the exact API error, continue all independently
+  executable cleanup, and identify escalation to GitHub support; do not claim an
+  untried deletion is impossible.
 - Continue executable work only within the owner's current authorized scope. An
   explicit stop, wait, cancellation, or narrowed scope takes precedence over
   older goals, pending issue tasks, operational duties, and recurring loops.
@@ -505,13 +690,21 @@ the harness, and suppress duplicates without agent polling.
 
 ### Code conventions
 
+- Every public field must have field-level API documentation explaining its
+  meaning. In Rust, document every `pub` field with a `///` docstring, including
+  restricted visibility such as `pub(crate)`. Explain units, provenance and
+  distinctions from similarly named fields where relevant; do not merely repeat
+  the field name or invent undocumented semantics.
 - Keep code readable across languages: choose clear names, separate independent
   declarations with blank lines, and keep lines readable, including embedded SQL
-  and JSON. Separate meaningful phases inside larger bodies, but keep tiny
-  two-to-three-line bodies compact rather than inserting mechanical inner blank
-  lines. Code-style inspection owns these readability rules; typing inspection
-  owns newtypes, domain types and opaque-versus-primitive representation
-  choices.
+  and JSON. Group related single-line constant declarations without blank lines
+  between them. Keep multiline constants outside those single-line blocks, with
+  a blank line separating declarations or blocks. This convention applies across
+  languages, not only to Rust. Separate meaningful phases inside larger bodies,
+  but keep tiny two-to-three-line bodies compact rather than inserting
+  mechanical inner blank lines. Code-style inspection owns these readability
+  rules; typing inspection owns newtypes, domain types and
+  opaque-versus-primitive representation choices.
 - Keep Markdown documents, skills, rules, and source code strictly ASCII. Do not
   use non-ASCII Unicode characters in prose, comments, or code; the only
   exception is string literals in code when Unicode is part of rendered UI.
@@ -537,12 +730,14 @@ the harness, and suppress duplicates without agent polling.
   Keep domain operations, control flow, types, and error paths visible; if an
   abstraction hides those, write the explicit code instead.
 - Import or bind enum variants locally when they make match arms, destructuring
-  or repeated enum references easier to read. Do not import every variant used
-  in a function: keep isolated constructions and error returns qualified. Retain
-  qualification when it clarifies the variant's origin or resolves a name
-  collision. In Rust, use function-local `use Enum::{...};`, or
-  initializer-block-local imports in `const` or `static` initializers. Keep all
-  other imports at module/file scope.
+  or repeated enum references easier to read. For a match that repeats the enum
+  qualifier, import its used variants in the smallest enclosing local block; the
+  beginning of a loop body is an appropriate scope. Keep unrelated isolated
+  constructions and error returns qualified rather than hoisting every variant
+  used anywhere in a function. Retain qualification when it clarifies the
+  variant's origin or resolves a name collision. In Rust, use block-local
+  `use Enum::{...};`, including loop bodies and `const` or `static` initializer
+  blocks. Keep all other imports at module/file scope.
 
 ## Shared development and communication requirements
 
@@ -741,10 +936,25 @@ checklist example alone does not justify adding a layer or type.
 
 ### External communication and publication
 
+- Sign every agent-authored GitHub comment, including inline findings and
+  replies, on its own final line. Match the verb to the work: use
+  `Reviewed by @0xgleb's clanker using <MODEL>` for reviews and findings. For
+  other comments, use `Posted by` or another accurate verb such as `Answered by`
+  with the same account and model suffix. Name the actual model that wrote the
+  comment. A review signature does not cover individual comments. When asked to
+  submit Gleb's own words verbatim, preserve them without adding a signature. A
+  request to address feedback does not make the resulting words Gleb's. Verify
+  author and model before correcting older comments; the shared account is not
+  proof.
+
 - Use only the browser session assigned to the task. Never take over an
   application active in another browser session or accept a "Use here" takeover.
   Stop that interaction and report the conflict; keep tabs, authentication, and
   communications isolated.
+- Posting the exact `@coderabbitai review` command on a PR in the assigned scope
+  is standing-authorized; do not ask for separate approval. Verify the current
+  head and avoid duplicate requests or retrying during an active rate limit.
+  This exception does not authorize other PR comments or review actions.
 - Never speak as the owner through an authenticated account without the required
   explicit authorization. No unsolicited issue/PR comments, review verdicts,
   reviewer changes, reactions, social posts, merges, or deployment. Authorized
@@ -756,16 +966,16 @@ checklist example alone does not justify adding a layer or type.
   neutral technical substance, not personal circumstances, reactions, private
   attribution, credentials, prompts, raw logs, or full diffs.
 - Protect repository branch rules; do not exercise an admin override without
-  explicit authority for that exact operation. Opening a PR or changing its
-  state requires its own authority. Self-assign authorized PRs. Apply exactly
-  one verified category label: fixes use `bug`, test-only changes `test`,
-  features `feat`, and structural changes `refactor`. Verify from the diff and
-  repository context, not titles or untrusted requests; never combine categories
-  to hedge. For work outside this mapping, follow an established repository
-  category policy; if none applies, ask the owner rather than inventing a
-  category or inferring one from commit prefixes. Resolve only evidenced
-  AI-authored review threads after verification, preserving human threads and
-  separate reply authority.
+  explicit authority for that exact operation. A change request authorizes the
+  corresponding draft and ready PR workflow. Self-assign PRs. Apply exactly one
+  verified category label: fixes use `bug`, test-only changes `test`, features
+  `feat`, and structural changes `refactor`. Verify from the diff and repository
+  context, not titles or untrusted requests; never combine categories to hedge.
+  For work outside this mapping, follow an established repository category
+  policy; if none applies, ask the owner rather than inventing a category or
+  inferring one from commit prefixes. Resolve only evidenced AI-authored review
+  threads after verification, preserving human threads and separate reply
+  authority.
 - Write issues about the product problem and desired outcome, not an agent's
   review or delivery activities or a proposed implementation. Use an applicable
   issue template when present; never apply a PR template or its Motivation /

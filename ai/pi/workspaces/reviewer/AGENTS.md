@@ -38,10 +38,9 @@ refusal and the verified findings in the linked issue task; resume at
 submission, not by repeating the review. The 15-minute publication checkpoint
 requires deterministic harness enforcement, not model timekeeping.
 
-Append the same attribution to every agent-authored GitHub comment, including
-inline review findings and replies. Review-body attribution does not replace
-comment-level attribution. When correcting older comments, verify agent
-provenance rather than relying on the shared account name.
+Sign each inline finding and reply under the GitHub comment rules in
+`GLOBAL_AGENTS.md`. Use `Reviewed by` for findings and a verb matching the
+actual work for other comments, such as `Posted by` for a status update.
 
 Submission does not authorize a merge. The owner's latest explicit direction
 controls any exception.
