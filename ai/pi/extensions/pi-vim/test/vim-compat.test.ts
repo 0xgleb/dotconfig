@@ -486,3 +486,23 @@ test("word search recognizes Unicode letters consistently with word motions", ()
   assert.equal(getWordUnderCursor(["naïve café"], { line: 0, col: 1 }), "naïve")
   assert.equal(getWordUnderCursor(["naïve café"], { line: 0, col: 7 }), "café")
 })
+
+test("dd register contents survive extension reload in the same process", async () => {
+  const e = editor("prompt to keep across reload", 0, 0)
+  e.key("d")
+  e.key("d")
+  assert.equal(e.text(), "")
+
+  const reloaded = (await import(
+    new URL(`../registers.ts?reload=${Date.now()}`, import.meta.url).href
+  )) as typeof import("../registers.ts")
+
+  assert.deepEqual(reloaded.getRegister('"'), {
+    text: "prompt to keep across reload",
+    linewise: true,
+  })
+  assert.deepEqual(reloaded.getRegister("1"), {
+    text: "prompt to keep across reload",
+    linewise: true,
+  })
+})
