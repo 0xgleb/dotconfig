@@ -18,8 +18,8 @@ const section = (document: string, heading: RegExp): string => {
 
 test("standing recovery authorization covers blocked workspace graphs without a second approval", () => {
   const global = read("../../GLOBAL_AGENTS.md").replace(/\s+/g, " ")
-  const start = global.indexOf("- Local-conflict reconciliation exception:")
-  const end = global.indexOf("- Corrective-publication exception:", start)
+  const start = global.indexOf("- GitButler recovery exception:")
+  const end = global.indexOf("- Assigned-ref publication exception:", start)
   assert.ok(start >= 0 && end > start)
   const exception = global.slice(start, end)
   assert.match(exception, /No additional owner approval is required/)

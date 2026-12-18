@@ -368,13 +368,15 @@ draft `body` stays empty.
    not a one-shot.
 6. If the PR is closed/merged/draft, ask before proceeding.
 7. **Posted reviews must read like a human wrote them.** No AI references
-   (models, agents or model/provider identities). No numbered finding prefixes
-   (`#1`, `**#2
-   (HIGH)**`). No em dashes. No bold severity labels. Use
-   lowercase severity prefixes (`critical:`, `should fix:`, `minor:`, `nit:`).
-   Write short, direct comments like a colleague would. The `findings.json` and
-   `review.md` on disk can use structured formatting (they're local), but
-   anything posted to GitHub must be conversational and concise.
+   (models, agents or model/provider identities) in the finding body; keep the
+   required final-line signature (`Reviewed by @0xgleb's clanker using <MODEL>`)
+   from `GLOBAL_AGENTS.md` for agent-authored GitHub comments. No numbered
+   finding prefixes (`#1`, `**#2 (HIGH)**`). No em dashes. No bold severity
+   labels. Use lowercase severity prefixes (`critical:`, `should fix:`,
+   `minor:`, `nit:`). Write short, direct comments like a colleague would. The
+   `findings.json` and `review.md` on disk can use structured formatting
+   (they're local), but anything posted to GitHub must be conversational and
+   concise.
 8. **Maximize inline comments; the draft `body` stays empty.** Never post the
    overall assessment to the draft review — leave `body` empty and print the 2-3
    sentence assessment in the conversation as a copy-paste block for the user to
