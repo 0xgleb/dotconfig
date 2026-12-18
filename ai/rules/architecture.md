@@ -1,5 +1,14 @@
 # Architecture direction
 
+## Interface-driven development
+
+For proposals, issue interfaces, implementation and review, apply Data Clique's
+[Interface-driven development](https://github.com/dataclique/workspace/blob/31ab9bf9ef36c15a653c5223c6193db3de66b9a1/rules/architecture.md#interface-driven-development)
+rule. Read that section in `~/code/dataclique/rules/architecture.md` or the
+configured Data Clique checkout. If absent, use the linked revision. If neither
+is available, report the missing rule before treating the design or review as
+complete.
+
 ## Evidence hierarchy
 
 1. Current project instructions, accepted ADRs/specifications, confirmed
@@ -25,13 +34,8 @@
   dependency direction, failure domains, and lifecycle explicit. Place functions
   in the crate or module that owns their domain invariant, not in an entrypoint,
   adapter, or shared utility that must know another subsystem's policy.
-- Keep abstractions deep and leak-free: callers should use the domain contract
-  without knowing storage, transport, runtime, or concrete implementation
-  details. Avoid pass-through layers and duplicated policy across boundaries.
-- Where project direction requires event-sourced state, ports, or traits, honor
-  those boundaries so canonical history, replay, failure isolation, and
-  testability hold. Do not add a trait for every function or introduce generic
-  infrastructure without a present boundary or requirement.
+- Where project direction requires event-sourced state, preserve canonical
+  history, replay and failure isolation across component boundaries.
 - Decouple concerns that vary independently; keep invariants that must change
   atomically together.
 - Align dependencies and patterns with the project's established stack and
