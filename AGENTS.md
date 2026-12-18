@@ -22,6 +22,16 @@ These workflows are specific to dotconfig. Shared global policy is defined in
   modules, activate the change as a coherent unit, and verify real tool
   execution after reload. Source tests alone do not prove a running session has
   migrated.
+- Live Pi loads extensions from the immutable Nix store symlink
+  `~/.pi/agent/packages/pi-extensions/extensions`, never from the mutable
+  working tree. To roll out extension changes without `darwin-rebuild`:
+  1. Build and run full typecheck + test suite via
+     `nix build ~/.config#pi-extensions --out-link ~/.pi/agent/packages/pi-extensions-next`.
+  2. Only after the build succeeds, record the previous target in
+     `~/.pi/agent/packages/pi-extensions-prev` and flip
+     `~/.pi/agent/packages/pi-extensions` to the new store path, then reload Pi.
+  3. Roll back by pointing `~/.pi/agent/packages/pi-extensions` back to
+     `~/.pi/agent/packages/pi-extensions-prev` and reloading Pi.
 
 Apply the harness-guarantees and extension-reuse policies in `GLOBAL_AGENTS.md`
 when changing Pi here; do not create a competing project copy of global policy.

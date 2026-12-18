@@ -53,7 +53,15 @@ test("actual SDK discovers the configured task tool and executes persisted task 
   let runner: InstanceType<typeof runnerModule.ExtensionRunner> | undefined
 
   try {
-    assert.ok(configuredSettings.packages.includes(resolve(extensionPackage)))
+    assert.ok(
+      configuredSettings.packages.some(
+        (pkg: string) =>
+          pkg === resolve(extensionPackage) ||
+          pkg.endsWith("/ai/pi/extensions") ||
+          pkg.endsWith("/packages/pi-extensions") ||
+          pkg.endsWith("/packages/pi-extensions/extensions"),
+      ),
+    )
 
     const packages = new packageManager.DefaultPackageManager({
       cwd: root,

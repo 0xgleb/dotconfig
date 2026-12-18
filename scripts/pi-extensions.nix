@@ -90,6 +90,10 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     pkgs.nodejs
     pkgs.git
+    pkgs.nushell
+    pkgs.direnv
+    pkgs.which
+    piHost
   ];
 
   dontConfigure = true;
@@ -98,19 +102,23 @@ pkgs.stdenvNoCC.mkDerivation {
 
   checkPhase = ''
     runHook preCheck
-    mkdir -p work
-    cp -r . work/ai
-    chmod -R u+w work/ai
-    rm -rf work/ai/pi/extensions/node_modules
-    ln -s ${checkNodeModules}/node_modules work/ai/pi/extensions/node_modules
-    cp ${hostSupport} work/ai/test/pi-host-test-support.mjs
-    cp ${typecheckConfig} work/pi-host-tsconfig.json
+    work="$TMPDIR/work"
+    mkdir -p "$work/.tmp/task-renderer-tests"
+    cp -r . "$work/ai"
+    chmod -R u+w "$work/ai"
+    git -C "$work" init -q
+    rm -rf "$work/ai/pi/extensions/node_modules"
+    ln -s ${checkNodeModules}/node_modules "$work/ai/pi/extensions/node_modules"
+    cp ${hostSupport} "$work/ai/test/pi-host-test-support.mjs"
+    cp ${typecheckConfig} "$work/pi-host-tsconfig.json"
     (
-      cd work
+      cd "$work"
       node ai/pi/extensions/node_modules/typescript/bin/tsc \
         --noEmit --project pi-host-tsconfig.json
       HOME="$TMPDIR/home"
-      mkdir -p "$HOME"
+      mkdir -p "$HOME/.nix-profile/bin"
+      ln -s "$(command -v nu)" "$HOME/.nix-profile/bin/nu"
+      ln -s "$(command -v direnv)" "$HOME/.nix-profile/bin/direnv"
       export HOME
       find ai/pi/extensions -name '*.test.ts' ! -path '*/node_modules/*' -print0 \
         | sort -z \
@@ -121,10 +129,12 @@ pkgs.stdenvNoCC.mkDerivation {
 
   installPhase = ''
     runHook preInstall
-    cp -r pi/extensions "$out"
+    mkdir -p "$out"
+    cp -r pi/extensions "$out/extensions"
+    cp -r pi/prompts "$out/prompts"
     chmod -R u+w "$out"
-    rm -rf "$out/node_modules"
-    ln -s ${runtimeNodeModules}/node_modules "$out/node_modules"
+    rm -rf "$out/extensions/node_modules"
+    ln -s ${runtimeNodeModules}/node_modules "$out/extensions/node_modules"
     runHook postInstall
   '';
 }
