@@ -321,6 +321,11 @@ test("managed reload summaries identify changed capabilities without exposing fu
 })
 
 test("malformed question items fail closed before reload continuation", () => {
+  const input = {
+    type: "custom",
+    customType: RELOAD_HUMAN_INPUT_ENTRY,
+    data: { observedAt: 1 },
+  }
   const pendingTodo = {
     type: "custom",
     customType: "todo.state",
@@ -337,6 +342,7 @@ test("malformed question items fail closed before reload continuation", () => {
 
   assert.equal(
     shouldDispatchReloadFollowUp("reload", [
+      input,
       pendingTodo,
       malformedQuestionState,
     ]),
@@ -424,22 +430,31 @@ test("auto reload requires unanswered input and active work for a follow-up", ()
     "display",
   )
   assert.equal(
-    shouldDispatchReloadFollowUp("reload", [blockedTodo]),
+    shouldDispatchReloadFollowUp("reload", [input, blockedTodo]),
     false,
     "blocked work alone is passive and must not cause reload wake loops",
   )
   assert.equal(
-    shouldDispatchReloadFollowUp("reload", [blockedTodo, pendingQuestion]),
+    shouldDispatchReloadFollowUp("reload", [
+      input,
+      blockedTodo,
+      pendingQuestion,
+    ]),
     false,
     "a user-gated blocked session must stay passive across managed reloads",
   )
   assert.equal(
-    shouldDispatchReloadFollowUp("reload", [pendingTodo, pendingQuestion]),
+    shouldDispatchReloadFollowUp("reload", [
+      input,
+      pendingTodo,
+      pendingQuestion,
+    ]),
     false,
     "the typed user gate suppresses generic todo and goal wakes until answered",
   )
   assert.equal(
     shouldDispatchReloadFollowUp("reload", [
+      input,
       pendingTodo,
       pendingQuestion,
       malformedNewerQuestionState,
@@ -449,15 +464,20 @@ test("auto reload requires unanswered input and active work for a follow-up", ()
   )
   assert.equal(
     shouldDispatchReloadFollowUp("reload", [
+      input,
       pendingTodo,
       malformedQuestionItemState,
     ]),
     false,
     "malformed question items must fail closed",
   )
-  assert.equal(shouldDispatchReloadFollowUp("resume", [pendingTodo]), false)
+  assert.equal(
+    shouldDispatchReloadFollowUp("resume", [input, pendingTodo]),
+    false,
+  )
   assert.equal(
     shouldDispatchReloadFollowUp("reload", [
+      input,
       pendingTodo,
       {
         type: "custom",
