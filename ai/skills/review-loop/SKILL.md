@@ -28,12 +28,11 @@ verified **before** triage so false positives never cost a fix-and-re-review
 cycle. Independent verification and repair proposals may run in read-only
 parallel lanes; the parent applies source edits centrally. A **compile gate**
 runs after each fix pass so a broken fix never burns a review pass, and a
-**formatter-only delta** is treated as verified by construction and skips the
-pass entirely. **Re-review passes** run in fast delta mode (per-fix verifiers
-plus one broad sweep of the fix delta) and **escalate to a full independent
-panel pass** when the fix delta is large, scope grew, or it touched
-security-sensitive paths. On an escalated full pass, the project's check command
-overlaps the panel concurrently.
+**formatter-only delta** still requires a fresh independent pass. **Re-review
+passes** run in fast delta mode (per-fix verifiers plus one broad sweep of the
+fix delta) and **escalate to a full independent panel pass** when the fix delta
+is large, scope grew, or it touched security-sensitive paths. On an escalated
+full pass, the project's check command overlaps the panel concurrently.
 
 **Argument:** with no argument, the loop runs on the **current branch only**;
 publication requires independent repository or owner authority. With `stack`, it
@@ -41,6 +40,13 @@ walks every branch in the applied GitButler series sequentially, bottom to top,
 absorbing each branch's verified fixes (see **Stack mode** below).
 
 Follow these steps precisely.
+
+## Independent passes (branch and stack)
+
+For this command only, use the [Neon lane adapter](neon.md) in every full panel
+and delta pass. Its routing and exact-revision rules take precedence over model
+defaults and formatter shortcuts below. Foreground Astra owns finding
+verification, repairs and convergence. No other command inherits this override.
 
 ---
 
@@ -188,8 +194,8 @@ Verify prerequisites before doing anything:
    ```
    If dirty, tell the user and stop.
 
-Delta re-reviews use native Pi `openai-codex/gpt-6.3-astra`. Do not probe or
-launch external model CLIs, subscription wrappers or other providers.
+Build every independent pass with `pass.mjs` as described in [neon.md](neon.md).
+Never dispatch the unwrapped templates or launch external model CLIs.
 
 ## 2. Resolve scope & prepare workspace
 
@@ -364,7 +370,8 @@ read-only, apply valid repairs centrally under the existing fix authority, and
 re-review the updated set until complete. No extra opt-in or prose draft is
 required. Unread Markdown prevents a clean completion claim.
 
-Use review-core's model assignments for the full panel.
+Use review-core's full panel scope with Neon independent lanes and Astra
+verification.
 
 Run the shared engine in `../review-core/SKILL.md` (steps 1–7: scope → shared
 rules → reviewer assignments → the `review-panel` Workflow → after-workflow
@@ -573,16 +580,8 @@ even when the code delta is small. Re-bind the review to current saved bytes.
 This prose lane need not rerun unrelated code reviewers, but cannot be omitted
 from a clean result.
 
-**Formatter-only skip (non-Markdown).** If the only thing that changed since the
-last reviewed state is the output of a deterministic formatter/hook
-(`cargo fmt`, `deno fmt`, `prettier`, `yamlfmt`, `nixfmt`) and that formatter
-now passes, **do not spawn a review pass over it** — formatter output cannot
-introduce a review-worthy finding. Confirm the delta matches what re-running the
-formatter produces; if any hand-written line changed, fall through to the normal
-modes. Treat a pure-formatter delta as verified by construction and skip to
-convergence. If Markdown changed, run the Markdown re-review above instead; do
-not carry an old prose hash or cross-document verdict forward as if it covered
-the new text.
+**Formatter-only changes.** Review the changed bytes in a fresh delta pass. If
+Markdown changed, include the Markdown re-review above.
 
 **Escalate to a full panel pass** (re-run the review engine — review-core steps
 1–7 — with the updated full diff, using review-core’s risk-based assignments and
@@ -595,24 +594,22 @@ inline workflow from step 4) when any of:
   the cost here even for a small delta.
 
 **Otherwise run delta mode** — the default and fast path. One small workflow: a
-fix-verifier per fixed finding plus one independent native broad sweep of the
-fix delta. Pass `args`:
+fix-verifier per fixed finding plus one independent Neon broad sweep of the fix
+delta. Pass `args`:
 `{fixedFindings: <findings fixed this loop so far>, deltaDiffPath,
 fullDiffPath, repoRoot, docsPaths, reviewSource, tierModels, markdownFiles,
 markdownPromptPath}`.
 Always supply `markdownFiles` from the scoped manifest, including an explicit
 empty array when none exist. For a nonempty list, supply an existing Markdown
 prompt using power-unslop's whole-set contract. Never infer that a missing
-Markdown result means there were no Markdown files. `tierModels` is retained for
-compatibility; both fields name `openai-codex/gpt-6.3-astra`, and the workflow
-pins that model rather than selecting by provider or tier. `reviewSource` must
-contain `mode` (`single` or `stack`), `branch`, `parentSha`, `headSha`,
-`sourceRoot`, and `ownedDeltaPath`, all resolved from step 2. In stack mode
-`sourceRoot` is the exported committed branch source, never the combined
-workspace; in single mode it is the current source root. Both modes name the
-exact owned delta artifact. Missing scope is blocked, not a clean review. Reuse
-the returned `scriptPath` only with refreshed scope and artifact inputs on later
-passes.
+Markdown result means there were no Markdown files. `tierModels` is ignored for
+Neon assignments. `reviewSource` must contain `mode` (`single` or `stack`),
+`branch`, `parentSha`, `headSha`, `sourceRoot`, and `ownedDeltaPath`, all
+resolved from step 2. In stack mode `sourceRoot` is the exported committed
+branch source, never the combined workspace; in single mode it is the current
+source root. Both modes name the exact owned delta artifact. Missing scope is
+blocked, not a clean review. Reuse the returned `scriptPath` only with refreshed
+scope and artifact inputs on later passes.
 
 ```javascript
 const meta = {
@@ -694,8 +691,7 @@ const {
   markdownFiles,
   markdownPromptPath,
 } = parsedArgs;
-// All native lanes use the current authenticated model.
-const lightModel = "openai-codex/gpt-6.3-astra";
+// The pass builder supplies the classified lane runner.
 const scopeFields = [
   "branch",
   "parentSha",
@@ -742,7 +738,7 @@ const MARKDOWN_SCHEMA = {
 
 const [verifications, sweep, markdown] = await parallel([
   () =>
-    parallel(fixedFindings.map((finding) => () =>
+    parallel(fixedFindings.map((finding, index) => () =>
       agent(
         sourceContext +
           `A code review flagged this finding and a fix was applied:\n` +
@@ -757,9 +753,8 @@ const [verifications, sweep, markdown] = await parallel([
           `directly adjacent to the fix.`,
         {
           cwd: repoRoot,
-          label: `verify-fix:${finding.title}`,
+          label: `verify-fix:${index}`,
           phase: "Verify fixes",
-          model: lightModel,
           schema: VERIFY_FIX_SCHEMA,
         },
       ).then((result) => result && ({ finding, ...result }))
@@ -781,7 +776,6 @@ const [verifications, sweep, markdown] = await parallel([
         cwd: repoRoot,
         label: "delta-sweep",
         phase: "Sweep",
-        model: lightModel,
         schema: SWEEP_SCHEMA,
       },
     ),
@@ -800,7 +794,6 @@ const [verifications, sweep, markdown] = await parallel([
           cwd: repoRoot,
           label: "markdown-consistency",
           phase: "Sweep",
-          model: lightModel,
           tools: ["read"],
           schema: MARKDOWN_SCHEMA,
         },
@@ -853,10 +846,10 @@ this iteration **escalated to a full panel** (slow), start the project's check
 command in the background as you fire the panel — they read the same working
 tree and don't interact — then gate convergence on both: panel clean **and** the
 check command green with no changes → converged; panel clean **and** the check
-command made only formatter changes → apply the formatter-only skip; panel not
-clean → discard the in-flight check result (it reruns at the next convergence).
-Never overlap the check command with a cheap delta pass — the wasted runs aren't
-worth it. (Skip entirely if the project declared no check command.)
+command changed the reviewed bytes: review the new revision; panel not clean →
+discard the in-flight check result (it reruns at the next convergence). Never
+overlap the check command with a cheap delta pass — the wasted runs aren't worth
+it. (Skip entirely if the project declared no check command.)
 
 ### Interpret the result
 
@@ -1077,9 +1070,8 @@ does not impose an end-only publication gate.
 10. Cap at 4 review passes (full or delta). Convergence requires a clean pass —
     never end on a fix. Stop and ask the user if you don't converge.
 11. The review pass runs as a single `Workflow` invocation (review-core), using
-    read-only native lanes and the model assignments above. Do not launch
-    external model CLIs. Verification and synthesis happen inside the workflow,
-    never in the main session.
+    read-only Neon criticism. Foreground Astra adjudicates every finding after
+    workflow verification and synthesis.
 12. Delta mode is only valid when the fix delta is small (~200 lines) and
     confined to files implicated by fixed findings — otherwise escalate to a
     full panel pass.
