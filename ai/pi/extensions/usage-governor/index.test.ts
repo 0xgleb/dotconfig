@@ -27,12 +27,18 @@ const fixture = async () => {
   const listeners = new Map<string, (data: unknown) => void>()
   const hooks = new Map<string, unknown>()
   const switches: string[] = []
+  const thinkingLevels: string[] = []
+  let currentThinking = "low"
   const pi = {
     setModel: async model => {
       switches.push(model.provider)
       return true
     },
-    setThinkingLevel: () => {},
+    getThinkingLevel: () => currentThinking,
+    setThinkingLevel: level => {
+      currentThinking = level
+      thinkingLevels.push(level)
+    },
     on: (name: string, handler: unknown) => {
       hooks.set(name, handler)
       return () => {
@@ -59,6 +65,7 @@ const fixture = async () => {
     | "registerCommand"
     | "appendEntry"
     | "setModel"
+    | "getThinkingLevel"
     | "setThinkingLevel"
   >
   factory(pi)
@@ -370,4 +377,80 @@ test("all turns restore the session-selected subscription model without claiming
     /restorePreferredModel[\s\S]*?switchModel\(preferred, preferredModel\.thinking \?\? "high"\)/,
   )
   assert.match(source, /pi\.appendEntry\(STATE_ENTRY, selected\)/)
+})
+
+test("gemini-4-neon defaults to medium thinking and preserves manual thinking across reload", async () => {
+  const support: unknown = await import(
+    new URL("../../../test/pi-host-test-support.mjs", import.meta.url).href
+  )
+  assert.ok(
+    typeof support === "object" &&
+      support !== null &&
+      "loadHostExtension" in support &&
+      typeof support.loadHostExtension === "function",
+  )
+  const factory: unknown = await support.loadHostExtension(
+    fileURLToPath(new URL("./index.ts", import.meta.url)),
+  )
+  assert.ok(typeof factory === "function")
+
+  const hooks = new Map<string, (...args: unknown[]) => unknown>()
+  let thinking = "low"
+  const pi = {
+    setModel: async () => true,
+    getThinkingLevel: () => thinking,
+    setThinkingLevel: (level: string) => {
+      thinking = level
+    },
+    on: (name: string, handler: (...args: unknown[]) => unknown) => {
+      hooks.set(name, handler)
+      return () => hooks.delete(name)
+    },
+    events: { on: () => () => {}, emit: () => {} },
+    registerTool: () => {},
+    registerCommand: () => {},
+    appendEntry: () => {},
+  }
+  factory(pi)
+  const onStart = hooks.get("session_start")
+  assert.ok(onStart)
+
+  // Fresh gemini-4-neon on any provider defaults to medium.
+  onStart(
+    {},
+    {
+      model: { provider: "google-ai-ultra", id: "gemini-4-neon" },
+      thinkingLevel: "low",
+      modelRegistry: { find: () => undefined },
+      sessionManager: { getBranch: () => [] },
+      ui: { setStatus: () => {}, setWidget: () => {} },
+    },
+  )
+  assert.equal(thinking, "medium")
+
+  // Reloading antigravity/gemini-4-neon preserves a saved manual thinking level.
+  thinking = "low"
+  onStart(
+    {},
+    {
+      model: { provider: "antigravity", id: "gemini-4-neon" },
+      thinkingLevel: "low",
+      modelRegistry: { find: () => undefined },
+      sessionManager: {
+        getBranch: () => [
+          {
+            type: "custom",
+            customType: "usage-governor.preferred-model",
+            data: {
+              provider: "antigravity",
+              id: "gemini-4-neon",
+              thinking: "high",
+            },
+          },
+        ],
+      },
+      ui: { setStatus: () => {}, setWidget: () => {} },
+    },
+  )
+  assert.equal(thinking, "high")
 })

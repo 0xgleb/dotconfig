@@ -774,20 +774,45 @@ const usageGovernor = (pi: ExtensionAPI): void => {
   pi.on("session_start", (_event, ctx) => {
     throttleLifecycleEpoch += 1
     // A resumed conversation can carry a native preference from before --agy.
-    // Keep the launch selection in memory without replacing that native default.
-    preferredModel =
-      ctx.model?.provider === "antigravity"
-        ? {
-            provider: ctx.model.provider,
-            id: ctx.model.id,
-            thinking: ctx.thinkingLevel ?? pi.getThinkingLevel(),
-          }
-        : restoredModel(ctx)
-    if (!preferredModel && ctx.model)
-      rememberModel(
-        { provider: ctx.model.provider, id: ctx.model.id },
-        ctx.thinkingLevel,
-      )
+    // Keep the launch selection in memory without replacing that native default,
+    // while preserving any saved thinking level for the same model and
+    // defaulting gemini-4-neon to medium across all providers.
+    const restored = restoredModel(ctx)
+    const isNeon = ctx.model?.id === "gemini-4-neon"
+    if (ctx.model?.provider === "antigravity") {
+      const savedThinking =
+        restored?.provider === ctx.model.provider &&
+        restored.id === ctx.model.id
+          ? restored.thinking
+          : undefined
+      preferredModel = {
+        provider: ctx.model.provider,
+        id: ctx.model.id,
+        thinking:
+          savedThinking ??
+          (isNeon ? "medium" : (ctx.thinkingLevel ?? pi.getThinkingLevel())),
+      }
+      if (
+        preferredModel.thinking &&
+        pi.getThinkingLevel() !== preferredModel.thinking
+      ) {
+        pi.setThinkingLevel(preferredModel.thinking)
+      }
+    } else {
+      preferredModel = restored
+      if (!preferredModel && ctx.model) {
+        const thinking = isNeon
+          ? "medium"
+          : (ctx.thinkingLevel ?? pi.getThinkingLevel())
+        rememberModel(
+          { provider: ctx.model.provider, id: ctx.model.id },
+          thinking,
+        )
+        if (pi.getThinkingLevel() !== thinking) {
+          pi.setThinkingLevel(thinking)
+        }
+      }
+    }
 
     if (throttleTimer) clearInterval(throttleTimer)
     throttleControl = undefined
