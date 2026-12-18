@@ -15,6 +15,9 @@ let
   skills = config.lib.file.mkOutOfStoreSymlink "${aiDir}/skills";
 
   globalInstructions = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.config/GLOBAL_AGENTS.md";
+  agyGlobalInstructionsPlugin = pkgs.runCommand "agy-global-instructions-plugin" { } ''
+    ${lib.getExe pkgs.nodejs} ${./ai/agy/split-global-instructions.mjs} ${./GLOBAL_AGENTS.md} "$out"
+  '';
   isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
   aiDir = "${config.home.homeDirectory}/.config/ai";
   cursorDir = "${config.home.homeDirectory}/.cursor";
@@ -333,8 +336,8 @@ in
       ".cursor/AGENTS.md".force = true;
       ".cursor/CLAUDE.md".source = globalInstructions;
       ".cursor/CLAUDE.md".force = true;
-      ".gemini/config/AGENTS.md".source = globalInstructions;
-      ".gemini/config/AGENTS.md".force = true;
+      ".gemini/config/plugins/global-instructions".source = agyGlobalInstructionsPlugin;
+      ".gemini/config/plugins/global-instructions".force = true;
       ".pi/agent/AGENTS.md".source = globalInstructions;
       ".pi/agent/AGENTS.md".force = true;
       ".config/ai/pi/workspaces/manager/.pi/settings.json".source =
