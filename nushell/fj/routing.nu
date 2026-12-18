@@ -358,12 +358,17 @@ export def --wrapped clanker-route [
     let models = (
       $forwarded | enumerate | where {|arg| $arg.item =~ '^--model(=|$)' }
     )
+    let has_thinking = (
+      $forwarded | any {|arg| $arg =~ '^--thinking(=|$)' }
+    )
     if ($models | is-empty) {
+      let thinking = if $has_thinking { [] } else { ["--thinking", "medium"] }
       return {
         tool: "pi"
         args: [
           "--model"
           "antigravity/gemini-4-neon"
+          ...$thinking
           ...$resume
           ...$forwarded
         ]
