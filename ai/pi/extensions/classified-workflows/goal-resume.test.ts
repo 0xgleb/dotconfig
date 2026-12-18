@@ -61,7 +61,6 @@ test("registered goal hooks consume only matching interactive replies once", asy
   }
   workflows(
     pi as unknown as ExtensionAPI,
-    guard => t.after(() => guard.dispose()),
     async (_goal, _history, _ctx, _owner, reply) => {
       replies.push(reply?.text ?? "automatic")
       return {

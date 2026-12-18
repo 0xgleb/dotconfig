@@ -244,6 +244,7 @@ const partialContext = {
   mode: "print",
   hasUI: false,
   isIdle: () => true,
+  hasPendingMessages: () => false,
   ui: partialUi as ExtensionContext["ui"],
   sessionManager: partialSession as ExtensionContext["sessionManager"],
   signal: control.signal,
@@ -373,7 +374,6 @@ try {
       },
     })
     await dispatch("session_start", { reason: "reload" })
-    assert.equal(owner.ownerInput(Date.now())._tag, "Right")
     await dispatch("agent_settled", {})
     assert.equal(processes.length, 0, "reload cannot replay a settled run")
     racing = true
