@@ -37,3 +37,38 @@ test("no retry on quota, no approval after cancellation", async () => {
     assert.fail("dispatched after cancellation"),
   )
 })
+
+test("oversized review request stays under ACP single-step limit without truncating subject or command context", async () => {
+  const signal = new AbortController().signal
+  const bigInstructions = "X".repeat(55_000)
+  const bigSkills = "Y".repeat(25_000)
+  const commandContext =
+    'VERIFIED RUNTIME COMMAND PROJECT CONTEXT:\n{"cwd":"/repo","git":"gitbutler"}'
+  const subject =
+    'UNTRUSTED SUBJECT:\n{"toolName":"bash","input":{"command":"but branch delete feat/x --force"}}'
+  const hugeEvidence = [
+    "BOUNDARY: action",
+    "VISIBLE INTENT AND ACTIVE WORK:\n- Clean up branch",
+    `LOADED PROJECT INSTRUCTIONS:\n${bigInstructions}`,
+    commandContext,
+    `VERIFIED ACTIVE SKILL PROCEDURES:\n${bigSkills}`,
+    subject,
+  ].join("\n\n")
+
+  let sent = ""
+  const result = await runAgyDecision(
+    ["--system-prompt", "policy", hugeEvidence],
+    signal,
+    async brief => {
+      sent = brief
+      return { status: "completed", output: "{}", usageTokens: 10 }
+    },
+  )
+  assert.equal(result.exitCode, 0)
+  assert.ok(
+    Buffer.byteLength(sent, "utf8") <= 58_000,
+    `brief exceeded 58KB: ${Buffer.byteLength(sent, "utf8")}`,
+  )
+  assert.ok(sent.includes(commandContext), "missing command context")
+  assert.ok(sent.includes(subject), "missing UNTRUSTED SUBJECT")
+})
