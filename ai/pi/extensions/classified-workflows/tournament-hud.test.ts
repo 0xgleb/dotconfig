@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { visibleWidth } from "@earendil-works/pi-tui"
-import { activeWorkflowHudLines } from "./workflow-hud.ts"
+import { activeWorkflowHudLines, WorkflowHudComponent } from "./workflow-hud.ts"
 
 test("a tournament shows one enclosed progress summary instead of every proposal", () => {
   const rows = activeWorkflowHudLines(
@@ -83,4 +83,31 @@ test("split panes separate failed tournament calls from ordinary workflow detail
     assert.match(text, /task +Check diff/)
     assert.match(rows.at(-1) ?? "", /^\s*\u2570\u2500+\u256f\s*$/)
   }
+})
+
+test("WorkflowHudComponent styles the tournament bottom border with borderAccent", () => {
+  const theme = {
+    fg: (role: string, text: string) => `<${role}>${text}</${role}>`,
+    bold: (text: string) => `<b>${text}</b>`,
+  }
+  const hud = new WorkflowHudComponent(
+    () => [
+      {
+        id: "wf-1",
+        label: "Tournament: judge run1",
+        status: "running",
+        phase: "R1 Neon: 1 judged, 1 advanced",
+        elapsed: "1s",
+        limits: "2 matches",
+        children: [],
+      },
+    ],
+    theme as never,
+  )
+  const rendered = hud.render(60)
+  const bottom = rendered.at(-1) ?? ""
+  assert.match(
+    bottom,
+    /^<borderAccent>\s*\u2570\u2500+\u256f\s*<\/borderAccent>$/,
+  )
 })

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -35,7 +37,7 @@ test("classified returns survive interruption without overwrites or preview trun
   const request = { task: "Reference example: compare" }
   const controller = new AbortController()
   const signal = controller.signal
-  assert.deepEqual(await runner(request, signal), reply)
+  assert.deepEqual(await runner(request, signal, 1000), reply)
   controller.abort()
   const path = join(directory, "return-example.json")
   const saved = JSON.parse(readFileSync(path, "utf8"))
@@ -51,7 +53,7 @@ test("classified returns survive interruption without overwrites or preview trun
     },
   )
   assert.equal(
-    (await restarted(request, new AbortController().signal)).status,
+    (await restarted(request, new AbortController().signal, 1000)).status,
     "blocked",
   )
   assert.equal(calls, 1)
@@ -62,7 +64,7 @@ test("classified returns survive interruption without overwrites or preview trun
         root,
         [],
         async () => reply,
-      )(request, signal)
+      )(request, signal, 1000)
     ).status,
     "blocked",
   )
@@ -75,7 +77,7 @@ test("classified returns survive interruption without overwrites or preview trun
         root,
         [link],
         async () => reply,
-      )(request, signal)
+      )(request, signal, 1000)
     ).status,
     "blocked",
   )
@@ -89,11 +91,34 @@ test("classified returns survive interruption without overwrites or preview trun
   const linkedRunner = retainTournamentReturns(
     "Tournament: generate run2",
     linkedRoot,
-    [linkedDirectory],
+    [realpathSync(linkedDirectory)],
     async () => reply,
   )
   assert.deepEqual(
-    await linkedRunner(request, new AbortController().signal),
+    await linkedRunner(request, new AbortController().signal, 1000),
     reply,
+  )
+  assert.deepEqual(readdirSync(linkedDirectory), ["return-example.json"])
+
+  const failedRunner = retainTournamentReturns(
+    "Tournament: judge run2",
+    linkedRoot,
+    [realpathSync(linkedDirectory)],
+    async () => ({
+      status: "failed",
+      output: "",
+      reason: "reviewer_error: source unavailable",
+      usageTokens: 4,
+    }),
+  )
+  const failed = await failedRunner(
+    { task: "Reference failed-job: compare" },
+    new AbortController().signal,
+    1000,
+  )
+  assert.equal(failed.status, "failed")
+  assert.equal(
+    existsSync(join(linkedDirectory, "return-failed-job.json")),
+    false,
   )
 })

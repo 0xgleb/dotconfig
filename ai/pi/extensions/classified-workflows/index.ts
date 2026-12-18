@@ -1538,23 +1538,23 @@ const classifiedWorkflows = (
       parentEvidence,
       { background: true, workflowId: id },
     )
-    const runAgent = auditedAgentRunner(
-      retainTournamentReturns(
-        label,
-        ctx.cwd,
-        artifactPaths(artifactProvenance),
+    const runAgent = retainTournamentReturns(
+      label,
+      ctx.cwd,
+      artifactPaths(artifactProvenance),
+      auditedAgentRunner(
         classifiedRunAgent,
+        childAudits,
+        sanitizeProcessDiagnostic,
+        event => {
+          observeLiveWorkflowChild(workflow.liveProgress, event)
+          workflow.progress = liveWorkflowProgressText(
+            workflow.liveProgress,
+            limits.maxAgents,
+          )
+          renderWorkflowPanel(ctx)
+        },
       ),
-      childAudits,
-      sanitizeProcessDiagnostic,
-      event => {
-        observeLiveWorkflowChild(workflow.liveProgress, event)
-        workflow.progress = liveWorkflowProgressText(
-          workflow.liveProgress,
-          limits.maxAgents,
-        )
-        renderWorkflowPanel(ctx)
-      },
     )
 
     void runWorkflowScript(
@@ -3317,21 +3317,27 @@ const classifiedWorkflows = (
         skillProcedures,
         parentEvidence,
       )
-      const runAgent = auditedAgentRunner(
-        classifiedRunAgent,
-        childAudits,
-        sanitizeProcessDiagnostic,
-        event => {
-          observeLiveWorkflowChild(liveProgress, event)
-          const progress = liveWorkflowProgressText(
-            liveProgress,
-            limits.maxAgents,
-          )
-          reportProgress(progress, {
-            child: event.kind === "finished" ? event.audit.index : event.index,
-            progress,
-          })
-        },
+      const runAgent = retainTournamentReturns(
+        auditLabel,
+        ctx.cwd,
+        artifactPaths(artifactProvenance),
+        auditedAgentRunner(
+          classifiedRunAgent,
+          childAudits,
+          sanitizeProcessDiagnostic,
+          event => {
+            observeLiveWorkflowChild(liveProgress, event)
+            const progress = liveWorkflowProgressText(
+              liveProgress,
+              limits.maxAgents,
+            )
+            reportProgress(progress, {
+              child:
+                event.kind === "finished" ? event.audit.index : event.index,
+              progress,
+            })
+          },
+        ),
       )
 
       let requestDetach = (): void => {}

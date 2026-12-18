@@ -20,10 +20,11 @@ is unavailable. Verify the active classified workflow supports explicit AGY
 dispatch before sending a brief; older versions can ignore the backend. Never
 substitute another backend after a failure.
 
-From the repository root, create `.tmp/tournament-<run>` with
-`artifact_provenance create_directory`. Use a unique alphanumeric run ID of up
-to 48 characters. Save an immutable `config.json` and a working `run.json`
-initialized like this:
+From the active session workspace root (`ctx.cwd`), create
+`.tmp/tournament-<run>` with `artifact_provenance create_directory`. Use a
+unique alphanumeric run ID of up to 48 characters. Save the frozen `config`
+object in an immutable `config.json` and initialize a working `run.json` like
+this:
 
 ```json
 {
@@ -92,7 +93,6 @@ return parallel(jobs.map(({ id, tag, brief }) => async () => {
     const reply = route === "agy"
       ? await agent(prompt, { backend: "agy", cwd })
       : await agent(prompt, {
-        model: "openai-codex/gpt-6.3-astra",
         tools: ["read"],
         cwd,
       });
@@ -103,15 +103,23 @@ return parallel(jobs.map(({ id, tag, brief }) => async () => {
 }));
 ```
 
+Verify the active `classified-workflows` runner explicitly supports
+`backend: "agy"` (requires #496) before dispatching `route === "agy"`; runners
+without AGY support ignore unknown `backend` options and fall back to Pi. For
+`route === "astra"`, omit `model` to use the runner's configured latest-series
+tier default (or pass an explicitly configured tier model from
+`model-tiers.ts`).
+
 ## Advance in the foreground
 
-Before dispatch, save the ordered string IDs and briefs for this batch. Record
-its workflow ID separately. Save the full classified result array from
-`/workflows result` before starting another batch. Pass JSON with `ids` from the
-saved batch and `results` from that array on stdin to
-`node <skill-directory>/bracket.mjs --recover`. Save its full output in a new
-batch artifact. Stop on duplicate or unexpected IDs. Only `complete` entries may
-proceed to proposal or verdict validation.
+Before dispatch, save the ordered string `ids`, opaque `tags` and `briefs` for
+this batch. Record its workflow ID separately. Capture the full classified
+result array from the background workflow completion message (or assemble it
+from the persisted `.tmp/tournament-<run>/return-<tag>.json` files) before
+starting another batch. Pass JSON with `ids` from the saved batch and `results`
+from that array on stdin to `node <skill-directory>/bracket.mjs --recover`. Save
+its full output in a new batch artifact. Stop on duplicate or unexpected IDs.
+Only `complete` entries may proceed to proposal or verdict validation.
 
 On interruption, preserve existing artifacts. For each saved job, use its
 `return-<tag>.json` payload as `reply` with the original `id`. Prefer this
@@ -134,7 +142,8 @@ the exact unchanged winner with the combined text. Save its independent
 `decision` as `{"advance":"winner","rationale":"..."}` or use `"combined"`.
 Retain both texts and the rationale. Never ask the user to adjudicate a match. A
 `bye` advances unchanged without a judgment or decision. Finish every choice
-before starting the next round. Record judged and advanced counts separately.
+before starting the next round. Report judged and advanced counts separately in
+progress updates.
 
 At completion verify both counts equal the entrant count minus one. Present the
 full winning proposal and decisive tradeoffs in conversation, with a reference

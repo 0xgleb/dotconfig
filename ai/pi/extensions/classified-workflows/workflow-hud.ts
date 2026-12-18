@@ -117,6 +117,8 @@ export const activeWorkflowHudLines = (
 }
 
 const colorWorkflowRow = (line: string, theme: Theme): string => {
+  if (line.includes("╰") && line.includes("╯"))
+    return theme.fg("borderAccent", line)
   const firstBorder = line.indexOf("│")
   const lastBorder = line.lastIndexOf("│")
   if (firstBorder < 0 || lastBorder <= firstBorder)

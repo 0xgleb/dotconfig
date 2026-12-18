@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises"
 import { json } from "node:stream/consumers"
 
 const text = value => typeof value === "string" && value.trim().length > 0
+
 const record = value =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
