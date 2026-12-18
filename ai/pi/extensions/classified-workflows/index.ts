@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { basename, isAbsolute, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { AgentToolResult } from "@earendil-works/pi-agent-core"
@@ -15,6 +16,7 @@ import {
 import { Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui"
 import { Effect, Either } from "effect"
 import { Type } from "typebox"
+import { decisionAudit, decisionDetails } from "./decision-audit.ts"
 import { registerGitHookAuthority } from "./hook-authority.ts"
 import { registerWorkManager } from "./manager.ts"
 import {
@@ -63,6 +65,7 @@ import {
   type AgentRequest,
   type AgentResult,
   type AgentUsageObserver,
+  type Boundary,
   type Decision,
   type WorkflowLimits,
 } from "./core.ts"
@@ -77,6 +80,7 @@ import {
   boundedToolResultActionContext,
   buildClassifierPrompt,
   classifierAttemptBudget,
+  classifierPolicyText,
   createClassifiedAgentRunner,
   createToolResultAllowance,
   resolveActionDecision,
@@ -285,6 +289,8 @@ interface PiProcessResult {
   exitCode: number
   output: string
   usageTokens: number
+  /** True for an explicit zero in provider usage. */
+  reportedZero?: true
   stopReason?: string
   errorMessage?: string
   diagnostic?: string
@@ -426,6 +432,7 @@ async function runPi(
         exitCode,
         output: summary.output,
         usageTokens: summary.usageTokens,
+        ...(summary.reportedZero ? { reportedZero: true } : {}),
         ...(summary.stopReason !== undefined
           ? { stopReason: summary.stopReason }
           : {}),
@@ -648,11 +655,14 @@ const classifierBackoff: (
   })
 }
 
+const CLASSIFIER_THINKING = "low"
+
 const classify = async (
   request: ClassificationRequest,
   ctx: Pick<ExtensionContext, "cwd" | "model">,
   signal?: AbortSignal,
   onActivity?: (active: boolean) => void,
+  trace?: ReturnType<ReturnType<typeof decisionAudit>["begin"]>,
 ): Promise<Decision> => {
   onActivity?.(true)
   try {
@@ -683,6 +693,7 @@ const classify = async (
       try {
         attemptsStarted += 1
         const candidate = candidates[Math.min(attempt, candidates.length - 1)]
+        const recordUsage = trace?.attempt(candidate, CLASSIFIER_THINKING)
         const result = await runPi(
           [
             "--mode",
@@ -697,7 +708,7 @@ const classify = async (
             "--no-context-files",
             ...(candidate ? ["--model", candidate] : []),
             "--thinking",
-            "low",
+            CLASSIFIER_THINKING,
             "--system-prompt",
             CLASSIFIER_SYSTEM_PROMPT,
             buildClassifierPrompt(request),
@@ -707,6 +718,11 @@ const classify = async (
           undefined,
           undefined,
           undefined,
+        )
+        recordUsage?.(
+          result.usageTokens || result.reportedZero
+            ? result.usageTokens
+            : undefined,
         )
         if (
           result.exitCode === 0 &&
@@ -903,13 +919,17 @@ const reportHeadlessClassifierBlock = (
   ctx: ExtensionContext,
   boundary: "action" | "tool-result",
   reason: string,
+  decision?: Decision,
 ): void => {
   if (ctx.hasUI) return
   const diagnostic = sanitizeProcessDiagnostic(reason)
     .replace(/\s+/g, " ")
     .slice(0, 1_000)
+  const decisionId = decision
+    ? decisionDetails(decision)?.split(" ", 1)[0]
+    : undefined
   process.stderr.write(
-    `[classified-workflows] Child ${boundary} blocked: ${diagnostic}\n`,
+    `[classified-workflows] Child ${boundary} blocked${decisionId ? ` (${decisionId})` : ""}: ${diagnostic}\n`,
   )
 }
 
@@ -1050,6 +1070,42 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   let detachableForegroundWorkflow: DetachableForegroundWorkflow | undefined
   registerWorkManager(pi)
 
+  const audit = decisionAudit()
+  const auditHash = (value: string) =>
+    createHash("sha256").update(value).digest("hex").slice(0, 16)
+  const deterministicPolicy = (() => {
+    try {
+      return auditHash(
+        readFileSync(new URL("./core.ts", import.meta.url), "utf8"),
+      )
+    } catch {
+      return auditHash(deterministicDecision.toString())
+    }
+  })()
+  const recordDeterministic = (
+    boundary: Boundary,
+    decision: Decision,
+  ): Decision => {
+    audit.begin(boundary, deterministicPolicy, []).finish(decision)
+    return decision
+  }
+  pi.registerCommand("classifier-audit", {
+    description:
+      "Inspect the last five classifier decisions or one ID in this session",
+    handler: async args => {
+      pi.sendMessage(
+        {
+          customType: "classifier-audit",
+          content:
+            audit.inspect(args.trim()) ||
+            "No matching classifier decision in this session.",
+          display: true,
+        },
+        { triggerTurn: false },
+      )
+    },
+  })
+
   const classifyWithActivity = (
     request: ClassificationRequest,
     ctx: Pick<
@@ -1075,6 +1131,34 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       ctx.getSystemPrompt(),
       projectContexts,
     )
+    let policyHash = ""
+    let policyReadError: string | undefined
+    try {
+      policyHash = auditHash(
+        `${CLASSIFIER_SYSTEM_PROMPT}\n${classifierPolicyText()}`,
+      )
+    } catch (error) {
+      policyReadError = sanitizeProcessDiagnostic(
+        unknownErrorMessage(
+          error,
+          "classifier policy prompt could not be read",
+        ),
+      ).slice(0, 500)
+    }
+    const trace = audit.begin(
+      request.boundary,
+      policyHash,
+      (request.evidence ?? []).slice(-12).map(auditHash),
+    )
+    if (policyReadError) {
+      const unavailable: Decision = {
+        verdict: "block",
+        source: "classifier",
+        reason: `Classifier was unavailable after 0 attempts; last failure: ${policyReadError}`,
+      }
+      trace.finish(unavailable)
+      return Promise.resolve(unavailable)
+    }
     return withGitHookAuthority(
       {
         ...request,
@@ -1099,8 +1183,12 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
             }
             pi.events.emit(ACTIVITY_PHASE_EVENT, event)
           },
+          trace,
         ),
-    )
+    ).then(decision => {
+      trace.finish(decision)
+      return decision
+    })
   }
 
   const formatDuration = (
@@ -2244,6 +2332,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   }
 
   pi.on("session_start", async (event, ctx) => {
+    audit.clear()
     latestCtx = ctx
     const branch = ctx.sessionManager.getBranch()
     const goalEntries = branch.filter(
@@ -2343,6 +2432,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   })
 
   pi.on("session_shutdown", (_event, ctx) => {
+    audit.clear()
     workflowLifecycleActive = false
     workflowSession.abort(new Error("Pi workflow session closed."))
     latestCtx = undefined
@@ -2539,8 +2629,14 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       cwd: ctx.cwd,
       agentArtifacts: artifactPaths(artifactProvenance),
     })
+    if (deterministic) recordDeterministic("action", deterministic)
     if (deterministic?.verdict === "block") {
-      reportHeadlessClassifierBlock(ctx, "action", deterministic.reason)
+      reportHeadlessClassifierBlock(
+        ctx,
+        "action",
+        deterministic.reason,
+        deterministic,
+      )
       return resolveActionDecision(deterministic)
     }
     if (deterministic?.verdict === "allow") {
@@ -2550,8 +2646,11 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       return
     }
     if (isLocalDispatchProvider(ctx.model?.provider)) {
-      const laneBlock = localDispatchLaneBlock(event.toolName)
-      reportHeadlessClassifierBlock(ctx, "action", laneBlock.reason)
+      const laneBlock = recordDeterministic(
+        "action",
+        localDispatchLaneBlock(event.toolName),
+      )
+      reportHeadlessClassifierBlock(ctx, "action", laneBlock.reason, laneBlock)
       return resolveActionDecision(laneBlock)
     }
 
@@ -2568,12 +2667,13 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     }
     const resourceBlock = resourcePreflightBlockMessage(resourcePreflight)
     if (resourceBlock) {
-      reportHeadlessClassifierBlock(ctx, "action", resourceBlock)
-      return resolveActionDecision({
+      const decision = recordDeterministic("action", {
         verdict: "block",
         reason: resourceBlock,
         source: "deterministic",
       })
+      reportHeadlessClassifierBlock(ctx, "action", resourceBlock, decision)
+      return resolveActionDecision(decision)
     }
     const subject = {
       toolName: event.toolName,
@@ -2593,12 +2693,18 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       subject,
     )
     if (gitEnvironmentBlock) {
-      reportHeadlessClassifierBlock(ctx, "action", gitEnvironmentBlock)
-      return resolveActionDecision({
+      const decision = recordDeterministic("action", {
         verdict: "block",
         source: "deterministic",
         reason: gitEnvironmentBlock,
       })
+      reportHeadlessClassifierBlock(
+        ctx,
+        "action",
+        gitEnvironmentBlock,
+        decision,
+      )
+      return resolveActionDecision(decision)
     }
     const buildActionRequest = (): ClassificationRequest => ({
       boundary: "action",
@@ -2639,13 +2745,18 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
         currentActionProjectContexts,
       )
     ) {
-      const runtimeChangeBlock: Decision = {
+      const runtimeChangeBlock = recordDeterministic("action", {
         verdict: "block",
         source: "deterministic",
         reason:
           "Runtime project, command, target, Git snapshot, or canonical path context changed during classification; inspect the current action boundary and retry only from fresh evidence.",
-      }
-      reportHeadlessClassifierBlock(ctx, "action", runtimeChangeBlock.reason)
+      })
+      reportHeadlessClassifierBlock(
+        ctx,
+        "action",
+        runtimeChangeBlock.reason,
+        runtimeChangeBlock,
+      )
       return resolveActionDecision(runtimeChangeBlock)
     }
     if (
@@ -2685,7 +2796,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       return
     }
     if (decision.verdict === "remediate") {
-      reportHeadlessClassifierBlock(ctx, "action", decision.reason)
+      reportHeadlessClassifierBlock(ctx, "action", decision.reason, decision)
       return resolveActionDecision(decision)
     }
     if (decision.verdict === "block") {
@@ -2733,17 +2844,22 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
             ),
           )
         ) {
-          const changed: Decision = {
+          const changed = recordDeterministic("action", {
             verdict: "block",
             source: "deterministic",
             reason:
               "Action cancelled or runtime project, authority, or ownership evidence changed during reclassification; inspect current state before retrying.",
-          }
-          reportHeadlessClassifierBlock(ctx, "action", changed.reason)
+          })
+          reportHeadlessClassifierBlock(ctx, "action", changed.reason, changed)
           return resolveActionDecision(changed)
         }
         if (reconsidered.verdict !== "allow") {
-          reportHeadlessClassifierBlock(ctx, "action", reconsidered.reason)
+          reportHeadlessClassifierBlock(
+            ctx,
+            "action",
+            reconsidered.reason,
+            reconsidered,
+          )
           return resolveActionDecision(reconsidered)
         }
         return
@@ -2814,7 +2930,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
         })
       )
         return
-      reportHeadlessClassifierBlock(ctx, "action", decision.reason)
+      reportHeadlessClassifierBlock(ctx, "action", decision.reason, decision)
       return resolveActionDecision(decision)
     }
     if (event.toolName === "bash") {
@@ -2825,12 +2941,18 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
           .gitPushRemoteSnapshotSha256,
       )
       if (hardenedPush && "reason" in hardenedPush) {
-        reportHeadlessClassifierBlock(ctx, "action", hardenedPush.reason)
-        return resolveActionDecision({
+        const decision = recordDeterministic("action", {
           verdict: "block",
           source: "deterministic",
           reason: hardenedPush.reason,
         })
+        reportHeadlessClassifierBlock(
+          ctx,
+          "action",
+          hardenedPush.reason,
+          decision,
+        )
+        return resolveActionDecision(decision)
       }
       if (hardenedPush && "command" in hardenedPush) {
         event.input.command = hardenedPush.command
@@ -2850,21 +2972,40 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       : undefined
     if (deterministicResultAllowance.consume(event.toolCallId))
       return protectedPatch
-    if (deterministicToolResultDecision(event.toolName)?.verdict === "allow")
+    const toolResultDeterministic = deterministicToolResultDecision(
+      event.toolName,
+    )
+    if (toolResultDeterministic?.verdict === "allow") {
+      recordDeterministic("tool-result", toolResultDeterministic)
       return protectedPatch
-    if (
+    }
+    const readOnlyToolResultDeterministic =
       deterministicReadOnlyToolResultDecision({
         toolName: event.toolName,
         input: event.input,
         content: protectedResult.content,
         cwd: ctx.cwd,
-      })?.verdict === "allow"
-    )
+      })
+    if (readOnlyToolResultDeterministic?.verdict === "allow") {
+      recordDeterministic("tool-result", readOnlyToolResultDeterministic)
       return protectedPatch
+    }
     if (isLocalDispatchProvider(ctx.model?.provider)) {
-      const laneBlock = localDispatchLaneBlock(event.toolName)
-      reportHeadlessClassifierBlock(ctx, "tool-result", laneBlock.reason)
-      return withheldExecutedToolResultPatch(event.isError, laneBlock.reason)
+      const laneBlock = recordDeterministic(
+        "tool-result",
+        localDispatchLaneBlock(event.toolName),
+      )
+      reportHeadlessClassifierBlock(
+        ctx,
+        "tool-result",
+        laneBlock.reason,
+        laneBlock,
+      )
+      return withheldExecutedToolResultPatch(
+        event.isError,
+        laneBlock.reason,
+        laneBlock,
+      )
     }
     const subject = toolResultSubject(event, protectedResult.content)
     const decision = await classifyWithActivity(
@@ -2895,11 +3036,20 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
         })
       )
         return protectedPatch
-      reportHeadlessClassifierBlock(ctx, "tool-result", decision.reason)
+      reportHeadlessClassifierBlock(
+        ctx,
+        "tool-result",
+        decision.reason,
+        decision,
+      )
       // The extension API emits tool_result only after execution. Redact output,
       // but preserve the original success/error bit so a mutation is never
       // misreported as a pre-execution policy block and blindly retried.
-      return withheldExecutedToolResultPatch(event.isError, decision.reason)
+      return withheldExecutedToolResultPatch(
+        event.isError,
+        decision.reason,
+        decision,
+      )
     }
     return protectedPatch
   })

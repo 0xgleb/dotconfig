@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+
 import test from "node:test"
 import vm from "node:vm"
 import { Effect } from "effect"
@@ -15,6 +16,39 @@ import {
 const boundedDiagnosticTail = (
   ...args: Parameters<typeof boundedDiagnosticTailEffect>
 ) => Effect.runSync(boundedDiagnosticTailEffect(...args))
+
+test("reported zero classifier usage differs from missing usage", () => {
+  const zeroTotal = summarizePiJsonLines([
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { totalTokens: 0 } },
+    }),
+  ])
+  assert.equal(Reflect.get(zeroTotal, "reportedZero"), true)
+
+  const zeroInputOutput = summarizePiJsonLines([
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { input: 0, output: 0 } },
+    }),
+  ])
+  assert.equal(Reflect.get(zeroInputOutput, "reportedZero"), true)
+
+  const mixedUsage = summarizePiJsonLines([
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { totalTokens: 0 } },
+    }),
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { totalTokens: 12 } },
+    }),
+  ])
+  assert.equal(mixedUsage.usageTokens, 12)
+  assert.equal(Reflect.get(mixedUsage, "reportedZero"), undefined)
+
+  assert.equal(Reflect.get(summarizePiJsonLines([]), "reportedZero"), undefined)
+})
 
 test("JSON event summaries use the last assistant text and aggregate usage", () => {
   const summary = summarizePiJsonLines([

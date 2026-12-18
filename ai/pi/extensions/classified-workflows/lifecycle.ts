@@ -1,3 +1,4 @@
+import { decisionDetails } from "./decision-audit.ts"
 import { readPromptFile } from "../shared/prompt-text.ts"
 import { createHash } from "node:crypto"
 import type {
@@ -172,21 +173,25 @@ export function formatDecisionReason(decision: Decision): string {
       : decision.verdict === "remediate"
         ? "Classifier remediation required"
         : "Auto-classifier verdict"
+  const metadata = decisionDetails(decision)
+  const audit = metadata ? `\n\nDecision: ${metadata}` : ""
   if (decision.verdict === "allow" || !decision.rejection)
-    return `${label}: ${decision.reason}`
+    return `${label}: ${decision.reason}${audit}`
   const detail = decision.rejection
   const gap = {
     evidence: "Missing evidence",
     permission: "Permission needed",
     prohibition: "Restriction",
   }[detail.category]
-  return [
-    `${label}: ${detail.action}: ${decision.reason}`,
-    `${gap}: ${detail.missing}`,
-    `Next step: ${detail.resolution}`,
-    `Rule: ${detail.rule}`,
-    ...detail.evidence.map(fact => `Known: ${fact}`),
-  ].join("\n\n")
+  return (
+    [
+      `${label}: ${detail.action}: ${decision.reason}`,
+      `${gap}: ${detail.missing}`,
+      `Next step: ${detail.resolution}`,
+      `Rule: ${detail.rule}`,
+      ...detail.evidence.map(fact => `Known: ${fact}`),
+    ].join("\n\n") + audit
+  )
 }
 
 export function resolveActionDecision(
@@ -229,7 +234,8 @@ export const boundedToolResultActionContext = (
 export const withheldExecutedToolResultPatch: (
   isError: boolean,
   decisionReason?: string,
-) => WithheldExecutedToolResultPatch = (isError, decisionReason) => {
+  decision?: Decision,
+) => WithheldExecutedToolResultPatch = (isError, decisionReason, decision) => {
   const classifierDiagnostic =
     decisionReason?.startsWith("Classifier was unavailable after ") === true
       ? sanitizeProcessDiagnostic(decisionReason)
@@ -237,6 +243,8 @@ export const withheldExecutedToolResultPatch: (
           .trim()
           .slice(0, 500)
       : undefined
+  const metadata = decision ? decisionDetails(decision) : undefined
+  const audit = metadata ? `\n\nDecision: ${metadata}` : ""
   return {
     content: [
       {
@@ -249,7 +257,8 @@ export const withheldExecutedToolResultPatch: (
             : "") +
           (classifierDiagnostic
             ? "Read-only work may continue without a forced re-read; before any retry or mutation, verify the exact intended state."
-            : "Do not retry or assume rollback; first verify the exact intended state through an independently authorized read-only action."),
+            : "Do not retry or assume rollback; first verify the exact intended state through an independently authorized read-only action.") +
+          audit,
       },
     ],
     details: undefined,
@@ -441,6 +450,18 @@ const classifierPolicy = readPromptFile("classifier-policy.md")
 const classifierRequestGuidance = readPromptFile(
   "classifier-request-guidance.md",
 )
+
+export function classifierPolicyText(): string {
+  return `${gitHookAuthorityGuidance}${classifierPolicy
+    .replace(
+      "{{LINKED_WORKTREE_HOOKS}}",
+      readPromptFile("classifier-enforce-linked-hooks.md"),
+    )
+    .replace(
+      "{{MAIN_WORKTREE_HOOKS}}",
+      readPromptFile("classifier-enforce-main-hooks.md"),
+    )}\n${classifierRequestGuidance}`
+}
 
 export function buildClassifierPrompt(request: ClassificationRequest): string {
   const prompt = `${classifierPolicy.replace("{{LINKED_WORKTREE_HOOKS}}", readPromptFile("classifier-enforce-linked-hooks.md")).replace("{{MAIN_WORKTREE_HOOKS}}", readPromptFile("classifier-enforce-main-hooks.md"))}

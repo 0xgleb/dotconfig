@@ -268,6 +268,15 @@ try {
 
   assert.ok(typeof factory === "function")
 
+  let inspectDecisions: ((args?: string) => Promise<void>) | undefined
+  const commands: Pick<ExtensionAPI, "registerCommand"> = pi
+  const register = commands.registerCommand
+  commands.registerCommand = (name, command) => {
+    if (name === "classifier-audit")
+      inspectDecisions = (args = "") =>
+        command.handler(args, ctx as Parameters<typeof command.handler>[1])
+    register(name, command)
+  }
   factory(pi)
 
   pi.registerTool({
@@ -341,14 +350,13 @@ try {
       typeof value.reason === "string",
   )
 
-  if (scenario === "blocked")
-    assert.deepEqual(blocked, [
-      {
-        block: true,
-        reason: "Auto-classifier verdict: classified fixture operation",
-      },
-    ])
-  else if (scenario === "exhausted" || scenario === "cancelled") {
+  if (scenario === "blocked") {
+    assert.equal(blocked.length, 1)
+    assert.match(
+      blocked[0]?.reason ?? "",
+      /^Auto-classifier verdict: classified fixture operation\n\nDecision: [\da-f-]+ · action · classifier · block/,
+    )
+  } else if (scenario === "exhausted" || scenario === "cancelled") {
     assert.equal(blocked.length, 1)
     assert.match(
       blocked[0]?.reason ?? "",
@@ -361,6 +369,57 @@ try {
         : /This operation was aborted/,
     )
   } else assert.deepEqual(blocked, [])
+
+  assert.ok(
+    inspectDecisions,
+    "the classifier must expose its local decision audit",
+  )
+  await inspectDecisions()
+  const audit = JSON.stringify(messages.at(-1))
+  assert.match(audit, /action/)
+  assert.ok(audit.includes(`attempts: ${expectedCalls}`))
+  assert.match(audit, /usage: unknown/)
+  assert.doesNotMatch(
+    audit,
+    /classified fixture operation|Run the bounded fixture operation/,
+  )
+  const lastAuditContent = () => {
+    const entry = messages.at(-1) as
+      { message?: { content?: unknown } } | undefined
+    return typeof entry?.message?.content === "string"
+      ? entry.message.content
+      : ""
+  }
+  const decisionId = lastAuditContent().split(" ", 1)[0] ?? ""
+  assert.match(decisionId, /^[\da-f-]+$/)
+  await inspectDecisions(decisionId)
+  assert.equal(lastAuditContent().split(" ", 1)[0], decisionId)
+  await inspectDecisions("unknown-decision-id")
+  assert.equal(
+    lastAuditContent(),
+    "No matching classifier decision in this session.",
+  )
+  if (scenario === "process-error") {
+    const firstArgs = processes[0]?.args
+    const lastArgs = processes.at(-1)?.args
+    assert.ok(Array.isArray(firstArgs) && Array.isArray(lastArgs))
+    assert.ok(
+      audit.includes(`1. ${firstArgs[firstArgs.indexOf("--model") + 1]}`),
+    )
+    assert.ok(
+      audit.includes(
+        `${processes.length}. ${lastArgs[lastArgs.indexOf("--model") + 1]}`,
+      ),
+    )
+  }
+  if (hooks.has("session_shutdown")) {
+    await dispatch("session_shutdown", { reason: "reload" })
+    await inspectDecisions(decisionId)
+    assert.equal(
+      lastAuditContent(),
+      "No matching classifier decision in this session.",
+    )
+  }
 } finally {
   if (hooks.has("session_shutdown"))
     await dispatch("session_shutdown", { reason: "reload" })
