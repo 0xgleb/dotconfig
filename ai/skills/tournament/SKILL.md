@@ -20,11 +20,10 @@ is unavailable. Verify the active classified workflow supports explicit AGY
 dispatch before sending a brief; older versions can ignore the backend. Never
 substitute another backend after a failure.
 
-From the active session workspace root (`ctx.cwd`), create
-`.tmp/tournament-<run>` with `artifact_provenance create_directory`. Use a
-unique alphanumeric run ID of up to 48 characters. Save the frozen `config`
-object in an immutable `config.json` and initialize a working `run.json` like
-this:
+From the repository root, create `.tmp/tournament-<run>` with
+`artifact_provenance create_directory`. Use a unique alphanumeric run ID of up
+to 48 characters. Save the frozen `config` object in an immutable `config.json`
+and initialize a working `run.json` like this:
 
 ```json
 {
@@ -93,6 +92,7 @@ return parallel(jobs.map(({ id, tag, brief }) => async () => {
     const reply = route === "agy"
       ? await agent(prompt, { backend: "agy", cwd })
       : await agent(prompt, {
+        model: "openai-codex/gpt-6.2-sol",
         tools: ["read"],
         cwd,
       });
@@ -106,9 +106,9 @@ return parallel(jobs.map(({ id, tag, brief }) => async () => {
 Verify the active `classified-workflows` runner explicitly supports
 `backend: "agy"` (requires #496) before dispatching `route === "agy"`; runners
 without AGY support ignore unknown `backend` options and fall back to Pi. For
-`route === "astra"`, omit `model` to use the runner's configured latest-series
-tier default (or pass an explicitly configured tier model from
-`model-tiers.ts`).
+`route === "astra"`, pass the active configured `openai-codex/*` tier model from
+`model-tiers.ts` explicitly; if unavailable, stop rather than falling back to
+another provider.
 
 ## Advance in the foreground
 

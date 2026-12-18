@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { retainTournamentReturns } from "./tournament-return.ts"
+import { createTournamentReturnHooks } from "./tournament-return.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { basename, isAbsolute, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -1538,23 +1538,26 @@ const classifiedWorkflows = (
       parentEvidence,
       { background: true, workflowId: id },
     )
-    const runAgent = retainTournamentReturns(
+    const tournamentHooks = createTournamentReturnHooks(
       label,
-      ctx.cwd,
+      repositoryRootForPath(ctx.cwd) ?? ctx.cwd,
       artifactPaths(artifactProvenance),
-      auditedAgentRunner(
-        classifiedRunAgent,
-        childAudits,
-        sanitizeProcessDiagnostic,
-        event => {
-          observeLiveWorkflowChild(workflow.liveProgress, event)
-          workflow.progress = liveWorkflowProgressText(
-            workflow.liveProgress,
-            limits.maxAgents,
-          )
-          renderWorkflowPanel(ctx)
-        },
-      ),
+    )
+    const runAgent = auditedAgentRunner(
+      tournamentHooks
+        ? tournamentHooks.guardRunner(classifiedRunAgent)
+        : classifiedRunAgent,
+      childAudits,
+      sanitizeProcessDiagnostic,
+      event => {
+        observeLiveWorkflowChild(workflow.liveProgress, event)
+        workflow.progress = liveWorkflowProgressText(
+          workflow.liveProgress,
+          limits.maxAgents,
+        )
+        renderWorkflowPanel(ctx)
+      },
+      tournamentHooks?.persistNormalizedResult,
     )
 
     void runWorkflowScript(
@@ -3317,27 +3320,29 @@ const classifiedWorkflows = (
         skillProcedures,
         parentEvidence,
       )
-      const runAgent = retainTournamentReturns(
+      const tournamentHooks = createTournamentReturnHooks(
         auditLabel,
-        ctx.cwd,
+        repositoryRootForPath(ctx.cwd) ?? ctx.cwd,
         artifactPaths(artifactProvenance),
-        auditedAgentRunner(
-          classifiedRunAgent,
-          childAudits,
-          sanitizeProcessDiagnostic,
-          event => {
-            observeLiveWorkflowChild(liveProgress, event)
-            const progress = liveWorkflowProgressText(
-              liveProgress,
-              limits.maxAgents,
-            )
-            reportProgress(progress, {
-              child:
-                event.kind === "finished" ? event.audit.index : event.index,
-              progress,
-            })
-          },
-        ),
+      )
+      const runAgent = auditedAgentRunner(
+        tournamentHooks
+          ? tournamentHooks.guardRunner(classifiedRunAgent)
+          : classifiedRunAgent,
+        childAudits,
+        sanitizeProcessDiagnostic,
+        event => {
+          observeLiveWorkflowChild(liveProgress, event)
+          const progress = liveWorkflowProgressText(
+            liveProgress,
+            limits.maxAgents,
+          )
+          reportProgress(progress, {
+            child: event.kind === "finished" ? event.audit.index : event.index,
+            progress,
+          })
+        },
+        tournamentHooks?.persistNormalizedResult,
       )
 
       let requestDetach = (): void => {}

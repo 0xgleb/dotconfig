@@ -12,7 +12,10 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { retainTournamentReturns } from "./tournament-return.ts"
+import {
+  createTournamentReturnHooks,
+  retainTournamentReturns,
+} from "./tournament-return.ts"
 
 test("classified returns survive interruption without overwrites or preview truncation", async t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "return-check-")))
@@ -121,4 +124,16 @@ test("classified returns survive interruption without overwrites or preview trun
     existsSync(join(linkedDirectory, "return-failed-job.json")),
     false,
   )
+
+  const hooks = createTournamentReturnHooks(
+    "Tournament: judge run2",
+    linkedRoot,
+    [realpathSync(linkedDirectory)],
+  )
+  assert.ok(hooks)
+  const blockedPersist = hooks.persistNormalizedResult(
+    { task: "Reference example: compare" },
+    reply,
+  )
+  assert.equal(blockedPersist.status, "blocked")
 })
