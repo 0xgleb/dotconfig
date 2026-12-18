@@ -1,5 +1,14 @@
 # Defensive programming
 
+## Error management
+
+For error classification, causal preservation, and diagnostics across
+boundaries, apply Data Clique's
+[Error management](~/code/dataclique/rules/defensive.md#error-management) rule.
+Read that section in `~/code/dataclique/rules/defensive.md` or the configured
+Data Clique checkout. If absent, report the missing rule before treating the
+design or review as complete.
+
 1. **The system has invariants, not just validated fields.** Derive them from
    ADRs, specs, domain types, persistence, state transitions, and user-visible
    projections.
