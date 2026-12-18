@@ -102,6 +102,37 @@ Review stacks bottom-up. Across the round, prioritize ready PRs targeting
 Re-read each dependent PR's base, head, and diff after its predecessor changes
 or merges; do not reuse stale scope.
 
+## Review depth
+
+Use risk-based review for routine PR rounds. Select coverage from the actual
+change, not its title, author, or line count:
+
+- Use one focused reviewer for mechanical changes, dependency pin alignment, and
+  ordinary prose. Financial specifications and other behavioral contracts are
+  not ordinary prose.
+- Use two complementary reviewers for normal implementation: correctness and
+  contracts; tests and failure paths. Combine applicable style, typing, and
+  language checks in those lanes rather than spawning a lane per skill.
+- Add independent specialists for material risks such as accounting, signing,
+  persistence, or migrations. Retain the full panel when scope is broad or the
+  applicable risks cannot be covered reliably by the smaller panel. Preserve
+  required Markdown coverage.
+
+Review once, then verify repairs against the delta and its affected contracts.
+Escalate if the delta changes scope or invariants, or the repair pass still
+finds substantive issues. Batch related candidates for independent verification,
+but require a verdict and evidence for each. For a complete clean pass with no
+candidates, render coverage and result directly without a synthesis agent. An
+errored or missing required lane, or missing required evidence, makes the review
+incomplete even if a lane reports no findings. Resume missing work without
+repeating successful lanes for the same inputs.
+
+Retain evidence by base, head, and the source and contracts each lane relied on.
+After a stack changes, refresh the diff and reuse only evidence whose inputs are
+unchanged; re-review changed hunks and affected contracts. Keep build, test,
+publication, and merge gates unchanged. Measure actual spend and verified
+findings before tightening budgets.
+
 ## Merge conflicts
 
 When the review authorizes fixes, resolve merge conflicts rather than leaving
