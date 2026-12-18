@@ -60,7 +60,6 @@ const contexts = {
   runtimeProjectPolicyContext: {
     sourcePath: "/fixture/review/AGENTS.md",
     policySha256: createHash("sha256").update(policyText).digest("hex"),
-    validatedChangesMustBeCommittedAndPushed: true,
     policyText,
   },
   runtimeProjectContext: project,
