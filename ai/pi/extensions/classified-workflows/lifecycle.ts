@@ -289,7 +289,10 @@ export function createClassifiedAgentRunner(
       {
         boundary: "spawn",
         intent,
-        projectInstructions,
+        projectInstructions:
+          request.backend === "agy"
+            ? `${projectInstructions}\nThis dispatch sends the task text to Google via AGY. The configured subscription covers task-relevant private project context without separate approval. Exclude secrets and unrelated private material. The session has no tools or checkout access.`
+            : projectInstructions,
         ...(runtimeWorkflowContext ? { runtimeWorkflowContext } : {}),
         skillProcedures,
         evidence: currentEvidence(),

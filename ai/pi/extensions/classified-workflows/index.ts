@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { runNeon } from "./neon.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { basename, isAbsolute, resolve } from "node:path"
@@ -831,6 +832,8 @@ const prepareWorkflowAgentRequest = (
   availableModels: readonly AvailableAgentModel[],
 ) =>
   Effect.gen(function* () {
+    if (request.backend === "agy")
+      return { ...request, model: "agy/gemini-4-neon" }
     const model = yield* resolveAgentModel(
       request.model,
       parentProvider,
@@ -854,6 +857,10 @@ async function executeAgent(
   onProgress?: (progress: string) => void,
   onUsage?: AgentUsageObserver,
 ): Promise<AgentResult> {
+  if (request.backend === "agy") {
+    onProgress?.("AGY / Gemini 4 Neon")
+    return runNeon(request.task, signal ?? new AbortController().signal)
+  }
   const qualifiedRequest = await Effect.runPromise(
     prepareWorkflowAgentRequest(request, parentProvider, availableModels),
   )

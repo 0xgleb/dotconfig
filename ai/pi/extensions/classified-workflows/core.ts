@@ -63,6 +63,8 @@ export interface ToolResultRequest {
 }
 
 export interface AgentRequest {
+  /** Explicit tool-free Antigravity route; omission uses native Pi. */
+  readonly backend?: "agy"
   task: string
   cwd?: string
   tools?: string[] | string
@@ -1303,10 +1305,31 @@ export async function runWorkflowScript(
   ): Promise<unknown> => {
     if (options !== undefined && !isRecord(options))
       return failWorkflow("agent options must be an object")
+    const route = typeof requestOrTask === "string" ? options : requestOrTask
+    if (typeof requestOrTask !== "string" && options !== undefined)
+      return failWorkflow("Specify agent backend options in one request only")
+    if (route && "backend" in route) {
+      if (route.backend !== "agy")
+        return failWorkflow("Unsupported agent backend")
+      if (typeof route.cwd !== "string" || !path.isAbsolute(route.cwd))
+        return failWorkflow("AGY requires an absolute workspace path")
+      if (
+        Object.keys(route).some(
+          key => !["backend", "cwd", "task"].includes(key),
+        )
+      )
+        return failWorkflow(
+          "AGY does not accept model, tool or other overrides",
+        )
+
+      dependencies.log?.("AGY / Gemini 4 Neon: tool-free classified request")
+    }
+
     const rawRequest: AgentRequest =
       typeof requestOrTask === "string"
         ? {
             task: requestOrTask,
+            ...(options?.backend === "agy" ? { backend: "agy" as const } : {}),
             ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
             ...(options?.tools === undefined ? {} : { tools: options.tools }),
             ...(options?.model === undefined ? {} : { model: options.model }),
@@ -1402,6 +1425,15 @@ export async function runWorkflowScript(
       )
     }
     phaseAgentCount += 1
+    if (request.backend === "agy") {
+      // ACP reports separate subscription usage. Keep the shared concurrency,
+      // timeout and cancellation path without reserving or charging Pi tokens.
+      try {
+        return await runOnce(request, 0)
+      } finally {
+        inFlightAgentCalls -= 1
+      }
+    }
     let agentTokenLimit: number
     try {
       agentTokenLimit = await reserveAgentTokens()
@@ -1413,7 +1445,8 @@ export async function runWorkflowScript(
     let result: AgentResult | undefined
     let agentUsageTokens = 0
     try {
-      for (let attempt = 0; attempt <= limits.retries; attempt += 1) {
+      const retries = limits.retries
+      for (let attempt = 0; attempt <= retries; attempt += 1) {
         if (workflowController.signal.aborted)
           return failWorkflow("Workflow aborted")
         try {
@@ -1438,12 +1471,12 @@ export async function runWorkflowScript(
             isNonRetryableBudgetFailure(result)
           )
             break
-          if (attempt < limits.retries) {
+          if (attempt < retries) {
             await retryBackoff(attempt, workflowController.signal)
           }
         } catch (error) {
           if (workflowController.signal.aborted) return failWorkflowCause(error)
-          if (attempt >= limits.retries) {
+          if (attempt >= retries) {
             const reason =
               error instanceof Error ? error.message : "Agent failed"
             result = {
