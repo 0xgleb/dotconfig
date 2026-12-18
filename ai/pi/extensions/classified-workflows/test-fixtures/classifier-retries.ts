@@ -268,13 +268,13 @@ try {
 
   assert.ok(typeof factory === "function")
 
-  let inspectDecisions: (() => Promise<void>) | undefined
+  let inspectDecisions: ((args?: string) => Promise<void>) | undefined
   const commands: Pick<ExtensionAPI, "registerCommand"> = pi
   const register = commands.registerCommand
   commands.registerCommand = (name, command) => {
     if (name === "classifier-audit")
-      inspectDecisions = () =>
-        command.handler("", ctx as Parameters<typeof command.handler>[1])
+      inspectDecisions = (args = "") =>
+        command.handler(args, ctx as Parameters<typeof command.handler>[1])
     register(name, command)
   }
   factory(pi)
@@ -383,10 +383,42 @@ try {
     audit,
     /classified fixture operation|Run the bounded fixture operation/,
   )
+  const lastAuditContent = () => {
+    const entry = messages.at(-1) as
+      { message?: { content?: unknown } } | undefined
+    return typeof entry?.message?.content === "string"
+      ? entry.message.content
+      : ""
+  }
+  const decisionId = lastAuditContent().split(" ", 1)[0] ?? ""
+  assert.match(decisionId, /^[\da-f-]+$/)
+  await inspectDecisions(decisionId)
+  assert.equal(lastAuditContent().split(" ", 1)[0], decisionId)
+  await inspectDecisions("unknown-decision-id")
+  assert.equal(
+    lastAuditContent(),
+    "No matching classifier decision in this session.",
+  )
   if (scenario === "process-error") {
-    const args = processes.at(-1)?.args
-    assert.ok(Array.isArray(args))
-    assert.ok(audit.includes(args[args.indexOf("--model") + 1]))
+    const firstArgs = processes[0]?.args
+    const lastArgs = processes.at(-1)?.args
+    assert.ok(Array.isArray(firstArgs) && Array.isArray(lastArgs))
+    assert.ok(
+      audit.includes(`1. ${firstArgs[firstArgs.indexOf("--model") + 1]}`),
+    )
+    assert.ok(
+      audit.includes(
+        `${processes.length}. ${lastArgs[lastArgs.indexOf("--model") + 1]}`,
+      ),
+    )
+  }
+  if (hooks.has("session_shutdown")) {
+    await dispatch("session_shutdown", { reason: "reload" })
+    await inspectDecisions(decisionId)
+    assert.equal(
+      lastAuditContent(),
+      "No matching classifier decision in this session.",
+    )
   }
 } finally {
   if (hooks.has("session_shutdown"))

@@ -18,13 +18,35 @@ const boundedDiagnosticTail = (
 ) => Effect.runSync(boundedDiagnosticTailEffect(...args))
 
 test("reported zero classifier usage differs from missing usage", () => {
-  const summary = summarizePiJsonLines([
+  const zeroTotal = summarizePiJsonLines([
     JSON.stringify({
       type: "message_end",
       message: { role: "assistant", usage: { totalTokens: 0 } },
     }),
   ])
-  assert.equal(Reflect.get(summary, "reportedZero"), true)
+  assert.equal(Reflect.get(zeroTotal, "reportedZero"), true)
+
+  const zeroInputOutput = summarizePiJsonLines([
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { input: 0, output: 0 } },
+    }),
+  ])
+  assert.equal(Reflect.get(zeroInputOutput, "reportedZero"), true)
+
+  const mixedUsage = summarizePiJsonLines([
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { totalTokens: 0 } },
+    }),
+    JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { totalTokens: 12 } },
+    }),
+  ])
+  assert.equal(mixedUsage.usageTokens, 12)
+  assert.equal(Reflect.get(mixedUsage, "reportedZero"), undefined)
+
   assert.equal(Reflect.get(summarizePiJsonLines([]), "reportedZero"), undefined)
 })
 

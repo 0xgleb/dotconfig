@@ -5,7 +5,15 @@ const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex").slice(0, 16)
 
 const safeModel = (model: string | undefined) =>
-  model && /^[\w.-]{1,48}\/[\w.-]{1,96}$/.test(model) ? model : "unknown"
+  model &&
+  model.length <= 192 &&
+  !model.includes("..") &&
+  /^[\w.-]{1,48}(?:\/[\w.:@-]{1,96}){1,3}$/.test(model)
+    ? model
+    : "unknown"
+
+const safeReasoning = (reasoning: string | undefined) =>
+  reasoning && /^[a-z0-9_-]{1,24}$/i.test(reasoning) ? reasoning : "low"
 
 const details = new WeakMap<Decision, string>()
 
@@ -13,6 +21,7 @@ export const decisionDetails = (decision: Decision) => details.get(decision)
 
 export const decisionAudit = () => {
   const records = new Map<string, string>()
+  let generation = 0
 
   const begin = (
     boundary: Boundary,
@@ -20,18 +29,23 @@ export const decisionAudit = () => {
     evidenceHashes: readonly string[],
   ) => {
     const id = randomUUID()
+    const traceGeneration = generation
     const started = performance.now()
     const attempts: string[] = []
     const references = evidenceHashes
       .slice(-12)
       .filter(hash => /^[a-f0-9]{16}$/.test(hash))
 
-    const attempt = (model: string | undefined) => {
+    const attempt = (
+      model: string | undefined,
+      reasoning: string | undefined = "low",
+    ) => {
       const index = attempts.length
-      attempts.push(`${safeModel(model)} low, usage: unknown`)
+      const label = `${safeModel(model)} ${safeReasoning(reasoning)}`
+      attempts.push(`${label}, usage: unknown`)
       return (usage: number | undefined) => {
         if (usage !== undefined && Number.isSafeInteger(usage) && usage >= 0)
-          attempts[index] = `${safeModel(model)} low, usage: ${usage} tokens`
+          attempts[index] = `${label}, usage: ${usage} tokens`
       }
     }
 
@@ -47,10 +61,12 @@ export const decisionAudit = () => {
         `Reason reference: ${digest(decision.reason)}`,
       ].join("\n")
       details.set(decision, summary)
-      records.set(id, summary)
-      if (records.size > 100) {
-        const oldest = records.keys().next().value
-        if (oldest) records.delete(oldest)
+      if (traceGeneration === generation) {
+        records.set(id, summary)
+        if (records.size > 100) {
+          const oldest = records.keys().next().value
+          if (oldest) records.delete(oldest)
+        }
       }
       return summary
     }
@@ -61,5 +77,12 @@ export const decisionAudit = () => {
     id
       ? records.get(id)
       : [...records.values()].slice(-5).reverse().join("\n\n")
-  return { begin, inspect, clear: () => records.clear() }
+  return {
+    begin,
+    inspect,
+    clear: () => {
+      generation += 1
+      records.clear()
+    },
+  }
 }
