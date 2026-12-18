@@ -176,27 +176,28 @@ test("actual reporting tool returns immediately and shows background processing 
   })
   t.after(() => guard.dispose())
   assert.ok(Either.isRight(guard.ownerInput(Date.now())))
-  let finish: (output: string) => void = () => {}
-  let reviewed = ""
+  const finish: ((output: string) => void)[] = []
+  const reviewed: string[] = []
   const fixture = await reportToolsFixture(
     {},
     {
       reporting: {
         execution: guard,
         process: async (_ctx: unknown, task: { prompt: string }) => {
-          reviewed = task.prompt
+          reviewed.push(task.prompt)
           return new Promise(resolve => {
-            finish = resolve
+            finish.push(resolve)
           })
         },
       },
     },
   )
+  const goal = "Lead with the unverified launch status."
   const result = await fixture.tools
     .get("report_owner")
     ?.execute(
       "report-2",
-      { text: "81 focused tests pass; native SDK timing is not live." },
+      { text: "81 focused tests pass; native SDK timing is not live.", goal },
       undefined,
       undefined,
       fixture.ctx,
@@ -204,17 +205,20 @@ test("actual reporting tool returns immediately and shows background processing 
   assert.equal(result.details.outcome, "queued")
   assert.equal(fixture.sent(), 0)
   await new Promise(resolve => setImmediate(resolve))
-  assert.match(reviewed, /Agent report · agent-fixture/)
-  assert.match(reviewed, /Verified transport-owned envelope/)
-  assert.match(reviewed, /not a delivery receipt/)
+  assert.equal(reviewed.length, 4)
+  for (const prompt of reviewed) {
+    assert.match(prompt, /Agent report · agent-fixture/)
+    assert.match(prompt, /Fixed transport envelope/)
+    assert.match(prompt, /not a delivery receipt/)
+    assert.ok(prompt.includes(JSON.stringify(goal)))
+  }
   assert.ok(fixture.ui.some(line => line.includes("reviewing 1/2")))
-  finish(
-    JSON.stringify({
-      admissible: true,
-      reason: "Complete review, no meaningful defects.",
-      coverage: "complete",
-    }),
-  )
+  const verdict = JSON.stringify({
+    admissible: true,
+    reason: "Complete review, no meaningful defects.",
+    coverage: "complete",
+  })
+  finish.forEach(resolve => resolve(verdict))
   for (let i = 0; i < 10 && fixture.sent() === 0; i++)
     await new Promise(resolve => setImmediate(resolve))
   assert.equal(fixture.sent(), 1)

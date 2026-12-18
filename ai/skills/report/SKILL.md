@@ -1,30 +1,13 @@
 ---
 name: report
-description: Format and directly deliver provenance-bearing Telegram reports for every owner-facing status, finding, handoff, question, correction, sign-off, or escalation; keep them phone-readable, but do not use for stakeholder-forwardable EOD/EOW content.
+description: Prepare and deliver authorized, provenance-bearing Telegram messages for Gleb. Covers status, findings, handoffs, questions, corrections, sign-offs, and escalations.
 ---
 
 # Report
 
-The owner reads these on a phone, usually while doing something else. A report
-is scanned, not studied: they are looking for what needs them, and everything
-else is noise competing with it. A dense paragraph of prose buries the one
-sentence that mattered, and it is the second most common failure here. The first
-is a report that never arrives at all.
-
-**This applies to EVERY owner-facing message, not only to things called
-reports.** A `pi-bridge respond` reply, an acknowledgement, a status note, a bug
-report, a question, a correction — each lands in the same chat, on the same
-phone, and gets the same structure: bold section headers with counts, one item
-per line, the identifier first, a blank line between sections, and every
-external reference carrying its corresponding verified link. This is broader
-than identifiers: PRs, issues, external docs, and other outside references are
-all linked. Prose paragraphs are not a lighter-weight register for small
-messages; they are the failure mode this skill exists to prevent, and a short
-unstructured note is simply a small wall of prose.
-
-The observed failure is precise and worth naming: lanes read this skill as
-advice for the daily update, format that one message well, and then write
-everything else as paragraphs. If the owner will read it, it is covered here.
+Use the report goal to decide what earns a line. Lead with what needs attention.
+Group longer reports with short headers and keep each item's identifier and
+consequence together. A short update can fit in one line.
 
 ## Deliver it
 
@@ -33,17 +16,22 @@ send it through a dispatcher and do not use the retired `relay-to-owner:` frame:
 that extra inbox hop could inject an agent report into Pi under an authenticated
 owner envelope.
 
-Native Pi sessions use the typed tool:
+In Pi, queue an authorized owner report with its goal:
 
 ```
-report_owner { text: "<report>" }
+report_owner { text: "<report>", goal: "<what Gleb needs from this report>" }
 ```
 
-Other CLI integrations call the same verified Telegram sender directly and
-identify themselves:
+Use `report_owner { text: "<report>" }` for the default goal: what changed,
+needs action or remains blocked. Verify facts first. Pi reviews the draft
+against the goal and may revise it.
+
+For either CLI delivery lane below, apply
+[Power Unslop](../power-unslop/SKILL.md) with the audience and goal before
+calling the direct sender:
 
 ```
-printf '%s' '<report>' | pi-bridge owner-report --sender <stable-agent-id>
+pi-bridge owner-report --sender "$stable_agent_id" < "$reviewed_report"
 ```
 
 The delivered Telegram message begins with an immutable provenance line such as
@@ -61,26 +49,30 @@ deliver_stakeholder_update { text: "<exact verified update>" }
 CLI lanes use:
 
 ```
-printf '%s' '<exact verified update>' | pi-bridge stakeholder-update --sender <stable-agent-id>
+pi-bridge stakeholder-update --sender "$stable_agent_id" < "$reviewed_update"
 ```
 
-That visible Telegram message contains the exact update with no agent banner.
-Sender, timestamp, size, and outcome remain in private audit metadata. Never use
-this lane for status, findings, handoffs, questions, or anything addressed to
-the owner as owner; those remain ordinary provenance-bearing reports.
+That Telegram message carries the stakeholder copy without a sender banner.
+Review either CLI payload without surrounding whitespace. Native job audit
+metadata records sender, timestamp, size, and outcome. Never use this lane for
+status, findings, handoffs, questions, or anything addressed to Gleb as owner;
+those remain ordinary provenance-bearing reports.
 
-**Only typed delivery evidence counts.** `report_owner` must return
-`outcome=delivered`; `pi-bridge owner-report` must exit zero with JSON
-containing `"outcome":"delivered"`; stakeholder delivery must likewise return
-`outcome=delivered` (or CLI JSON with `"mode":"stakeholder_update"`). A queued
-bridge message is not delivery, and there is no queue or dispatcher receipt to
-poll for the direct path. On failure, retain the report and error in durable
-task state before the session ends.
+Only typed delivery evidence counts. A queued bridge message is not delivery.
+Use the native job ID to confirm `status=delivered` in
+`report_delivery { action: "status", jobId: "<id>" }` or the report UI.
+Stakeholder jobs preserve the exact text. On `needs-revision`, the author
+repairs the draft and resubmits once authorized for the revised text.
+
+Direct CLI delivery succeeds only with exit zero and JSON
+`result.outcome === "delivered"`. The stakeholder mode identifies the lane. On
+failure, retain the report and error in durable task state. For uncertain or
+partial delivery, verify what arrived before retrying.
 
 ## What renders
 
-`owner-telegram.ts` renders a markdown SUBSET into Telegram HTML. Only these
-four constructs exist:
+The [Telegram renderer](../../pi/extensions/remote-control/telegram-format.ts)
+supports these four Markdown constructs:
 
 | Write                        | Renders as  |
 | ---------------------------- | ----------- |
@@ -94,36 +86,34 @@ blockquotes, or bullet glyphs — a `#` renders as a `#`, and a leading `-` is
 just a hyphen, which is fine and reads as a list. Do not reach for markup the
 renderer does not have; it arrives as punctuation and looks broken.
 
-Messages chunk at 4000 characters on rendered lines. A report needing several
-chunks is a report that should have been shorter.
+Messages split at 4000 characters on rendered lines. Prefer one chunk when the
+required content fits.
 
 ## Shape
 
 Lead with what needs the owner. Sort by what they must do, never chronologically
 and never by which agent produced it.
 
-Example structure; verify current status before reusing any item:
+Historical example; verify current status before reusing any item:
 
 ```
-**Needs you** (1)
+**Planning**
 
-- [#75](https://github.com/0xgleb/dotconfig/issues/75) - confirm remaining design choices.
+- [#75](https://github.com/0xgleb/dotconfig/issues/75) - asynchronous planning across projects.
 
-**In progress** (1)
+**Tooling**
 
-- [#76](https://github.com/0xgleb/dotconfig/issues/76) - finish scoped tooling retirement.
+- [#76](https://github.com/0xgleb/dotconfig/issues/76) - remove obsolete tracker tooling and organization-specific routing.
 ```
 
 Rules that make it scannable:
 
-- **Count every section.** `Needs you (2)` tells them the size before reading.
+- Include a count when it summarizes information the reader cannot see in the
+  list.
 - **One item per line.** A line that wraps three times on a phone is a paragraph
   wearing a list's clothes.
 - **Lead each item with its identifier**, so the eye lands on `#75` and not on
   the fourth clause of a sentence.
-- **Link every external reference**, not only PR and issue identifiers. A tap
-  beats a search. Use verified GitHub PR/issue links and a verified destination
-  for external docs or other references. See below.
 - **Blank line between sections.** It is the only visual separation available.
 - Put the diagnosis on the item, not in a trailing narrative paragraph.
 - Say what is BLOCKED and on what. An unowned item with no blocker reads as
@@ -159,8 +149,8 @@ issue number to complete a plausible-looking link.
 
 - Your process. What you tried, in what order, and how long it took is your
   concern, not theirs.
-- Anything already resolved that needs no decision, beyond a single closing line
-  naming the count.
+- For change-only reports, use the [Focus critic](../focus-critic/SKILL.md) to
+  identify routine state that can be omitted.
 - Restating the request or recapping a correction. Give the corrected fact and
   its practical consequence instead.
 - Acknowledgments, apologies, self-reproach, declarations of agreement and
