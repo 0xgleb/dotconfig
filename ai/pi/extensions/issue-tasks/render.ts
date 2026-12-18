@@ -26,6 +26,104 @@ import {
 } from "./github-project-read.ts"
 
 const MAX_COMPACT_ROWS = 3
+const MAX_EXPANDED_PREVIEW_ROWS = 4
+const INTENT_LABEL_WIDTH = 13
+
+const padEndVisible = (text: string, width: number): string => {
+  const pad = Math.max(0, width - visibleWidth(text))
+  return `${text}${" ".repeat(pad)}`
+}
+
+const formatClockHms = (startedAt: unknown): string | undefined => {
+  if (typeof startedAt !== "number" || !Number.isFinite(startedAt))
+    return undefined
+  const date = new Date(startedAt)
+  if (Number.isNaN(date.getTime())) return undefined
+  const two = (n: number) => String(n).padStart(2, "0")
+  return `${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
+}
+
+const formatDurationShort = (durationMs: unknown): string | undefined => {
+  if (
+    typeof durationMs !== "number" ||
+    !Number.isFinite(durationMs) ||
+    durationMs < 0
+  )
+    return undefined
+  if (durationMs < 1_000) return `${Math.round(durationMs)}ms`
+  if (durationMs < 60_000) return `${(durationMs / 1_000).toFixed(1)}s`
+  const minutes = Math.floor(durationMs / 60_000)
+  const seconds = Math.round((durationMs % 60_000) / 1_000)
+  return `${minutes}m${String(seconds).padStart(2, "0")}s`
+}
+
+const formatTimingRight = (
+  context: unknown,
+  includeDuration: boolean,
+): string | undefined => {
+  const ctx = record(context)
+  const duration = includeDuration
+    ? formatDurationShort(ctx?.durationMs)
+    : undefined
+  const clock = formatClockHms(ctx?.startedAt)
+  const parts = [duration, clock].filter((v): v is string => v !== undefined)
+  return parts.length > 0 ? parts.join(" · ") : undefined
+}
+
+const renderClosedCard = (
+  theme: Theme,
+  width: number,
+  headerLeft: string,
+  bodyLines: readonly string[],
+  timing?: string,
+): string[] => {
+  const safeWidth = Math.max(width, 16)
+  const innerWidth = Math.max(safeWidth - 6, 4)
+  const border = (value: string) => theme.fg("muted", value)
+
+  const leftCorner = border("╭─ ")
+  const rightCorner = border("─╮")
+  const sepSpace = border(" ")
+  const rightPart = timing ? ` ${theme.fg("muted", timing)} ` : ""
+  const rightWidth = visibleWidth(rightPart)
+  const fixedTopWidth =
+    visibleWidth(leftCorner) +
+    visibleWidth(sepSpace) +
+    visibleWidth(rightCorner)
+  const leftBudget = Math.max(4, safeWidth - fixedTopWidth - 1 - rightWidth)
+  const clippedLeft = truncateToWidth(headerLeft, leftBudget, "...")
+  const fillCount = Math.max(
+    1,
+    safeWidth - fixedTopWidth - visibleWidth(clippedLeft) - rightWidth,
+  )
+  const topBorder =
+    leftCorner +
+    clippedLeft +
+    sepSpace +
+    border("─".repeat(fillCount)) +
+    rightPart +
+    rightCorner
+  const normalizedTop =
+    visibleWidth(topBorder) <= safeWidth
+      ? topBorder
+      : truncateToWidth(topBorder, safeWidth - visibleWidth(border("╮")), "") +
+        border("╮")
+
+  const side = border("│")
+  const sideWidth = visibleWidth(side)
+  const boxInner = Math.max(0, safeWidth - sideWidth * 2)
+  const bodyWidth = Math.max(boxInner - 4, 4)
+  const blankRow = `${side}${" ".repeat(boxInner)}${side}`
+  const rows = (bodyLines.length > 0 ? bodyLines : [""]).map(line => {
+    const clamped = clampLine(line, bodyWidth)
+    return `${side}  ${padEndVisible(clamped, bodyWidth)}  ${side}`
+  })
+  const bottomBorder = border(
+    `╰${"─".repeat(Math.max(0, safeWidth - visibleWidth(border("╰╯"))))}╯`,
+  )
+
+  return [normalizedTop, blankRow, ...rows, blankRow, bottomBorder]
+}
 
 const IssueSchema = Schema.declare<IssueReference>(
   (input): input is IssueReference => {
@@ -428,87 +526,216 @@ const renderHeader = (
     : `${base}${theme.fg("muted", ` · ${suffix}`)}`
 }
 
-const renderCallLines = (
-  args: unknown,
+const callActionTitle = (args: unknown, theme: Theme): string => {
+  const input = record(args)
+  const action = typeof input?.action === "string" ? input.action : undefined
+  if (action === "apply") return theme.fg("accent", "⠹ Updating tasks")
+  if (action === "next") return theme.fg("accent", "⠹ Selecting issue")
+  if (action === "listIssues") return theme.fg("accent", "⠹ Listing issues")
+  if (
+    action === "read" ||
+    action === "readMany" ||
+    action === "get" ||
+    action === "getIssue"
+  )
+    return theme.fg("accent", "⠹ Reading tasks")
+  return theme.fg("accent", "⠹ Receiving task arguments")
+}
+
+const previewOpIntent = (op: Record<string, unknown>): string => {
+  if (op.op === "add") return "Add"
+  if (op.op === "edit") return "Edit"
+  if (op.op === "transfer") return "Transfer"
+  if (op.op === "status") {
+    if (!Schema.is(StatusSchema)(op.status)) return "Invalid status"
+    if (op.status === "done") return "Mark done"
+    if (op.status === "doing") return "Mark doing"
+    if (op.status === "todo") return "Mark todo"
+    if (op.status === "cancelled") return "Cancel"
+    return "Block"
+  }
+  return "Update"
+}
+
+const renderApplyPreviewBody = (
+  input: Record<string, unknown>,
   theme: Theme,
+  expanded: boolean,
+  argsComplete: boolean,
   width: number,
 ): string[] => {
-  const input = record(args)
+  if (!argsComplete || !Array.isArray(input.operations)) {
+    return [clampLine(theme.fg("muted", "Preparing task batch..."), width)]
+  }
+  const fallbackIssue = Array.isArray(input.issues)
+    ? input.issues[0]
+    : undefined
+  const groups = new Map<string, Record<string, unknown>[]>()
+  for (const rawOp of input.operations) {
+    const op = record(rawOp) ?? {}
+    const target = record(op.target)
+    const key = issueLabel(op.issue ?? target?.issue ?? fallbackIssue)
+    const list = groups.get(key) ?? []
+    list.push(op)
+    groups.set(key, list)
+  }
+  if (groups.size === 0) {
+    return [clampLine(theme.fg("muted", "No operations specified"), width)]
+  }
+
   const lines: string[] = []
-  if (typeof input?.action !== "string") {
-    lines.push(
-      clampLine(renderHeader(theme, "receiving arguments", "muted"), width),
-    )
-  } else {
-    const query = record(input.query)
-    if (input.action === "apply" && Array.isArray(input.operations)) {
-      const count = input.operations.length
+  const entries = [...groups.entries()]
+  if (!expanded) {
+    for (const [target, ops] of entries.slice(0, MAX_COMPACT_ROWS)) {
+      const count = ops.length
+      const suffix = ` · ${count} ${count === 1 ? "operation" : "operations"}`
+      const hasInvalidStatus = ops.some(
+        op => op.op === "status" && !Schema.is(StatusSchema)(op.status),
+      )
+      const note = hasInvalidStatus ? " · incomplete operation" : ""
       lines.push(
         clampLine(
-          renderHeader(
-            theme,
-            `applying ${count} ${count === 1 ? "operation" : "operations"}`,
+          theme.fg("toolOutput", target) +
+            theme.fg("muted", suffix) +
+            (note ? theme.fg("warning", note) : ""),
+          width,
+        ),
+      )
+    }
+    if (entries.length > MAX_COMPACT_ROWS) {
+      const remaining = entries.length - MAX_COMPACT_ROWS
+      lines.push(
+        clampLine(
+          theme.fg(
+            "muted",
+            `+${remaining} more ${remaining === 1 ? "issue" : "issues"}`,
           ),
           width,
         ),
       )
-      for (const op of input.operations.slice(0, MAX_COMPACT_ROWS)) {
-        lines.push(clampLine(theme.fg("toolOutput", operationLabel(op)), width))
+    }
+    return lines
+  }
+
+  for (const [groupIndex, [target, ops]] of entries.entries()) {
+    if (groupIndex > 0) lines.push("")
+    lines.push(clampLine(theme.fg("toolOutput", target), width))
+    lines.push("")
+
+    interface PreviewEntry {
+      readonly intent: string
+      readonly detail: string
+      readonly opCount: number
+      readonly warning?: true
+    }
+    const namedEntries: PreviewEntry[] = []
+    const aggregateCounts = new Map<string, { count: number; warning?: true }>()
+    for (const op of ops) {
+      const intent = previewOpIntent(op)
+      const isInvalidStatus =
+        op.op === "status" && !Schema.is(StatusSchema)(op.status)
+      if (
+        (op.op === "add" || op.op === "edit") &&
+        typeof op.text === "string" &&
+        op.text.trim().length > 0
+      ) {
+        namedEntries.push({ intent, detail: label(op.text), opCount: 1 })
+      } else {
+        const current = aggregateCounts.get(intent) ?? { count: 0 }
+        current.count += 1
+        if (isInvalidStatus) current.warning = true
+        aggregateCounts.set(intent, current)
       }
-      if (count > MAX_COMPACT_ROWS) {
-        lines.push(
-          clampLine(
-            theme.fg("muted", `  ${count - MAX_COMPACT_ROWS} more`),
-            width,
-          ),
-        )
-      }
-    } else if (input.action === "next") {
-      const mode = label(
-        typeof query?.mode === "string" ? query.mode : "implementation",
+    }
+    const detailEntries: PreviewEntry[] = [
+      ...namedEntries,
+      ...[...aggregateCounts.entries()].map(([intent, info]) => ({
+        intent,
+        detail: info.warning
+          ? `incomplete operation (${info.count})`
+          : `${info.count} ${info.count === 1 ? "task" : "tasks"}`,
+        opCount: info.count,
+        ...(info.warning ? { warning: true as const } : {}),
+      })),
+    ]
+
+    const visible = detailEntries.slice(0, MAX_EXPANDED_PREVIEW_ROWS)
+    const hiddenOps = detailEntries
+      .slice(MAX_EXPANDED_PREVIEW_ROWS)
+      .reduce((sum, entry) => sum + entry.opCount, 0)
+    for (const entry of visible) {
+      const col = padEndVisible(
+        theme.fg(entry.warning ? "warning" : "muted", entry.intent),
+        INTENT_LABEL_WIDTH,
       )
-      const repo = label(
-        typeof query?.repository === "string"
-          ? query.repository
-          : "repository not yet specified",
-      )
+      const text = entry.warning
+        ? theme.fg("warning", entry.detail)
+        : theme.fg("toolOutput", entry.detail)
+      lines.push(clampLine(`${col}${text}`, width))
+    }
+    if (hiddenOps > 0) {
       lines.push(
         clampLine(
-          renderHeader(theme, `select ${mode} issue`, "toolTitle", repo),
-          width,
-        ),
-      )
-    } else if (input.action === "listIssues") {
-      const repo = label(
-        typeof query?.repository === "string"
-          ? query.repository
-          : "repository not yet specified",
-      )
-      lines.push(
-        clampLine(renderHeader(theme, "list issues", "toolTitle", repo), width),
-      )
-    } else if (input.action === "readMany") {
-      const count = Array.isArray(input.queries)
-        ? input.queries.length
-        : "pending"
-      lines.push(
-        clampLine(renderHeader(theme, `read ${count} issue pages`), width),
-      )
-    } else {
-      lines.push(
-        clampLine(
-          renderHeader(
-            theme,
-            label(input.action),
-            "toolTitle",
-            issueLabel(input.issue ?? query?.issue),
-          ),
+          `${" ".repeat(INTENT_LABEL_WIDTH)}${theme.fg("muted", `+${hiddenOps} more ${hiddenOps === 1 ? "operation" : "operations"}`)}`,
           width,
         ),
       )
     }
   }
   return lines
+}
+
+const renderCallLines = (
+  args: unknown,
+  theme: Theme,
+  width: number,
+  expanded = false,
+  argsComplete = true,
+): string[] => {
+  const input = record(args)
+  if (typeof input?.action !== "string") {
+    return [clampLine(theme.fg("muted", "Preparing task call..."), width)]
+  }
+  const query = record(input.query)
+  if (input.action === "apply") {
+    return renderApplyPreviewBody(input, theme, expanded, argsComplete, width)
+  }
+  if (input.action === "next") {
+    const mode = label(
+      typeof query?.mode === "string" ? query.mode : "implementation",
+    )
+    const repo = label(
+      typeof query?.repository === "string"
+        ? query.repository
+        : "repository not yet specified",
+    )
+    return [
+      clampLine(
+        `${theme.fg("toolOutput", repo)}${theme.fg("muted", ` · ${mode}`)}`,
+        width,
+      ),
+    ]
+  }
+  if (input.action === "listIssues") {
+    const repo = label(
+      typeof query?.repository === "string"
+        ? query.repository
+        : "repository not yet specified",
+    )
+    return [clampLine(theme.fg("toolOutput", repo), width)]
+  }
+  if (input.action === "readMany") {
+    const count = Array.isArray(input.queries)
+      ? input.queries.length
+      : "pending"
+    return [clampLine(theme.fg("toolOutput", `${count} issue pages`), width)]
+  }
+  return [
+    clampLine(
+      `${theme.fg("toolOutput", issueLabel(input.issue ?? query?.issue))}${theme.fg("muted", ` · ${label(input.action)}`)}`,
+      width,
+    ),
+  ]
 }
 
 const formatBlockedCompactLine = (
@@ -1740,15 +1967,51 @@ const renderExternalResult = (
   return lines
 }
 
-export const taskRenderers: Required<
-  Pick<ToolRenderers, "renderCall" | "renderResult">
-> = {
+const resultCardTitle = (
+  decoded: Either.Either<Schema.Schema.Type<typeof DetailsSchema>, unknown>,
+  theme: Theme,
+): string => {
+  if (Either.isLeft(decoded)) return theme.fg("warning", "Task")
+  const { outcome } = decoded.right
+  if (outcome.kind === "saved") return theme.fg("accent", "Updated tasks")
+  if (outcome.kind === "failed") return theme.fg("error", "✕ Task failed")
+  if (
+    outcome.kind === "unknown" ||
+    outcome.kind === "unconfirmed" ||
+    outcome.kind === "interrupted"
+  )
+    return theme.fg("warning", "! Task outcome uncertain")
+  if (outcome.kind === "issue_next") return theme.fg("accent", "Next issue")
+  return theme.fg("accent", "Tasks")
+}
+
+export const taskRenderers: Required<ToolRenderers> = {
+  renderShell: "self",
   renderCall: (args, theme, context) => {
     const state = cardState(context)
     if (state !== undefined) state.suppressCall = false
+    const ctx = record(context)
+    const expanded = ctx?.expanded === true
+    const argsComplete = ctx?.argsComplete !== false
+    const timing = formatTimingRight(context, false)
     return createComponent(width => {
       if (state?.suppressCall === true) return []
-      return renderCallLines(args, theme, width)
+      const safeWidth = Math.max(width, 16)
+      const innerWidth = Math.max(safeWidth - 6, 4)
+      const body = renderCallLines(
+        args,
+        theme,
+        innerWidth,
+        expanded,
+        argsComplete,
+      )
+      return renderClosedCard(
+        theme,
+        safeWidth,
+        callActionTitle(args, theme),
+        body,
+        timing,
+      )
     })
   },
   renderResult: (result, { expanded, isPartial }, theme, context) => {
@@ -1761,8 +2024,11 @@ export const taskRenderers: Required<
       "app.tools.expand",
       "for full details",
     )
+    const timing = formatTimingRight(context, !isPartial)
 
     return createComponent(width => {
+      const safeWidth = Math.max(width, 16)
+      const innerWidth = Math.max(safeWidth - 6, 4)
       const lines: string[] = []
       if (Either.isLeft(decoded)) {
         lines.push(
@@ -1770,7 +2036,7 @@ export const taskRenderers: Required<
             result,
             context,
             theme,
-            width,
+            innerWidth,
             expanded,
             isPartial,
           ),
@@ -1779,14 +2045,14 @@ export const taskRenderers: Required<
         const details = decoded.right
         lines.push(
           ...(expanded
-            ? renderOutcomeExpanded(details, theme, width)
-            : renderOutcomeCompact(details, theme, width, expandHint)),
+            ? renderOutcomeExpanded(details, theme, innerWidth)
+            : renderOutcomeCompact(details, theme, innerWidth, expandHint)),
         )
         if (details.output === "unavailable") {
           lines.push(
             clampLine(
               theme.fg("muted", "Model output unavailable; see /task-details."),
-              width,
+              innerWidth,
             ),
           )
         }
@@ -1796,11 +2062,17 @@ export const taskRenderers: Required<
         lines.push(
           clampLine(
             theme.fg("muted", "/task-details · technical details"),
-            width,
+            innerWidth,
           ),
         )
 
-      return lines
+      return renderClosedCard(
+        theme,
+        safeWidth,
+        resultCardTitle(decoded, theme),
+        lines,
+        timing,
+      )
     })
   },
 }

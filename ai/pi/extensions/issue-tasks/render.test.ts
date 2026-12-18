@@ -218,7 +218,7 @@ test("completed writes group by issue, avoid double-counting additions as edits,
 
   const compact = render(outcome, { displayTasks })
   assert.match(
-    compact.split("\n")[0]!,
+    compact.split("\n")[2]!,
     /Tasks · 4 added · 0xgleb\/dotconfig#228/,
   )
   assert.doesNotMatch(compact, /edited|changed/)
@@ -386,13 +386,13 @@ test("reads prioritize active, blocked and pending over completed rows and separ
 
   const compact = render(outcome)
   const lines = compact.split("\n")
-  assert.match(lines[0]!, /Tasks · 0xgleb\/dotconfig#228/)
-  assert.match(lines[1]!, /3 done · 1 active · 1 blocked · 1 pending/)
-  assert.doesNotMatch(lines[1]!, /this page/)
-  assert.match(lines[2]!, /^● Active task$/)
-  assert.match(lines[3]!, /^! Blocked task · blocked: Waiting on schema$/)
-  assert.match(lines[4]!, /^○ Pending task$/)
-  assert.match(lines[5]!, /3 completed tasks hidden/)
+  assert.match(lines[2]!, /Tasks · 0xgleb\/dotconfig#228/)
+  assert.match(lines[3]!, /3 done · 1 active · 1 blocked · 1 pending/)
+  assert.doesNotMatch(lines[3]!, /this page/)
+  assert.match(lines[4]!, /│  ● Active task\s+│/)
+  assert.match(lines[5]!, /│  ! Blocked task · blocked: Waiting on schema\s+│/)
+  assert.match(lines[6]!, /│  ○ Pending task\s+│/)
+  assert.match(lines[7]!, /3 completed tasks hidden/)
   assert.doesNotMatch(compact, /more pages not fetched/)
 
   const paginated = render({
@@ -451,15 +451,15 @@ test("compact rows truncate visibly without wrapping at narrow widths and apply 
 
   for (const width of [36, 48, 80]) {
     const lines: string[] = render(outcome, { width }).split("\n")
-    // Header + counts + 3 single-line tasks (+ optional expand hint when blocker truncated)
-    const taskRows = lines.slice(2, 5)
+    // Top border + blank + header + counts + 3 single-line tasks (+ optional expand hint) + blank + bottom border
+    const taskRows = lines.slice(4, 7)
     assert.equal(taskRows.length, 3)
-    assert.ok(lines.length <= 6)
+    assert.ok(lines.length <= 10)
     assert.ok(lines.every(line => visibleWidth(line) <= width))
     assert.doesNotMatch(lines.join("\n"), /\x1b\[0m/u)
-    assert.match(taskRows[0]!, /^● .*…/)
-    assert.match(taskRows[1]!, /^! .*blocked:/)
-    assert.match(taskRows[2]!, /^○ .*…/)
+    assert.match(taskRows[0]!, /│  ● .*…/)
+    assert.match(taskRows[1]!, /│  ! .*blocked:/)
+    assert.match(taskRows[2]!, /│  ○ .*…/)
   }
 
   const coloredSaved = render(
@@ -486,7 +486,7 @@ test("compact rows truncate visibly without wrapping at narrow widths and apply 
     },
     {
       theme: taggedTheme,
-      width: 120,
+      width: 150,
       displayTasks: [
         { issue, task: { id: taskId(1), text: "Added task", status: "todo" } },
         { issue, task: { id: taskId(2), text: "Done task", status: "done" } },
@@ -528,7 +528,10 @@ test("completed result suppresses call preview via shared renderer state while p
       NonNullable<typeof tool.renderCall>
     >[2],
   )
-  assert.match(callBefore.render(80).join("\n"), /Duplicate preview check/)
+  assert.match(
+    callBefore.render(80).join("\n"),
+    /0xgleb\/dotconfig#228 · 1 operation/,
+  )
 
   // During partial result: call preview stays visible.
   const callPartial = tool.renderCall(
@@ -553,7 +556,10 @@ test("completed result suppresses call preview via shared renderer state while p
     plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
     { ...renderContext("c1"), args, state: sharedState, isPartial: true },
   )
-  assert.match(callPartial.render(80).join("\n"), /Duplicate preview check/)
+  assert.match(
+    callPartial.render(80).join("\n"),
+    /0xgleb\/dotconfig#228 · 1 operation/,
+  )
 
   // After final result: call preview is suppressed (replaced by result).
   const callFinal = tool.renderCall(
@@ -697,8 +703,8 @@ test("an edited and completed task takes one row; malformed records stay bounded
     },
   }
   const displayTasks = [{ issue, task: { ...task, status: "done" as const } }]
-  const compact = render(outcome, { width: 40, displayTasks })
-  assert.equal(compact.split("\n").length, 1)
+  const compact = render(outcome, { width: 48, displayTasks })
+  assert.equal(compact.split("\n").length, 5)
   assert.match(compact, /edited.*done.*Render task/)
   for (const expanded of [false, true]) {
     const bad = render(
@@ -710,7 +716,7 @@ test("an edited and completed task takes one row; malformed records stay bounded
     )
     assert.match(bad, /unconfirmed/)
     assert.doesNotMatch(bad, /payload/)
-    assert.ok(bad.split("\n").length <= 2)
+    assert.ok(bad.split("\n").length <= 6)
   }
 })
 
@@ -733,23 +739,40 @@ test("unknown and interrupted writes never become success summaries", () => {
 
 test("task calls identify their action and target without dumping payloads", () => {
   assert.ok(tool.renderCall, "Task calls need a registered SDK renderer")
-  const component = tool.renderCall(
-    {
-      action: "apply",
-      issues: [issue],
-      operations: [
-        { op: "add", issue, key: "renderer", text: "Readable task cards" },
-      ],
-    },
-    plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
-    { expanded: false } as Parameters<NonNullable<typeof tool.renderCall>>[2],
-  )
-  assert.equal(typeof component.render, "function")
-  const text = component.render(80).join("\n")
-  assert.match(text, /add/i)
-  assert.match(text, /Readable task cards/)
-  assert.match(text, /#228/)
-  assert.doesNotMatch(text, /"operations"/)
+  const compactText = tool
+    .renderCall(
+      {
+        action: "apply",
+        issues: [issue],
+        operations: [
+          { op: "add", issue, key: "renderer", text: "Readable task cards" },
+        ],
+      },
+      plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+      { expanded: false } as Parameters<NonNullable<typeof tool.renderCall>>[2],
+    )
+    .render(80)
+    .join("\n")
+  assert.match(compactText, /Updating tasks/)
+  assert.match(compactText, /#228 · 1 operation/)
+  assert.doesNotMatch(compactText, /"operations"/)
+  const expandedText = tool
+    .renderCall(
+      {
+        action: "apply",
+        issues: [issue],
+        operations: [
+          { op: "add", issue, key: "renderer", text: "Readable task cards" },
+        ],
+      },
+      plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+      { expanded: true } as Parameters<NonNullable<typeof tool.renderCall>>[2],
+    )
+    .render(80)
+    .join("\n")
+  assert.match(expandedText, /Add\s+Readable task cards/)
+  assert.match(expandedText, /#228/)
+  assert.doesNotMatch(expandedText, /"operations"/)
 })
 
 test("saved status changes retain names and invocation identity without changing the write receipt", async () => {
@@ -975,7 +998,9 @@ test("real verified pickup receipts render, while missing or mismatched evidence
     }).next({}, { sessionId: "fixture-session", toolCallId: "fixture-pickup" }),
   )
   const valid = { kind: "issue_next", result } as const
-  assert.match(render(valid), /In progress verified/)
+  const verified = render(valid)
+  assert.match(verified.split("\n")[0]!, /Next issue/)
+  assert.match(verified, /In progress verified/)
   const malformed = JSON.parse(JSON.stringify(valid))
   malformed.result.observation.selected = null
   delete malformed.result.receipt.observed
@@ -999,4 +1024,150 @@ test("renderer escapes terminal controls and bounds long Unicode task names", ()
   }
   assert.doesNotMatch(render(outcome, { width: 24 }), /\u001b\[2J/)
   render(outcome, { expanded: true, width: 24 })
+})
+
+test("running task apply batch renders one enclosed, evenly padded card in compact and expanded views", () => {
+  assert.equal(
+    (tool as { renderShell?: string }).renderShell,
+    "self",
+    "task card must self-render its closed frame on the terminal background",
+  )
+  const batchArgs: RenderContext["args"] = {
+    action: "apply",
+    issues: [issue],
+    operations: [
+      {
+        op: "edit",
+        target: { issue, task: { kind: "existing", id: taskId(1) } },
+        text: "Apply spacing in tests with a very long edit note that must not overflow the frame",
+      },
+      {
+        op: "status",
+        target: { issue, task: { kind: "existing", id: taskId(2) } },
+        status: "done",
+      },
+      {
+        op: "status",
+        target: { issue, task: { kind: "existing", id: taskId(3) } },
+        status: "done",
+      },
+      {
+        op: "status",
+        target: { issue, task: { kind: "existing", id: taskId(4) } },
+        status: "doing",
+      },
+      {
+        op: "add",
+        issue,
+        key: "follow_up",
+        text: "Verify split-pane clipping",
+      },
+    ],
+  }
+  const startedAt = new Date(2026, 11, 14, 22, 18, 13).getTime()
+
+  for (const width of [44, 90]) {
+    const compactLines = tool.renderCall!(
+      batchArgs,
+      plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+      {
+        expanded: false,
+        argsComplete: true,
+        isPartial: true,
+        startedAt,
+      } as unknown as Parameters<NonNullable<typeof tool.renderCall>>[2],
+    ).render(width)
+
+    assert.equal(
+      compactLines.length,
+      5,
+      "top + blank + 1 body + blank + bottom",
+    )
+    assert.ok(compactLines[0]!.startsWith("╭─"))
+    assert.ok(compactLines[0]!.endsWith("─╮"))
+    assert.match(compactLines[0]!, /Updating tasks/)
+    assert.match(compactLines[0]!, /22:18:13/)
+    assert.equal(compactLines[1], `│${" ".repeat(width - 2)}│`)
+    assert.ok(compactLines[2]!.startsWith("│  "))
+    assert.ok(compactLines[2]!.endsWith("  │"))
+    assert.match(compactLines[2]!, /0xgleb\/dotconfig#228 · 5 operations/)
+    assert.equal(compactLines[3], `│${" ".repeat(width - 2)}│`)
+    assert.equal(compactLines[4], `╰${"─".repeat(width - 2)}╯`)
+    for (const line of compactLines) {
+      assert.equal(visibleWidth(line), width)
+      assert.doesNotMatch(line, /10000000-0000-4000-8000-/)
+    }
+
+    const expandedLines = tool.renderCall!(
+      batchArgs,
+      plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+      {
+        expanded: true,
+        argsComplete: true,
+        isPartial: true,
+        startedAt,
+      } as unknown as Parameters<NonNullable<typeof tool.renderCall>>[2],
+    ).render(width)
+
+    assert.ok(expandedLines[0]!.startsWith("╭─"))
+    assert.ok(expandedLines[0]!.endsWith("─╮"))
+    assert.equal(expandedLines[1], `│${" ".repeat(width - 2)}│`)
+    assert.match(expandedLines[2]!, /0xgleb\/dotconfig#228/)
+    assert.equal(expandedLines[3], `│${" ".repeat(width - 2)}│`)
+    const expandedBody = expandedLines.join("\n")
+    assert.match(expandedBody, /Edit\s+Apply spacing in tests/)
+    assert.match(expandedBody, /Mark done\s+2 tasks/)
+    assert.doesNotMatch(expandedBody, /10000000-0000-4000-8000-/)
+    for (const line of expandedLines) {
+      assert.equal(visibleWidth(line), width)
+    }
+  }
+
+  const streamingLines = tool.renderCall!(
+    { action: "apply" },
+    plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+    {
+      expanded: false,
+      argsComplete: false,
+      isPartial: true,
+    } as unknown as Parameters<NonNullable<typeof tool.renderCall>>[2],
+  ).render(60)
+  assert.ok(streamingLines[0]!.startsWith("╭─"))
+  assert.doesNotMatch(streamingLines.join("\n"), /\b0 operations\b/)
+  assert.doesNotMatch(streamingLines[0]!, /\d{2}:\d{2}:\d{2}/)
+
+  const doneLines = tool.renderResult!(
+    {
+      content: [{ type: "text", text: "ok" }],
+      details: {
+        output: "complete",
+        outcome: {
+          kind: "saved",
+          result: {
+            kind: "saved",
+            receipt: "committed",
+            batchId,
+            issues: [{ issue, revision: 2 }],
+            changed: [
+              { issue, id: taskId(1), revision: 2, fields: ["status"] },
+            ],
+            created: [],
+            eventCount: 1,
+          },
+        },
+      },
+    },
+    { expanded: false, isPartial: false },
+    plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
+    {
+      startedAt,
+      durationMs: 1200,
+    } as unknown as Parameters<NonNullable<typeof tool.renderResult>>[3],
+  ).render(60)
+  assert.ok(doneLines[0]!.startsWith("╭─"))
+  assert.match(doneLines[0]!, /1\.2s · 22:18:13/)
+  assert.equal(doneLines[doneLines.length - 1], `╰${"─".repeat(58)}╯`)
+  for (const line of doneLines) {
+    assert.equal(visibleWidth(line), 60)
+  }
 })
