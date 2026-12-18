@@ -65,7 +65,7 @@ Three layers. Only the adapter is tool-specific.
 | Adapter operation      | GitButler managed main worktree                                                     |
 | ---------------------- | ----------------------------------------------------------------------------------- |
 | detect                 | common Git directory has GitButler state and current top-level is the main worktree |
-| ready check            | verified main worktree on a workspace branch; `but status` succeeds                 |
+| ready check            | verified main worktree on a workspace branch; `but status --json` succeeds          |
 | enumerate with parents | each applied stack's series, base to tip                                            |
 | scope a branch         | Git diff between verified parent/head SHAs                                          |
 | navigate               | none; virtual branches are applied together                                         |
@@ -76,11 +76,14 @@ Three layers. Only the adapter is tool-specific.
 
 ## 1. Detect the stacking tool
 
+Reuse a topology check for this checkout if already verified. Compare the
+absolute Git directories rather than listing worktrees:
+
 ```bash
-repo_root=$(git rev-parse --show-toplevel)
-git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
-main_root=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -n1)
-if [ "$repo_root" != "$main_root" ]; then tool=none
+repo_root=$(git rev-parse --show-toplevel) || exit 1
+git_dir=$(git rev-parse --absolute-git-dir) || exit 1
+git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+if [ "$git_dir" != "$git_common_dir" ]; then tool=none
 elif [ -d "$git_common_dir/gitbutler" ]; then
   current_branch=$(git symbolic-ref --quiet --short HEAD) || {
     echo "Cannot establish the current branch; stop before choosing a workflow."
@@ -137,17 +140,12 @@ execution blocker instead.
 `PATH`, invoke it as `direnv exec "$repo_root" but …` for every `but` call
 below. GitButler only operates in workspace mode:
 
-```bash
-but status >/dev/null 2>&1 || echo "not in workspace mode"
-```
-
-If `but status` fails with "Setup required" (or similar), **stop and tell the
-user to enter GitButler workspace mode first**. Never run
-`but setup`/`but
-teardown` or otherwise change GitButler mode yourself.
-Uncommitted, un-absorbed changes that are not part of any branch are the
-GitButler equivalent of a dirty tree; if `but status` shows them, stop and tell
-the user.
+Run `but status --json` once after confirming workspace mode from the branch. If
+it fails, preserve its diagnostic and stop. If it reports "Setup required" (or
+similar), tell the user to enter GitButler workspace mode first. Never run
+`but setup`/`but teardown` or otherwise change GitButler mode yourself. Inspect
+the returned status for uncommitted changes; if present, stop and tell the user.
+Keep the JSON for step 4.
 
 ## 4. Resolve the sweep range and parent links
 
@@ -156,12 +154,8 @@ Produce `order` — the branches to sweep — **and each branch's parent**, so p
 (`git rev-parse <branch>`); phase 1 uses them to scope diffs without checking
 anything out.
 
-**[GitButler]** Enumerate with JSON so you never parse the human graph:
-
-```bash
-but status -j        # applied stacks and their series
-but branch list -j   # all branches; confirm field names with `but branch list -h`
-```
+**[GitButler]** Reuse the status JSON from step 3 for applied stacks and series.
+Do not rerun `but status` or enumerate unapplied branches.
 
 Each applied stack's series is ordered base → tip. Resolve the stack's base SHA
 from current GitButler metadata and verify it with Git; do not guess a trunk. A
