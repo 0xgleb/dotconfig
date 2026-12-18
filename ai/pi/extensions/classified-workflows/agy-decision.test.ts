@@ -166,3 +166,52 @@ test("oversized project policy context trims secondary policy before dropping in
   assert.ok(sent.includes(intent), "missing VISIBLE INTENT AND ACTIVE WORK")
   assert.ok(sent.includes(subject), "missing small UNTRUSTED SUBJECT")
 })
+
+test("long-session VISIBLE INTENT trims from front before touching runtime contexts or subject", async () => {
+  const signal = new AbortController().signal
+  const oldPrefix = "OLD_OWNER_MESSAGE_0: Ancient turn\n"
+  const middle = Array.from(
+    { length: 650 },
+    (_, i) => `- Turn ${i + 1}: ${"historical intent ".repeat(5)}`,
+  ).join("\n")
+  const newestTail = "- LATEST_OWNER_DIRECTION_999: Keep newest instructions"
+  const policyTail = "POLICY_CONTEXT_TAIL_SENTINEL"
+  const projectPolicy = `VERIFIED RUNTIME PROJECT POLICY CONTEXT:\n{"agentsMd":"${"P".repeat(9_500)} ${policyTail}"}`
+  const commandContext =
+    'VERIFIED RUNTIME COMMAND PROJECT CONTEXT:\n{"cwd":"/repo","git":"gitbutler"}'
+  const subject =
+    'UNTRUSTED SUBJECT:\n{"toolName":"bash","input":{"command":"but status"}}'
+  const evidence = [
+    "BOUNDARY: action",
+    `VISIBLE INTENT AND ACTIVE WORK:\n${oldPrefix}${middle}\n${newestTail}`,
+    projectPolicy,
+    commandContext,
+    subject,
+  ].join("\n\n")
+
+  let sent = ""
+  const result = await runAgyDecision(
+    ["--system-prompt", "system policy", evidence],
+    signal,
+    async brief => {
+      sent = brief
+      return { status: "completed", output: "{}", usageTokens: 9 }
+    },
+  )
+  assert.equal(result.exitCode, 0)
+  assert.ok(
+    Buffer.byteLength(sent, "utf8") <= 58_000,
+    `brief exceeded 58KB: ${Buffer.byteLength(sent, "utf8")}`,
+  )
+  assert.ok(sent.includes(newestTail), "missing newest tail in VISIBLE INTENT")
+  assert.ok(
+    !sent.includes("OLD_OWNER_MESSAGE_0"),
+    "old prefix should be trimmed",
+  )
+  assert.ok(
+    sent.includes(policyTail),
+    "VERIFIED RUNTIME PROJECT POLICY CONTEXT should be preserved intact",
+  )
+  assert.ok(sent.includes(commandContext), "missing command context")
+  assert.ok(sent.includes(subject), "missing UNTRUSTED SUBJECT")
+})

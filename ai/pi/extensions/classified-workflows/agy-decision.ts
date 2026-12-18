@@ -74,6 +74,13 @@ const boundBriefForAcp = (brief: string): string => {
     }
   }
 
+  for (const cap of [24_000, 12_000, 8_000, 4_000, 2_000]) {
+    bounded = trimSection(bounded, "VISIBLE INTENT AND ACTIVE WORK", cap, true)
+    if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
+      return bounded
+    }
+  }
+
   const noteBytes = Buffer.byteLength(TRUNCATION_NOTE, "utf8")
   let subjectIdx = bounded.lastIndexOf("\nUNTRUSTED SUBJECT:")
   if (subjectIdx >= 0) {
@@ -89,9 +96,6 @@ const boundBriefForAcp = (brief: string): string => {
       ["VERIFIED RUNTIME PROJECT POLICY CONTEXT", 8_000, false],
       ["VERIFIED RUNTIME PROJECT POLICY CONTEXT", 4_000, false],
       ["VERIFIED RUNTIME PROJECT POLICY CONTEXT", 2_000, false],
-      ["VISIBLE INTENT AND ACTIVE WORK", 8_000, true],
-      ["VISIBLE INTENT AND ACTIVE WORK", 4_000, true],
-      ["VISIBLE INTENT AND ACTIVE WORK", 2_000, true],
     ]
     for (const [heading, cap, keepTail] of secondaryTrims) {
       if (!needsHeadTrim()) break
