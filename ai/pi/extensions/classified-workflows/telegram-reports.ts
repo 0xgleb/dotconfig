@@ -159,7 +159,11 @@ export const registerTelegramReports = (
         return {
           isError: true,
           content: [{ type: "text" as const, text: queued.left.reason }],
-          details: queued.left,
+          details: queued.left as {
+            outcome: string
+            reason?: string
+            jobId?: string
+          },
         }
       const { id, status } = queued.right
       return {
@@ -169,7 +173,11 @@ export const registerTelegramReports = (
             text: `Telegram report ${id}: ${status}. Queued is not delivery evidence.`,
           },
         ],
-        details: { outcome: status, jobId: id },
+        details: { outcome: status, jobId: id } as {
+          outcome: string
+          reason?: string
+          jobId?: string
+        },
       }
     }
 
