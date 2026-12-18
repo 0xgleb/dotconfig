@@ -15,6 +15,65 @@ const standardOptions: readonly RawAcpPermissionOption[] = [
   { optionId: "opt-reject-once", kind: "reject_once" },
 ]
 
+test("native permission binds structured arguments and returns only an offered one-time option", async () => {
+  const native = {
+    toolCallId: "c",
+    kind: "other",
+    title: "Run run_workflow",
+    rawInput: { workflow: "review" },
+  }
+  const input = { sessionId: "s", toolCallId: "c", cwd: "/workspace", native }
+  for (const verdict of ["allow", "block"] as const) {
+    const result = await evaluateAcpShellApproval(
+      { input, options: standardOptions },
+      {
+        classifySemantic: async action => {
+          assert.equal(action.toolName, "agy_tool")
+          assert.deepEqual(action.input, native)
+          return { verdict, source: "classifier", reason: "policy" }
+        },
+      },
+    )
+    assert.deepEqual(result.reply?.outcome, {
+      outcome: "selected",
+      optionId: verdict === "allow" ? "opt-allow-once" : "opt-reject-once",
+    })
+  }
+  for (const call of [
+    { ...native, rawInput: undefined },
+    { ...native, kind: "future-tool" },
+    { ...native, kind: "edit", rawInput: { futureEdit: "change" } },
+  ]) {
+    const result = await evaluateAcpShellApproval(
+      {
+        input: {
+          sessionId: "s",
+          toolCallId: "c",
+          cwd: "/workspace",
+          ...(call.kind === "edit" ? { file: call } : { native: call }),
+        },
+        options: standardOptions,
+      },
+      {
+        classifySemantic: async action => {
+          assert.deepEqual(action.input, call)
+          return { verdict: "block", source: "classifier", reason: "reviewed" }
+        },
+      },
+    )
+    assert.equal(result.reason, "reviewed")
+    assert.equal(Reflect.get(result, "audit"), "classifier")
+    assert.equal(result.verdict, "deny")
+  }
+  for (const invalid of [{ ...native, toolCallId: "other" }]) {
+    const result = await evaluateAcpShellApproval(
+      { input: { ...input, native: invalid }, options: standardOptions },
+      { classifySemantic: async () => assert.fail("ambiguous action") },
+    )
+    assert.equal(result.verdict, "ask")
+  }
+})
+
 const validInput = {
   sessionId: "acp-session-1",
   toolCallId: "acp-call-1",
@@ -113,6 +172,7 @@ test("evaluateAcpShellApproval fails closed to ask on missing context, warnings,
     failingDeps,
   )
   assert.equal(missingContext.verdict, "ask")
+  assert.match(missingContext.reason, /no classifier request sent/)
   assert.equal(missingContext.reply, undefined)
 
   const userQuestion = await evaluateAcpShellApproval(
@@ -215,6 +275,7 @@ test("evaluateAcpShellApproval fails closed to ask on missing context, warnings,
     failingDeps,
   )
   assert.equal(semanticFailure.verdict, "ask")
+  assert.doesNotMatch(semanticFailure.reason, /prompt/)
   assert.equal(semanticFailure.reply, undefined)
 
   const controller = new AbortController()
@@ -230,6 +291,114 @@ test("evaluateAcpShellApproval fails closed to ask on missing context, warnings,
   assert.equal(cancelled.verdict, "deny")
   assert.deepEqual(cancelled.reply, { outcome: { outcome: "cancelled" } })
   assert.equal(ACP_APPROVAL_REQUEST_EVENT, "pi:acp-shell-approval.v1")
+})
+
+test("reviewer skill read binds the linked skill to its repository target", async t => {
+  const fs = await import("node:fs")
+  const root = fs.mkdtempSync(`${(await import("node:os")).tmpdir()}/reviewer-`)
+  t.after(() => fs.rmSync(root, { recursive: true }))
+  const cwd = `${root}/ai/pi/workspaces/reviewer`
+  fs.mkdirSync(cwd, { recursive: true })
+  fs.mkdirSync(`${root}/ai/skills/nushell`, { recursive: true })
+  fs.writeFileSync(`${root}/ai/skills/nushell/SKILL.md`, "test")
+  fs.symlinkSync(`${root}/ai/skills`, `${root}/skills`)
+  const result = await evaluateAcpShellApproval(
+    {
+      input: {
+        sessionId: "s",
+        toolCallId: "c",
+        cwd,
+        file: {
+          kind: "read",
+          rawInput: { Path: `${root}/skills/nushell/SKILL.md` },
+          locations: [{ path: "../../../skills/nushell/SKILL.md" }],
+        },
+      },
+      options: standardOptions,
+    },
+    {
+      classifySemantic: async () => ({
+        verdict: "allow",
+        source: "classifier",
+        reason: "skill",
+      }),
+    },
+  )
+  assert.equal(result.verdict, "allow")
+})
+
+test("bind file approval to one exact path and the proposed change", async () => {
+  const path = "/workspace/scripts/check-repo-rules.nu"
+  const read = { kind: "read", locations: [{ path }] }
+  const edit = {
+    kind: "edit",
+    content: [{ type: "diff", path, oldText: "a", newText: "b" }],
+  }
+  const evaluate = (file: unknown) =>
+    evaluateAcpShellApproval(
+      {
+        input: { sessionId: "s", toolCallId: "c", cwd: "/workspace/app", file },
+        options: standardOptions,
+      },
+      {
+        classifySemantic: async () => ({
+          verdict: "allow",
+          reason: "approved",
+          source: "classifier",
+        }),
+      },
+    )
+  for (const file of [
+    read,
+    edit,
+    { kind: "read", rawInput: { AbsolutePath: path } },
+    { kind: "read", trackedPath: path },
+    { ...read, rawInput: { Path: "../scripts/check-repo-rules.nu" } },
+    { ...read, rawInput: { Path: `file://${path}` } },
+    {
+      ...edit,
+      trackedPath: path,
+      content: [{ ...edit.content[0], path: "../scripts/check-repo-rules.nu" }],
+    },
+    {
+      kind: "edit",
+      rawInput: {
+        TargetFile: path,
+        TargetContent: "a",
+        ReplacementContent: "b",
+      },
+    },
+    {
+      kind: "edit",
+      rawInput: {
+        TargetFile: path,
+        ReplacementChunks: [{ TargetContent: "a", ReplacementContent: "b" }],
+      },
+    },
+    {
+      ...edit,
+      content: [
+        ...edit.content,
+        { type: "diff", path, oldText: "c", newText: "d" },
+      ],
+    },
+  ]) {
+    assert.equal((await evaluate(file)).verdict, "allow")
+  }
+  for (const file of [
+    { kind: "read" },
+    { kind: "edit", locations: [{ path }] },
+    { ...read, rawInput: { path: "/other" } },
+    { ...read, rawInput: { Path: "../scripts/other.nu" } },
+    { ...read, rawInput: { Path: "file://remote/other" } },
+    { ...read, locations: [{ path }, { path: "/other" }] },
+    { ...read, rawInput: { command: "pwd" } },
+    { ...edit, kind: "read" },
+    { ...edit, content: [...edit.content, ...edit.content] },
+    { kind: "delete", locations: [{ path }] },
+  ]) {
+    assert.equal((await evaluate(file)).verdict, "ask")
+  }
 })
 
 test("classified-workflows registers the ACP shell approval event listener", () => {

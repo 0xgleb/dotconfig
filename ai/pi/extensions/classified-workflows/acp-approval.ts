@@ -1,4 +1,7 @@
-import { isAbsolute } from "node:path"
+import { realpathSync } from "node:fs"
+import { decisionDetails } from "./decision-audit.ts"
+import { isAbsolute, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { Effect, Either } from "effect"
 import { deterministicDecision, type Decision } from "./core.ts"
 
@@ -75,6 +78,8 @@ export interface AcpApprovalOutcome {
   readonly verdict: ApprovalVerdict
   /** Concrete ACP reply for allow/deny; undefined for ask (open approval UI). */
   readonly reply: AcpReply | undefined
+  /** Origin and attempt metadata, absent for adapter-only failures. */
+  readonly audit?: string
   /** Diagnostic reason explaining the verdict. */
   readonly reason: string
 }
@@ -102,7 +107,7 @@ export interface AcpApprovalDependencies {
   readonly agentArtifacts?: readonly string[] | undefined
   /** Semantic action classifier invoked when deterministic rules defer. */
   readonly classifySemantic: (
-    input: ApprovalInput,
+    input: Omit<ApprovalInput, "command"> & NativeAction,
   ) => Promise<Decision | undefined>
 }
 
@@ -155,6 +160,199 @@ export const decodeApprovalInput = (
   if (!sessionId || !toolCallId || !command || !cwd) return undefined
 
   return { sessionId, toolCallId, command, cwd }
+}
+
+type NativeAction =
+  | { toolName: "agy_tool"; input: Record<string, unknown> }
+  | { toolName: "bash"; input: { command: string } }
+  | { toolName: "read"; input: { path: string } }
+  | { toolName: "write"; input: { path: string; content: string } }
+  | {
+      toolName: "edit"
+      input: { path: string; edits: { oldText: string; newText: string }[] }
+    }
+
+const canonicalRead = (path: string) => {
+  const target = Effect.runSync(
+    Effect.either(Effect.try(() => realpathSync.native(path))),
+  )
+  return Either.isRight(target) ? target.right : undefined
+}
+
+const matchesReadTarget = (candidate: unknown, path: string, cwd: string) => {
+  if (
+    typeof candidate !== "string" ||
+    !candidate.trim() ||
+    candidate.includes("\0")
+  )
+    return false
+  if (candidate.startsWith("file:///")) {
+    const decoded = Effect.runSync(
+      Effect.either(Effect.try(() => fileURLToPath(candidate))),
+    )
+    return Either.isRight(decoded) && decoded.right === path
+  }
+  if (/^[a-z]+:/i.test(candidate)) return false
+  const absolute = isAbsolute(candidate) ? candidate : `${cwd}/${candidate}`
+  const actual = canonicalRead(absolute)
+  return actual !== undefined
+    ? actual === canonicalRead(path)
+    : !isAbsolute(candidate) &&
+        resolve(cwd, candidate) === path &&
+        canonicalRead(path) === undefined
+}
+
+const fileAction = (file: unknown, cwd: string): NativeAction | undefined => {
+  if (!isRecord(file) || (file.kind !== "read" && file.kind !== "edit"))
+    return undefined
+  const raw = file.rawInput === undefined ? {} : file.rawInput
+  if (
+    !isRecord(raw) ||
+    ["command", "CommandLine", "cmd", "commandLine", "command_line"].some(
+      key => key in raw,
+    )
+  )
+    return undefined
+  const paths: unknown[] = []
+  if (file.trackedPath !== undefined) paths.push(file.trackedPath)
+  for (const key of [
+    "Path",
+    "path",
+    "TargetFile",
+    "AbsolutePath",
+    "absolute_path",
+    "file_path",
+    "uri",
+  ]) {
+    if (key in raw) paths.push(raw[key])
+  }
+  if (file.locations !== undefined) {
+    if (!Array.isArray(file.locations)) return undefined
+    for (const location of file.locations) {
+      if (!isRecord(location)) return undefined
+      paths.push(location.path)
+    }
+  }
+  const content = file.content === undefined ? [] : file.content
+  if (!Array.isArray(content)) return undefined
+  for (const diff of content) {
+    if (!isRecord(diff) || diff.type !== "diff" || file.kind !== "edit")
+      return undefined
+    paths.push(diff.path)
+  }
+  const path = paths
+    .map(parseTrustedAbsolutePath)
+    .find(value => value !== undefined)
+  if (
+    !path ||
+    path.includes("\0") ||
+    paths.some(
+      candidate =>
+        candidate !== path && !matchesReadTarget(candidate, path, cwd),
+    )
+  )
+    return undefined
+  if (file.kind === "read")
+    return { toolName: "read", input: { path: canonicalRead(path) ?? path } }
+  const diff: unknown = content[0]
+  if (
+    content.length === 1 &&
+    isRecord(diff) &&
+    diff.oldText === null &&
+    typeof diff.newText === "string"
+  )
+    return { toolName: "write", input: { path, content: diff.newText } }
+  const chunks = content.length ? content : (raw.ReplacementChunks ?? [raw])
+  if (!Array.isArray(chunks) || !chunks.length) return undefined
+  const edits: { oldText: string; newText: string }[] = []
+  for (const chunk of chunks) {
+    if (!isRecord(chunk)) return undefined
+    const oldText = content.length ? chunk.oldText : chunk.TargetContent
+    const newText = content.length ? chunk.newText : chunk.ReplacementContent
+    if (
+      typeof oldText !== "string" ||
+      typeof newText !== "string" ||
+      edits.some(edit => edit.oldText === oldText)
+    )
+      return undefined
+    edits.push({ oldText, newText })
+  }
+  return { toolName: "edit", input: { path, edits } }
+}
+
+const decodeAction = (value: unknown) => {
+  if (!isRecord(value)) return undefined
+  if ("native" in value) {
+    const { native } = value
+    const sessionId = parseAcpSessionId(value.sessionId)
+    const toolCallId = parseAcpToolCallId(value.toolCallId)
+    const cwd = parseTrustedAbsolutePath(value.cwd)
+    if (
+      !sessionId ||
+      !toolCallId ||
+      !cwd ||
+      "command" in value ||
+      "file" in value ||
+      !isRecord(native) ||
+      native.toolCallId !== toolCallId ||
+      typeof native.kind !== "string" ||
+      !native.kind.trim() ||
+      ["execute", "read", "edit"].includes(native.kind) ||
+      !nonEmptyString(native.title) ||
+      !isRecord(native.rawInput) ||
+      !Object.keys(native.rawInput).length
+    )
+      return undefined
+    return {
+      sessionId,
+      toolCallId,
+      cwd,
+      toolName: "agy_tool" as const,
+      input: native,
+    }
+  }
+  if ("file" in value) {
+    if ("command" in value) return undefined
+    const sessionId = parseAcpSessionId(value.sessionId)
+    const toolCallId = parseAcpToolCallId(value.toolCallId)
+    const cwd = parseTrustedAbsolutePath(value.cwd)
+    const action = cwd && fileAction(value.file, cwd)
+    return sessionId && toolCallId && cwd && action
+      ? { sessionId, toolCallId, cwd, ...action }
+      : undefined
+  }
+  const shell = decodeApprovalInput(value)
+  return shell
+    ? { ...shell, toolName: "bash" as const, input: { command: shell.command } }
+    : undefined
+}
+
+// Preserve unfamiliar ACP payloads for policy review, never as implicit grants.
+const rawAction = (value: unknown) => {
+  if (!isRecord(value) || "command" in value) return undefined
+  const sessionId = parseAcpSessionId(value.sessionId)
+  const toolCallId = parseAcpToolCallId(value.toolCallId)
+  const cwd = parseTrustedAbsolutePath(value.cwd)
+  const calls = [value.file, value.native, value.raw].filter(
+    call => call !== undefined,
+  )
+  const call = calls[0]
+  if (
+    !sessionId ||
+    !toolCallId ||
+    !cwd ||
+    calls.length !== 1 ||
+    !isRecord(call) ||
+    call.toolCallId !== toolCallId
+  )
+    return undefined
+  return {
+    sessionId,
+    toolCallId,
+    cwd,
+    toolName: "agy_tool" as const,
+    input: call,
+  }
 }
 
 export const decodePermissionOptions = (
@@ -229,18 +427,23 @@ const outcomeFromDecision = (
   if (decision.verdict === "allow") {
     const reply = mapApprovalVerdictToAcpReply("allow", options)
     return reply
-      ? { verdict: "allow", reply, reason: decision.reason }
+      ? {
+          verdict: "allow",
+          reply,
+          reason: decision.reason,
+          audit: decisionDetails(decision) ?? decision.source,
+        }
       : {
           verdict: "ask",
           reply: undefined,
-          reason:
-            "ACP request did not offer an allow_once option; falling back to approval prompt.",
+          reason: "ACP request did not offer an allow_once option.",
         }
   }
 
   return {
     verdict: "deny",
     reply: mapApprovalVerdictToAcpReply("deny", options),
+    audit: decisionDetails(decision) ?? decision.source,
     reason: decision.reason,
   }
 }
@@ -270,8 +473,7 @@ export const evaluateAcpShellApproval = async (
     return {
       verdict: "ask",
       reply: undefined,
-      reason:
-        "Malformed ACP permission options; falling back to approval prompt.",
+      reason: "Malformed ACP permission options; no classifier request sent.",
     }
   }
 
@@ -283,32 +485,34 @@ export const evaluateAcpShellApproval = async (
     }
   }
 
-  const input = decodeApprovalInput(request.input)
+  const decoded = decodeAction(request.input)
+  const input = decoded ?? rawAction(request.input)
   if (!input) {
     return {
       verdict: "ask",
       reply: undefined,
       reason:
-        "Missing or invalid structured shell approval context; opening approval prompt.",
+        "Missing or invalid structured approval context; no classifier request sent.",
     }
   }
 
   const deterministic = deterministicDecision({
     boundary: "action",
-    toolName: "bash",
-    input: { command: input.command },
+    toolName: input.toolName,
+    input: input.input,
     cwd: input.cwd,
     ...(deps.agentArtifacts === undefined
       ? {}
       : { agentArtifacts: deps.agentArtifacts }),
   })
-  if (deterministic) return outcomeFromDecision(deterministic, options)
+  if (deterministic && (decoded || deterministic.verdict !== "allow"))
+    return outcomeFromDecision(deterministic, options)
 
   const semantic = await Effect.runPromise(
     Effect.either(
       Effect.tryPromise({
         try: () => deps.classifySemantic(input),
-        catch: () => "Semantic classifier failed; falling back to prompt.",
+        catch: () => "Semantic classifier failed before returning a verdict.",
       }),
     ),
   )
@@ -329,7 +533,7 @@ export const evaluateAcpShellApproval = async (
     return {
       verdict: "ask",
       reply: undefined,
-      reason: "Semantic classifier returned no verdict; opening prompt.",
+      reason: "Semantic classifier returned no verdict.",
     }
   }
 

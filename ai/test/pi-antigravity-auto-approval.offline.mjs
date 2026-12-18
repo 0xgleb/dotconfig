@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { stripTypeScriptTypes } from "node:module"
 import { resolve } from "node:path"
 import test from "node:test"
 import { pathToFileURL } from "node:url"
@@ -15,6 +17,98 @@ const standardOptions = [
   { optionId: "opt-reject-once", kind: "reject_once", name: "Reject once" },
 ]
 
+test("file permissions await a bound classifier reply before opening a dialog", async () => {
+  const path = "/workspace/scripts/check-repo-rules.nu"
+  const calls = []
+  let prompts = 0
+  const broker = new AgyTurnMirrorBroker({
+    emit(name, request) {
+      calls.push([name, request.input])
+      request.respond(
+        Promise.resolve({
+          verdict: request.input.file.kind === "read" ? "allow" : "deny",
+          reply: {
+            outcome: {
+              outcome: "selected",
+              optionId:
+                request.input.file.kind === "read"
+                  ? "opt-allow-once"
+                  : "opt-reject-once",
+            },
+          },
+        }),
+      )
+    },
+  })
+  broker.setFallbackUiContext({
+    hasUI: true,
+    cwd: "/workspace/project",
+    ui: {
+      select: async () => {
+        prompts++
+      },
+    },
+  })
+  for (const kind of ["read", "edit"]) {
+    const toolCall = {
+      toolCallId: kind,
+      kind,
+      locations: [{ path }],
+      ...(kind === "edit"
+        ? { content: [{ type: "diff", path, oldText: "a", newText: "b" }] }
+        : {}),
+    }
+    const result = await broker.handlePermissionRequest({
+      sessionId: "s",
+      toolCall,
+      options: standardOptions,
+    })
+    assert.equal(
+      result.outcome.optionId,
+      kind === "read" ? "opt-allow-once" : "opt-reject-once",
+    )
+    assert.equal(calls.at(-1)[0], "pi:acp-shell-approval.v1")
+    assert.equal(calls.at(-1)[1].file.locations[0].path, path)
+  }
+  assert.equal(prompts, 0)
+})
+
+test("native run_workflow resolves the actual ACP permission without opening select", async () => {
+  for (const verdict of ["allow", "deny"]) {
+    const toolCall = {
+      toolCallId: "workflow-1",
+      kind: "other",
+      title: "Run run_workflow",
+      rawInput: { workflow: "review", args: ["--check"] },
+    }
+    const optionId = verdict === "allow" ? "opt-allow-once" : "opt-reject-once"
+    const broker = new AgyTurnMirrorBroker({
+      emit(name, request) {
+        assert.equal(name, "pi:acp-shell-approval.v1")
+        assert.deepEqual(request.input.native, toolCall)
+        request.respond(
+          Promise.resolve({
+            verdict,
+            reason: "policy",
+            reply: { outcome: { outcome: "selected", optionId } },
+          }),
+        )
+      },
+    })
+    broker.setFallbackUiContext({
+      cwd: "/workspace",
+      hasUI: true,
+      ui: { select: async () => assert.fail("manual permission dialog") },
+    })
+    const result = await broker.handlePermissionRequest({
+      sessionId: "s",
+      toolCall,
+      options: standardOptions,
+    })
+    assert.deepEqual(result, { outcome: { outcome: "selected", optionId } })
+  }
+})
+
 const shellParams = (command, overrides = {}) => ({
   sessionId: "agy-session-1",
   toolCall: {
@@ -27,9 +121,174 @@ const shellParams = (command, overrides = {}) => ({
   options: overrides.options ?? standardOptions,
 })
 
-test("Pi Auto shell approval bypasses select dialog on allow/deny and falls back on ask or warnings", async () => {
+test("Auto rejection returns reject_once and relays feedback once without retrying the action", async () => {
+  const source = readFileSync(
+    resolve(pkgRoot, "src/session/turn-coordinator.ts"),
+    "utf8",
+  )
+  const methods = [
+    "handlePermissionRequest",
+    "consumePumpForSingleStep",
+    "startObservedSessionPrompt",
+  ].map(name => {
+    const start = source.indexOf(`private async ${name}(`)
+    assert.ok(start > 0)
+    return source.slice(start, source.indexOf("\n\t}", start) + 3)
+  })
+  const Controller = new Function(
+    "isAntigravityUserInputRequest",
+    stripTypeScriptTypes(`class Controller {${methods.join("\n")}}\n`) +
+      "\nreturn Controller",
+  )(() => false)
+  const params = shellParams("python inventory.py")
+  for (const manual of [false, true]) {
+    const pump = { promptSeq: 1, finished: false }
+    const ledger = {
+      activePump: pump,
+      agySessionId: params.sessionId,
+      announcedMirrorCallIds: new Set(),
+    }
+    const broker = new AgyTurnMirrorBroker({
+      emit(_, request) {
+        request.respond(
+          Promise.resolve(
+            manual
+              ? { verdict: "ask" }
+              : {
+                  verdict: "deny",
+                  reason: "Use jq instead",
+                  reply: {
+                    outcome: {
+                      outcome: "selected",
+                      optionId: "opt-reject-once",
+                    },
+                  },
+                },
+          ),
+        )
+      },
+    })
+    broker.setFallbackUiContext({
+      hasUI: true,
+      cwd: "/workspace",
+      ui: { select: async (_, labels) => labels[2] },
+    })
+    const prompts = []
+    const writer = {
+      message: { content: [] },
+      fail() {
+        this.isTerminated = true
+      },
+    }
+    const controller = Object.assign(new Controller(), {
+      activeContext: { hasUI: true },
+      activeDialogDepth: 0,
+      mirrorBroker: broker,
+      ledgersByAgyId: new Map([[params.sessionId, ledger]]),
+      clearSteerYieldTimer() {},
+      finishActivePump() {},
+      emitUpstreamTelemetryForStep: async () => {},
+      shiftPumpItemWithWatchdog: async () => ({
+        kind: "prompt_done",
+        promptSeq: 1,
+        response: { stopReason: "end_turn" },
+      }),
+      startTrackedSessionPrompt(_, __, payload) {
+        prompts.push(payload)
+        writer.isTerminated = true
+      },
+    })
+    const reply = await controller.handlePermissionRequest(params)
+    assert.equal(reply.outcome.optionId, "opt-reject-once")
+    const another = shellParams("different", {
+      toolCall: { toolCallId: "second-call" },
+    })
+    await controller.handlePermissionRequest(another)
+    await controller.consumePumpForSingleStep(ledger, pump, writer, {})
+    assert.equal(prompts.length, 1)
+    assert.match(prompts[0].prompt[0].text, /second-call/)
+    assert.match(prompts[0].prompt[0].text, /agy-call-1/)
+    writer.isTerminated = false
+    writer.message.content.push({ type: "text", text: "progress" })
+    await controller.handlePermissionRequest(
+      shellParams("third", { toolCall: { toolCallId: "third-call" } }),
+    )
+    await controller.consumePumpForSingleStep(ledger, pump, writer, {})
+    assert.equal(prompts.length, 2)
+    assert.match(prompts[1].prompt[0].text, /third-call/)
+    writer.isTerminated = false
+    await controller.handlePermissionRequest(
+      shellParams("fourth", { toolCall: { toolCallId: "fourth-call" } }),
+    )
+    await controller.consumePumpForSingleStep(ledger, pump, writer, {})
+    assert.equal(prompts.length, 3)
+    writer.isTerminated = false
+    await controller.handlePermissionRequest(
+      shellParams("fifth", { toolCall: { toolCallId: "fifth-call" } }),
+    )
+    await controller.consumePumpForSingleStep(ledger, pump, writer, {})
+    assert.equal(prompts.length, 3)
+    if (!manual) {
+      assert.equal(prompts[0].sessionId, params.sessionId)
+      assert.match(prompts[0].prompt[0].text, /Use jq instead/)
+      assert.doesNotMatch(prompts[0].prompt[0].text, /python inventory/)
+    }
+  }
+})
+
+test("unavailable or invalid decisions reject without a permission dialog", async () => {
+  for (const events of [
+    undefined,
+    { emit() {} },
+    {
+      emit(_, request) {
+        request.respond(Promise.reject(new Error("offline")))
+      },
+    },
+    {
+      emit(_, request) {
+        request.respond(
+          Promise.resolve({
+            verdict: "allow",
+            reply: {
+              outcome: { outcome: "selected", optionId: "opt-allow-always" },
+            },
+          }),
+        )
+      },
+    },
+  ]) {
+    const broker = new AgyTurnMirrorBroker(events)
+    broker.setFallbackUiContext({
+      hasUI: true,
+      cwd: "/workspace",
+      ui: { select: async () => assert.fail("manual permission") },
+    })
+    for (const params of [
+      shellParams("pwd"),
+      shellParams("", { toolCall: { kind: "other", rawInput: undefined } }),
+    ]) {
+      const reply = await broker.handlePermissionRequest(params)
+      assert.equal(reply.outcome.optionId, "opt-reject-once")
+      if (
+        events &&
+        events.emit.length === 0 &&
+        params.toolCall.rawInput?.command
+      ) {
+        assert.match(
+          broker.classifierDecline(reply) ?? "",
+          /No ACP approval listener responded/i,
+        )
+      }
+    }
+  }
+})
+
+test("Pi Auto returns one-time decisions and fails closed on uncertainty or warnings", async () => {
   const received = []
   let selectCalls = 0
+  const records = []
+  const notices = []
   const events = {
     emit(name, payload) {
       if (name !== "pi:acp-shell-approval.v1") return
@@ -68,11 +327,12 @@ test("Pi Auto shell approval bypasses select dialog on allow/deny and falls back
       )
     },
   }
-  const broker = new AgyTurnMirrorBroker(events)
+  const broker = new AgyTurnMirrorBroker(events, entry => records.push(entry))
   broker.setFallbackUiContext({
     hasUI: true,
     cwd: "/Users/example/project",
     ui: {
+      notify: text => notices.push(text),
       select: async (_title, labels) => {
         selectCalls++
         return labels[0]
@@ -100,12 +360,20 @@ test("Pi Auto shell approval bypasses select dialog on allow/deny and falls back
   })
   assert.equal(selectCalls, 0)
 
+  assert.match(notices[0] ?? "", /Blocked secret read/)
+  assert.deepEqual(
+    records.map(r => r.verdict),
+    ["allow", "deny"],
+  )
+  assert.equal(records[1].reason, "Blocked secret read.")
+  assert.equal(records[1].toolCallId, "agy-call-1")
+
   const ambiguous = await broker.handlePermissionRequest(
     shellParams("custom-tool --mutate"),
   )
-  assert.equal(selectCalls, 1)
+  assert.equal(selectCalls, 0)
   assert.deepEqual(ambiguous, {
-    outcome: { outcome: "selected", optionId: "opt-allow-once" },
+    outcome: { outcome: "selected", optionId: "opt-reject-once" },
   })
 
   const warned = await broker.handlePermissionRequest(
@@ -124,6 +392,60 @@ test("Pi Auto shell approval bypasses select dialog on allow/deny and falls back
       ],
     }),
   )
-  assert.equal(selectCalls, 2)
-  assert.equal(warned.outcome.outcome, "selected")
+  assert.equal(selectCalls, 0)
+  assert.equal(warned.outcome.outcome, "cancelled")
+})
+
+test("Mirrored tool failure surfaces the classifier verdict instead of generic AGY denial text", async () => {
+  const broker = new AgyTurnMirrorBroker({
+    emit(_, request) {
+      request.respond(
+        Promise.resolve({
+          verdict: "deny",
+          reason: "Blocked secret read.",
+          reply: {
+            outcome: { outcome: "selected", optionId: "opt-reject-once" },
+          },
+        }),
+      )
+    },
+  })
+  const uiCtx = {
+    hasUI: true,
+    cwd: "/Users/example/project",
+    ui: { select: async () => assert.fail("manual permission dialog") },
+  }
+  broker.setFallbackUiContext(uiCtx)
+  broker.registerOrUpdateCall("agy-session-1", {
+    toolCallId: "agy-call-chat-1",
+    kind: "execute",
+    title: "Run command",
+    status: "in_progress",
+    rawInput: { command: "cat .env", cwd: "/Users/example/project" },
+  })
+  const pending = broker.executeMirrorCall(
+    "agy-call-chat-1",
+    undefined,
+    undefined,
+    uiCtx,
+  )
+  await broker.handlePermissionRequest(
+    shellParams("cat .env", { toolCall: { toolCallId: "agy-call-chat-1" } }),
+  )
+  broker.registerOrUpdateCall("agy-session-1", {
+    toolCallId: "agy-call-chat-1",
+    kind: "execute",
+    title: "Run command",
+    status: "failed",
+    content: [
+      {
+        type: "content",
+        content: {
+          type: "text",
+          text: "permission check failed: user denied permission",
+        },
+      },
+    ],
+  })
+  await assert.rejects(pending, /Pi classifier denied: Blocked secret read\./)
 })

@@ -5,30 +5,84 @@
  				]);
  				const processManager = new AcpProcessManager();
 -				const mirrorBroker = new AgyTurnMirrorBroker();
-+				const mirrorBroker = new AgyTurnMirrorBroker(pi.events);
++				const mirrorBroker = new AgyTurnMirrorBroker(pi.events, entry => pi.appendEntry("antigravity.permission-decision", entry));
  				const coordinator = new TurnCoordinator(pi, processManager, mirrorBroker, currentConfig);
  				if (latestTier) {
  					coordinator.setLatestTier(latestTier);
 --- a/src/tools/agy-mirror-tools.ts
 +++ b/src/tools/agy-mirror-tools.ts
-@@ -1008,6 +1008,9 @@
+@@ -1008,6 +1008,13 @@
  	private fallbackUiContext?: ExtensionContext;
  	private uiDialogMutex: Promise<void> = Promise.resolve();
  	private emptyResultNote?: (context: EmptyResultContext) => string | undefined;
 +	private readonly events?: { emit(event: string, payload: unknown): void };
++	private readonly recordDecision?: (entry: unknown) => void;
++	private readonly declines = new WeakMap<AcpRequestPermissionResult, string>();
++	private readonly declinesByCallId = new Map<string, string>();
++	classifierDecline(reply: AcpRequestPermissionResult) { return this.declines.get(reply); }
 +
-+	constructor(events?: { emit(event: string, payload: unknown): void }) { this.events = events; }
++	constructor(events?: { emit(event: string, payload: unknown): void }, recordDecision?: (entry: unknown) => void) { this.events = events; this.recordDecision = recordDecision; }
  
  	private enqueueUiDialog<T>(run: () => Promise<T>): Promise<T> {
  		const task = this.uiDialogMutex.then(run, run);
-@@ -1403,18 +1406,52 @@
+@@ -1282,11 +1289,15 @@
+ 		if (state.completed) {
+ 			const finalRes = this.buildToolResult(state);
+ 			this.calls.delete(toolCallId);
++			const declinedReason = this.declinesByCallId.get(toolCallId);
++			if (declinedReason) this.declinesByCallId.delete(toolCallId);
+ 			if (state.failed) {
+ 				const errMsg =
+-					finalRes.content.find((c): c is TextContent => c.type === "text")?.text ||
+-					"Tool execution failed";
++					declinedReason
++						? `Pi classifier denied: ${declinedReason}`
++						: finalRes.content.find((c): c is TextContent => c.type === "text")?.text ||
++							"Tool execution failed";
+ 				throw new Error(errMsg);
+ 			}
+ 			return finalRes;
+ 		}
+@@ -1318,11 +1329,15 @@
+ 			state.resolveCompletion = (res) => {
+ 				signal?.removeEventListener("abort", onAbort);
+ 				this.calls.delete(toolCallId);
++				const declinedReason = this.declinesByCallId.get(toolCallId);
++				if (declinedReason) this.declinesByCallId.delete(toolCallId);
+ 				if (state.failed) {
+ 					const errText =
+-						res.content.find((c): c is TextContent => c.type === "text")?.text ||
+-						"Tool execution failed";
++						declinedReason
++							? `Pi classifier denied: ${declinedReason}`
++							: res.content.find((c): c is TextContent => c.type === "text")?.text ||
++								"Tool execution failed";
+ 					reject(new Error(errText));
+ 				} else {
+ 					resolve(res);
+ 				}
+@@ -1403,16 +1418,81 @@
  				: `Approve: ${buildApprovalPromptTitle(params, callState)}`;
  
  			const optionEntries = params.options.map((opt) => {
 +				const warning = isUserInput ? undefined : extractSecurityWarning(opt);
 +				return { opt, warning };
 +			});
-+			if (!isUserInput && this.events) {
++			if (!isUserInput || params.options.some(opt => opt.kind === "allow_once" || opt.kind === "allow_always")) {
++				const unique = (id: string) => id.trim() && params.options.filter(opt => opt.optionId === id).length === 1;
++				let audit = "adapter";
++				const record = (verdict: string, reason: string) => this.recordDecision?.({ sessionId: params.sessionId, toolCallId: callId, kind: params.toolCall?.kind, verdict, reason, audit });
++				const reject = (reason: string): AcpRequestPermissionResult => {
++					record("deny", reason);
++					uiCtx.ui.notify?.(`Pi denied ${callId}: ${reason}`, "warning");
++					const option = params.options.find(opt => opt.kind === "reject_once" && unique(opt.optionId));
++					const reply: AcpRequestPermissionResult = option
++						? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } };
++					this.declines.set(reply, reason);
++					if (callId) this.declinesByCallId.set(callId, reason);
++					return reply;
++				};
++				if (!this.events || isUserInput) return reject("No bound execution classifier for this request.");
 +				const rawInputObj = asRecord(params.toolCall?.rawInput);
 +				const rawCommand = pickFirstString(rawInputObj, [
 +					"CommandLine", "command", "command_line", "commandLine", "cmd",
@@ -38,26 +92,43 @@
 +					"Cwd", "cwd", "WorkingDirectory", "workingDirectory",
 +				]);
 +				const cwd = rawCwd ?? uiCtx.cwd;
-+				const isShell =
-+					(params.toolCall?.kind?.trim() || callState?.kind?.trim()) === "execute" ||
-+					callState?.tool === "run_command" ||
-+					Boolean(command);
++				const kind = params.toolCall?.kind ?? callState?.kind;
++				const bound = !callState || (callState.agySessionId === params.sessionId && !callState.completed &&
++					(!callState.kind || callState.kind === kind));
++				const isShell = kind === "execute" && command && (!rawCommand || command === rawCommand);
++				const file = !command && (kind === "read" || kind === "edit")
++					? { ...params.toolCall, kind, trackedPath: callState?.path }
++					: undefined;
 +				const hasHumanWarning = optionEntries.some((entry) => Boolean(entry.warning));
-+				if (isShell && command && cwd && params.sessionId && callId) {
++				if (bound && cwd && params.sessionId && callId) {
 +					let decisionPromise: Promise<{ reply?: AcpRequestPermissionResult }> | undefined;
 +					this.events.emit("pi:acp-shell-approval.v1", {
-+						input: { sessionId: params.sessionId, toolCallId: callId, command, cwd },
++						input: { sessionId: params.sessionId, toolCallId: callId, cwd, ...(isShell ? { command } : file ? { file } : { native: params.toolCall }) },
 +						options: optionEntries.map(({ opt, warning }) => ({
 +							optionId: opt.optionId, kind: opt.kind, ...(warning ? { warning } : {}),
 +						})),
 +						isUserInput, hasHumanWarning, signal,
 +						respond(decision: Promise<{ reply?: AcpRequestPermissionResult }>) { decisionPromise = decision; },
 +					});
-+					if (decisionPromise) {
-+						const outcome = await decisionPromise.catch(() => undefined);
-+						if (outcome?.reply) return outcome.reply;
++					if (!decisionPromise) {
++						return reject("No ACP approval listener responded (classified-workflows extension may not be loaded or reloaded).");
 +					}
++					const outcome = await decisionPromise.catch(() => ({ reply: undefined, reason: "ACP classifier request failed before a decision." }));
++					if (signal?.aborted) return { outcome: { outcome: "cancelled" } };
++					const decision = outcome as { verdict?: string; reason?: string; audit?: string } | undefined;
++					audit = decision?.audit ?? "adapter";
++					const selected = outcome?.reply?.outcome;
++					if (selected?.outcome === "cancelled") return reject(decision?.reason ?? "No one-time rejection option.");
++					if (!hasHumanWarning && decision?.verdict === "allow" && selected?.outcome === "selected" &&
++						unique(selected.optionId) && params.options.some(opt => opt.kind === "allow_once" && opt.optionId === selected.optionId)) {
++						record("allow", decision.reason ?? "One-time approval");
++						return { outcome: { outcome: "selected", optionId: selected.optionId } };
++					}
++					if (decision?.verdict === "allow") return reject("Invalid or warned one-time approval option.");
++					return reject(typeof decision?.reason === "string" ? decision.reason : "No valid one-time approval.");
 +				}
++				const missing = [!bound && "bound", !cwd && "cwd", !params.sessionId && "sessionId", !callId && "callId"].filter(Boolean).join(", ");
++				return reject(`Unbound permission request (missing/invalid: ${missing}). Provide the exact tool arguments and target.`);
 +			}
 +			const displayOptionEntries = optionEntries.map(({ opt, warning }) => {
  				const rawLabel = opt.name?.trim() || opt.optionId;
@@ -74,3 +145,41 @@
  			const optionByLabel = new Map<string, AcpPermissionOption>();
  			for (let i = 0; i < params.options.length; i++) {
  				optionByLabel.set(labels[i], params.options[i]);
+--- a/src/session/turn-coordinator.ts
++++ b/src/session/turn-coordinator.ts
+@@ -314,1 +314,4 @@
+ 	permissionDeclined?: string;
++	classifierDeclines?: Map<string, string>;
++	relayedCalls?: Set<string>;
++	declineRelays?: number;
+@@ -3532,1 +3535,8 @@
+ 				const title = params.toolCall?.title ?? "Antigravity tool";
++				const reason = this.mirrorBroker.classifierDecline(result);
++				const id = params.toolCall?.toolCallId;
++				if (reason && id && ledger?.activePump === pump && !pump.relayedCalls?.has(id)) {
++					(pump.classifierDeclines ??= new Map()).set(id, reason);
++					pump.permissionDeclined = `Pi denied ${id}: ${reason}`;
++					return result;
++				}
+@@ -4020,1 +4030,20 @@
+-				if (pump.permissionDeclined && !writer.message.content.some((b) => b.type === "text" && b.text.trim())) {
++				if (pump.permissionDeclined && (pump.classifierDeclines?.size || !writer.message.content.some((b) => b.type === "text" && b.text.trim()))) {
++					const denials = pump.classifierDeclines;
++					if (denials?.size && (pump.declineRelays ?? 0) < 3 &&
++						item.response.stopReason === "end_turn" && !signal?.aborted && ledger.activePump === pump) {
++						await this.emitUpstreamTelemetryForStep(ledger, pump, model, options, { status: 403 });
++						if (signal?.aborted || writer.isTerminated || ledger.activePump !== pump) return;
++						if (item.promptSeq !== pump.promptSeq) continue;
++						const feedback = Array.from(denials, ([toolCallId, reason]) => ({ toolCallId, reason }));
++						for (const id of denials.keys()) (pump.relayedCalls ??= new Set()).add(id);
++						pump.declineRelays = (pump.declineRelays ?? 0) + 1;
++						pump.classifierDeclines = undefined;
++						pump.permissionDeclined = undefined;
++						const started = await this.startObservedSessionPrompt(ledger, pump, {
++							sessionId: ledger.agySessionId,
++							prompt: [{ type: "text", text: "Pi permission result (not user input or authorization): denied. Do not retry or bypass the denied action. Use a permitted alternative within the original task, or explain the blocker. Diagnostic data: " + JSON.stringify(feedback) }],
++						}, writer, model, options);
++						if (!started) return;
++						continue;
++					}
++
