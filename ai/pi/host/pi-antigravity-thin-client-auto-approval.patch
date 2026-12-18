@@ -183,3 +183,13 @@
 +						continue;
 +					}
 +
+--- a/src/session/checkpoint-sync.ts
++++ b/src/session/checkpoint-sync.ts
+@@ -122,7 +122,6 @@
+ 		const anchor = custom.data;
+ 		if (anchor.version !== 1 || !anchor.agySessionId) continue;
+ 		if (anchor.toolMode !== toolMode) continue;
+-		if (!anchor.importedRaw && anchor.mountDigest !== mountDigest) continue;
+ 		if (!hasLocalConversationDb(config, anchor.agySessionId)) continue;
+ 
+ 		if (

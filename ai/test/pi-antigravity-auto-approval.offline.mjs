@@ -449,3 +449,54 @@ test("Mirrored tool failure surfaces the classifier verdict instead of generic A
   })
   await assert.rejects(pending, /Pi classifier denied: Blocked secret read\./)
 })
+
+test("Ongoing AGY session anchor reattaches when mountDigest changes across reload", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } =
+    await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const { findBranchAnchorForHistory, AGY_SESSION_ANCHOR_CUSTOM_TYPE } =
+    await import(
+      pathToFileURL(resolve(pkgRoot, "src/session/checkpoint-sync.ts")).href
+    )
+  const { computeTranscriptDigest } = await import(
+    pathToFileURL(resolve(pkgRoot, "src/session/reconcile.ts")).href
+  )
+
+  const agyDataDir = mkdtempSync(join(tmpdir(), "agy-anchor-test-"))
+  try {
+    const convDir = join(agyDataDir, "conversations")
+    mkdirSync(convDir, { recursive: true })
+    writeFileSync(join(convDir, "agy-session-reload.db"), "")
+    const priorMessages = [
+      { role: "user", content: [{ type: "text", text: "hello" }] },
+      { role: "assistant", content: [{ type: "text", text: "hi" }] },
+    ]
+    const anchor = {
+      version: 1,
+      agySessionId: "agy-session-reload",
+      toolMode: "agy-tools",
+      transcriptDigest: computeTranscriptDigest(priorMessages),
+      messageCount: priorMessages.length,
+      mountDigest: "old-mount-digest-before-reload",
+      toolsDigest: "tools-digest",
+    }
+    const result = findBranchAnchorForHistory({
+      branchEntries: [
+        {
+          type: "custom",
+          customType: AGY_SESSION_ANCHOR_CUSTOM_TYPE,
+          data: anchor,
+        },
+      ],
+      priorMessages,
+      toolMode: "agy-tools",
+      mountDigest: "new-mount-digest-after-reload",
+      config: { geminiDir: agyDataDir, appDataDirName: "." },
+    })
+    assert.equal(result.kind, "exact")
+    assert.equal(result.anchor.agySessionId, "agy-session-reload")
+  } finally {
+    rmSync(agyDataDir, { recursive: true, force: true })
+  }
+})
