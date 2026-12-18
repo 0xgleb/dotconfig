@@ -11,35 +11,46 @@ import {
   ProjectItemIdSchema,
 } from "./github-project-read.ts"
 import { selectIssueAssignment } from "./selector.ts"
-import { Text, visibleWidth } from "@earendil-works/pi-tui"
+import { visibleWidth } from "@earendil-works/pi-tui"
 import { Effect, Either, Option, Schema } from "effect"
 import { decodeIssueReference } from "./identity.ts"
-import { MutationBatchIdSchema, TaskIdSchema, StatusSchema } from "./model.ts"
+import {
+  MutationBatchIdSchema,
+  TaskIdSchema,
+  StatusSchema,
+  type IssueTask,
+} from "./model.ts"
 import {
   createTaskTool,
   type TaskToolDetails,
   type TaskExecutionOutcome,
 } from "./tool.ts"
 
-const decoded = decodeIssueReference({
-  repository: "0xgleb/dotconfig",
-  number: 228,
-})
-assert.ok(Either.isRight(decoded))
-const issue = decoded.right
-const id = Schema.decodeUnknownSync(TaskIdSchema)(
-  "10000000-0000-4000-8000-000000000001",
-)
+const decodeIssue = (repository: string, number: number) => {
+  const decoded = decodeIssueReference({ repository, number })
+  assert.ok(Either.isRight(decoded))
+  return decoded.right
+}
+
+const issue = decodeIssue("0xgleb/dotconfig", 228)
+const issueTwo = decodeIssue("0xgleb/dotconfig", 229)
+
+const taskId = (suffix: number) =>
+  Schema.decodeUnknownSync(TaskIdSchema)(
+    `10000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`,
+  )
+
+const id = taskId(1)
 const batchId = Schema.decodeUnknownSync(MutationBatchIdSchema)(
   "20000000-0000-4000-8000-000000000001",
 )
-const task = {
+const blockedStatus = (reason: string) =>
+  Schema.decodeUnknownSync(StatusSchema)({ _tag: "blocked", reason })
+
+const task: IssueTask = {
   id,
   text: "Render task names",
-  status: Schema.decodeUnknownSync(StatusSchema)({
-    _tag: "blocked",
-    reason: "Needs terminal verification",
-  }),
+  status: blockedStatus("Needs terminal verification"),
 }
 const tool = createTaskTool({
   store: {
@@ -51,8 +62,14 @@ const tool = createTaskTool({
   contextForCall: () => Effect.die("Read-only renderer fixture"),
   renderOutput: outcome => Effect.succeed(JSON.stringify(outcome)),
 })
-const theme = {
+
+const plainTheme = {
   fg: (_color: string, value: string) => value,
+  bold: (value: string) => value,
+}
+
+const taggedTheme = {
+  fg: (color: string, value: string) => `[${color}:${value}]`,
   bold: (value: string) => value,
 }
 type RenderContext = Parameters<NonNullable<typeof tool.renderResult>>[3]
@@ -81,19 +98,51 @@ const renderContext = (
 
 const render = (
   outcome: TaskExecutionOutcome,
-  expanded = false,
-  width = 100,
-) => {
+  options: {
+    readonly expanded?: boolean
+    readonly isPartial?: boolean
+    readonly width?: number
+    readonly displayTasks?: TaskToolDetails["displayTasks"]
+    readonly invocation?: TaskToolDetails["invocation"]
+    readonly output?: TaskToolDetails["output"]
+    readonly args?: Record<string, unknown>
+    readonly state?: Record<string, unknown>
+    readonly theme?: typeof plainTheme
+  } = {},
+): string => {
   assert.ok(tool.renderResult, "Task results need a registered SDK renderer")
-  const details: TaskToolDetails = { outcome, output: "complete" }
+  const width = options.width ?? 100
+  const details: TaskToolDetails = {
+    outcome,
+    output: options.output ?? "complete",
+    ...(options.displayTasks === undefined
+      ? {}
+      : { displayTasks: options.displayTasks }),
+    ...(options.invocation === undefined
+      ? {}
+      : { invocation: options.invocation }),
+  }
   const component = tool.renderResult(
     { content: [{ type: "text", text: JSON.stringify(outcome) }], details },
-    { expanded, isPartial: false },
-    theme as Parameters<NonNullable<typeof tool.renderResult>>[2],
-    renderContext("render-call", expanded),
+    {
+      expanded: options.expanded ?? false,
+      isPartial: options.isPartial ?? false,
+    },
+    (options.theme ?? plainTheme) as Parameters<
+      NonNullable<typeof tool.renderResult>
+    >[2],
+    {
+      ...renderContext("render-call", options.expanded),
+      isPartial: options.isPartial ?? false,
+      args: options.args ?? {},
+      state: options.state ?? {},
+    } as Parameters<NonNullable<typeof tool.renderResult>>[3],
   )
   const lines = component.render(width)
-  assert.ok(lines.every(line => visibleWidth(line) <= width))
+  assert.ok(
+    lines.every(line => visibleWidth(line) <= width),
+    `Expected all lines <= width ${width}, got: ${JSON.stringify(lines)}`,
+  )
   return lines.join("\n")
 }
 
@@ -107,11 +156,455 @@ test("registered task renderer shows task names, status and blockers before rece
   assert.match(text, /Render task names/)
   assert.match(text, /blocked/)
   assert.match(text, /Needs terminal verification/)
-  assert.match(text, /more/i)
+  assert.match(text, /this page/)
+  assert.match(text, /more pages not fetched/)
   assert.doesNotMatch(text, /"revision"/)
   assert.doesNotMatch(text, new RegExp(id))
-  assert.match(render(outcome, true), new RegExp(id))
-  assert.match(render(outcome, true), /"revision": 7/)
+  const expanded = render(outcome, { expanded: true })
+  assert.match(expanded, new RegExp(id))
+  assert.doesNotMatch(expanded, /"revision": 7/)
+  assert.match(expanded, /revision 7/)
+})
+
+test("completed writes group by issue, avoid double-counting additions as edits, and omit routine retry advice", () => {
+  const ids = [taskId(1), taskId(2), taskId(3), taskId(4)]
+  const outcome: TaskExecutionOutcome = {
+    kind: "saved",
+    result: {
+      kind: "saved",
+      receipt: "committed",
+      batchId,
+      issues: [{ issue, revision: 4 }],
+      changed: ids.map(rowId => ({
+        issue,
+        id: rowId,
+        revision: 4,
+        fields: ["text", "status", "dependsOn"] as const,
+      })),
+      created: ids.map((rowId, index) => ({
+        issue,
+        key: `t${index + 1}` as never,
+        id: rowId,
+      })),
+      eventCount: 4,
+    },
+  }
+  const displayTasks = [
+    {
+      issue,
+      task: {
+        id: ids[0]!,
+        text: "Validate imported records",
+        status: "todo" as const,
+      },
+    },
+    {
+      issue,
+      task: {
+        id: ids[1]!,
+        text: "Preserve ordering on restart",
+        status: "todo" as const,
+      },
+    },
+    {
+      issue,
+      task: {
+        id: ids[2]!,
+        text: "Report duplicate entries",
+        status: "todo" as const,
+      },
+    },
+  ]
+
+  const compact = render(outcome, { displayTasks })
+  assert.match(
+    compact.split("\n")[0]!,
+    /Tasks · 4 added · 0xgleb\/dotconfig#228/,
+  )
+  assert.doesNotMatch(compact, /edited|changed/)
+  assert.doesNotMatch(compact, /do not resubmit/i)
+  assert.doesNotMatch(compact, /revision 4/)
+  assert.equal(compact.match(/0xgleb\/dotconfig#228/g)?.length, 1)
+  assert.match(compact, /\+ Validate imported records/)
+  assert.match(compact, /\+ Preserve ordering on restart/)
+  assert.match(compact, /\+ Report duplicate entries/)
+  assert.match(compact, /1 more/)
+
+  const expanded = render(outcome, {
+    expanded: true,
+    displayTasks,
+    args: { action: "apply", operations: [{ op: "add", text: "Requested" }] },
+    invocation: { sessionId: "session-1", toolCallId: "call-1" },
+  })
+  assert.match(expanded, /revision 4/)
+  assert.match(expanded, /Task details unavailable at saved revision/)
+  assert.doesNotMatch(expanded, /Arguments|session-1|call-1|Retained output/)
+  assert.match(expanded, /task-details/)
+  assert.match(expanded, new RegExp(ids[3]!))
+})
+
+test("writes distinguish additions, edits, completions, transfers and blockers without fabricating unconfirmed changes", () => {
+  const outcome: TaskExecutionOutcome = {
+    kind: "saved",
+    result: {
+      kind: "saved",
+      receipt: "committed",
+      batchId,
+      issues: [
+        { issue, revision: 9 },
+        { issue: issueTwo, revision: 2 },
+      ],
+      changed: [
+        {
+          issue,
+          id: taskId(10),
+          revision: 9,
+          fields: ["status"],
+        },
+        {
+          issue,
+          id: taskId(11),
+          revision: 9,
+          fields: ["text"],
+        },
+        {
+          issue: issueTwo,
+          id: taskId(12),
+          revision: 2,
+          fields: ["issue"],
+        },
+        {
+          issue: issueTwo,
+          id: taskId(13),
+          revision: 2,
+          fields: ["status"],
+        },
+      ],
+      created: [],
+      eventCount: 4,
+    },
+  }
+  const displayTasks = [
+    {
+      issue,
+      task: {
+        id: taskId(10),
+        text: "Ship compact card",
+        status: "done" as const,
+      },
+    },
+    {
+      issue,
+      task: {
+        id: taskId(11),
+        text: "Refine truncation copy",
+        status: "todo" as const,
+      },
+    },
+    {
+      issue: issueTwo,
+      task: {
+        id: taskId(12),
+        text: "Move follow-up task",
+        status: blockedStatus("Waiting on upstream"),
+      },
+    },
+  ]
+
+  const compact = render(outcome, {
+    displayTasks,
+    args: {
+      action: "apply",
+      operations: [{ op: "status", status: "done" }],
+    },
+  })
+  assert.match(compact, /1 done/)
+  assert.match(compact, /1 edited/)
+  assert.match(compact, /1 transferred/)
+  assert.match(compact, /1 updated/)
+  assert.match(compact, /✓ Ship compact card/)
+  assert.match(compact, /~ Refine truncation copy/)
+  assert.match(compact, /! Move follow-up task · blocked: Waiting on upstream/)
+  assert.match(compact, /1 more/)
+  assert.equal(compact.match(/0xgleb\/dotconfig#228/g)?.length, 1)
+  assert.equal(compact.match(/0xgleb\/dotconfig#229/g)?.length, 1)
+})
+
+test("missing displayTasks names never hide confirmed writes", () => {
+  const outcome: TaskExecutionOutcome = {
+    kind: "saved",
+    result: {
+      kind: "saved",
+      receipt: "committed",
+      batchId,
+      issues: [{ issue, revision: 3 }],
+      changed: [
+        {
+          issue,
+          id: taskId(20),
+          revision: 3,
+          fields: ["text", "status", "dependsOn"],
+        },
+      ],
+      created: [{ issue, key: "k1" as never, id: taskId(20) }],
+      eventCount: 1,
+    },
+  }
+  const compact = render(outcome, {
+    displayTasks: [],
+    args: {
+      action: "apply",
+      operations: [{ op: "add", text: "Requested name not confirmed" }],
+    },
+  })
+  assert.match(compact, /Tasks · 1 added/)
+  assert.match(compact, /\+ task name unavailable/)
+  assert.doesNotMatch(compact, /Requested name not confirmed/)
+})
+
+test("reads prioritize active, blocked and pending over completed rows and separate hidden rows from unfetched pages", () => {
+  const outcome: TaskExecutionOutcome = {
+    kind: "page",
+    page: {
+      issue,
+      revision: 12,
+      tasks: [
+        { id: taskId(1), text: "Completed first", status: "done" },
+        { id: taskId(2), text: "Completed second", status: "done" },
+        { id: taskId(3), text: "Completed third", status: "done" },
+        { id: taskId(4), text: "Pending task", status: "todo" },
+        {
+          id: taskId(5),
+          text: "Blocked task",
+          status: blockedStatus("Waiting on schema"),
+        },
+        { id: taskId(6), text: "Active task", status: "doing" },
+      ],
+      next: null,
+    },
+  }
+
+  const compact = render(outcome)
+  const lines = compact.split("\n")
+  assert.match(lines[0]!, /Tasks · 0xgleb\/dotconfig#228/)
+  assert.match(lines[1]!, /3 done · 1 active · 1 blocked · 1 pending/)
+  assert.doesNotMatch(lines[1]!, /this page/)
+  assert.match(lines[2]!, /^● Active task$/)
+  assert.match(lines[3]!, /^! Blocked task · blocked: Waiting on schema$/)
+  assert.match(lines[4]!, /^○ Pending task$/)
+  assert.match(lines[5]!, /3 completed tasks hidden/)
+  assert.doesNotMatch(compact, /more pages not fetched/)
+
+  const paginated = render({
+    kind: "page",
+    page: { ...outcome.page, next: taskId(6) },
+  })
+  assert.match(paginated, /\(this page\)/)
+  assert.match(paginated, /3 completed tasks hidden/)
+  assert.match(paginated, /more pages not fetched/)
+})
+
+test("reads keep empty results distinct from unavailable data", () => {
+  const emptyPage = render({
+    kind: "page",
+    page: { issue, revision: 1, tasks: [], next: null },
+  })
+  assert.match(emptyPage, /No tasks/)
+  assert.doesNotMatch(emptyPage, /no local task state/i)
+
+  const missingIssue = render({ kind: "missing_issue", issue })
+  assert.match(missingIssue, /No local task state/)
+  assert.doesNotMatch(missingIssue, /No tasks/)
+
+  const unavailableMeta = render({
+    kind: "issue_detail",
+    view: {
+      issue,
+      detail: null,
+      tasks: { issue, revision: 1, tasks: [], next: null },
+    } as never,
+  })
+  assert.match(unavailableMeta, /GitHub metadata unavailable/)
+  assert.match(unavailableMeta, /No tasks/)
+})
+
+test("compact rows truncate visibly without wrapping at narrow widths and apply semantic theme colors", () => {
+  const longTitle =
+    "Validate imported records and preserve deterministic ordering across restarts without losing entries"
+  const outcome: TaskExecutionOutcome = {
+    kind: "page",
+    page: {
+      issue,
+      revision: 2,
+      tasks: [
+        { id: taskId(1), text: longTitle, status: "doing" },
+        {
+          id: taskId(2),
+          text: longTitle,
+          status: blockedStatus("Upstream schema migration pending review"),
+        },
+        { id: taskId(3), text: longTitle, status: "todo" },
+      ],
+      next: null,
+    },
+  }
+
+  for (const width of [36, 48, 80]) {
+    const lines: string[] = render(outcome, { width }).split("\n")
+    // Header + counts + 3 single-line tasks (+ optional expand hint when blocker truncated)
+    const taskRows = lines.slice(2, 5)
+    assert.equal(taskRows.length, 3)
+    assert.ok(lines.length <= 6)
+    assert.ok(lines.every(line => visibleWidth(line) <= width))
+    assert.doesNotMatch(lines.join("\n"), /\x1b\[0m/u)
+    assert.match(taskRows[0]!, /^● .*…/)
+    assert.match(taskRows[1]!, /^! .*blocked:/)
+    assert.match(taskRows[2]!, /^○ .*…/)
+  }
+
+  const coloredSaved = render(
+    {
+      kind: "saved",
+      result: {
+        kind: "saved",
+        receipt: "committed",
+        batchId,
+        issues: [{ issue, revision: 2 }],
+        changed: [
+          {
+            issue,
+            id: taskId(1),
+            revision: 2,
+            fields: ["text", "status", "dependsOn"],
+          },
+          { issue, id: taskId(2), revision: 2, fields: ["status"] },
+          { issue, id: taskId(3), revision: 2, fields: ["status"] },
+        ],
+        created: [{ issue, key: "a" as never, id: taskId(1) }],
+        eventCount: 3,
+      },
+    },
+    {
+      theme: taggedTheme,
+      width: 120,
+      displayTasks: [
+        { issue, task: { id: taskId(1), text: "Added task", status: "todo" } },
+        { issue, task: { id: taskId(2), text: "Done task", status: "done" } },
+        {
+          issue,
+          task: {
+            id: taskId(3),
+            text: "Blocked task",
+            status: blockedStatus("Needs key"),
+          },
+        },
+      ],
+    },
+  )
+  assert.match(coloredSaved, /\[success:\+\]/)
+  assert.match(coloredSaved, /\[success:✓\]/)
+  assert.match(coloredSaved, /\[warning:!\]/)
+  assert.match(coloredSaved, /\[warning: · blocked: Needs key\]/)
+  assert.match(coloredSaved, /\[muted:0xgleb\/dotconfig#228\]/)
+})
+
+test("completed result suppresses call preview via shared renderer state while partial result keeps preview", () => {
+  assert.ok(tool.renderCall)
+  assert.ok(tool.renderResult)
+  const sharedState: Record<string, unknown> = {}
+  const args = {
+    action: "apply" as const,
+    issues: [issue],
+    operations: [
+      { op: "add" as const, issue, key: "a", text: "Duplicate preview check" },
+    ],
+  }
+
+  // Before result: call preview renders.
+  const callBefore = tool.renderCall(
+    args,
+    plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+    { expanded: false, state: sharedState } as Parameters<
+      NonNullable<typeof tool.renderCall>
+    >[2],
+  )
+  assert.match(callBefore.render(80).join("\n"), /Duplicate preview check/)
+
+  // During partial result: call preview stays visible.
+  const callPartial = tool.renderCall(
+    args,
+    plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+    { expanded: false, state: sharedState } as Parameters<
+      NonNullable<typeof tool.renderCall>
+    >[2],
+  )
+  tool.renderResult(
+    {
+      content: [{ type: "text", text: "progress" }],
+      details: {
+        outcome: {
+          kind: "next_progress",
+          progress: { stage: "tasks", reads: 1 },
+        },
+        output: "complete",
+      },
+    },
+    { expanded: false, isPartial: true },
+    plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
+    { ...renderContext("c1"), args, state: sharedState, isPartial: true },
+  )
+  assert.match(callPartial.render(80).join("\n"), /Duplicate preview check/)
+
+  // After final result: call preview is suppressed (replaced by result).
+  const callFinal = tool.renderCall(
+    args,
+    plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+    { expanded: false, state: sharedState } as Parameters<
+      NonNullable<typeof tool.renderCall>
+    >[2],
+  )
+  const resultFinal = tool.renderResult(
+    {
+      content: [{ type: "text", text: "{}" }],
+      details: {
+        outcome: {
+          kind: "saved",
+          result: {
+            kind: "saved",
+            receipt: "committed",
+            batchId,
+            issues: [{ issue, revision: 1 }],
+            changed: [
+              {
+                issue,
+                id: taskId(1),
+                revision: 1,
+                fields: ["text", "status", "dependsOn"],
+              },
+            ],
+            created: [{ issue, key: "a" as never, id: taskId(1) }],
+            eventCount: 1,
+          },
+        },
+        output: "complete",
+        displayTasks: [
+          {
+            issue,
+            task: {
+              id: taskId(1),
+              text: "Duplicate preview check",
+              status: "todo",
+            },
+          },
+        ],
+      },
+    },
+    { expanded: false, isPartial: false },
+    plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
+    { ...renderContext("c1"), args, state: sharedState },
+  )
+  assert.deepEqual(callFinal.render(80), [])
+  assert.match(resultFinal.render(80).join("\n"), /\+ Duplicate preview check/)
 })
 
 test("saved local writes keep remote failures and retry warnings visible", () => {
@@ -133,9 +626,92 @@ test("saved local writes keep remote failures and retry warnings visible", () =>
   assert.match(text, /replayed/)
   assert.match(text, /Project.*unknown/)
   assert.match(text, /do not.*(?:repeat|resubmit)/i)
-  const expanded = render(outcome, true)
+  const expanded = render(outcome, { expanded: true })
   assert.match(expanded, /Saved locally/)
-  assert.match(expanded, new RegExp(batchId))
+  assert.doesNotMatch(expanded, new RegExp(batchId))
+})
+
+test("host refusals and missing receipts identify the call without claiming a write", () => {
+  assert.ok(tool.renderResult)
+  for (const expanded of [false, true]) {
+    for (const blocked of [true, false]) {
+      const card = tool
+        .renderResult(
+          {
+            content: [{ type: "text", text: "Project access denied" }],
+            details: JSON.parse(
+              blocked ? '{"blockedBeforeExecution":true}' : "{}",
+            ),
+          },
+          { expanded, isPartial: false },
+          plainTheme as Parameters<NonNullable<typeof tool.renderResult>>[2],
+          {
+            ...renderContext("denial", expanded),
+            args: { action: "apply", issues: [issue] },
+            isError: true,
+          },
+        )
+        .render(56)
+        .join("\n")
+      assert.match(card, /apply.*dotconfig#228/)
+      assert.match(card, blocked ? /not run/i : /unconfirmed/i)
+      assert.match(card, /Project access denied/)
+      assert.doesNotMatch(card, /saved|unreadable/i)
+    }
+  }
+})
+
+test("historical blocker-only changes retain their saved receipt without inventing a status", () => {
+  const historical = JSON.parse(
+    JSON.stringify({
+      kind: "saved",
+      result: {
+        kind: "saved",
+        receipt: "committed",
+        batchId,
+        issues: [{ issue, revision: 3 }],
+        changed: [{ issue, id, revision: 3, fields: ["blocker"] }],
+        created: [],
+        eventCount: 1,
+      },
+    }),
+  )
+  for (const expanded of [false, true]) {
+    const card = render(historical, { expanded })
+    assert.match(card, /dotconfig#228/)
+    assert.doesNotMatch(card, /unreadable|marked done|marked blocked/i)
+  }
+})
+
+test("an edited and completed task takes one row; malformed records stay bounded", () => {
+  const outcome: TaskExecutionOutcome = {
+    kind: "saved",
+    result: {
+      kind: "saved",
+      receipt: "committed",
+      batchId,
+      issues: [{ issue, revision: 2 }],
+      changed: [{ issue, id, revision: 2, fields: ["text", "status"] }],
+      created: [],
+      eventCount: 2,
+    },
+  }
+  const displayTasks = [{ issue, task: { ...task, status: "done" as const } }]
+  const compact = render(outcome, { width: 40, displayTasks })
+  assert.equal(compact.split("\n").length, 1)
+  assert.match(compact, /edited.*done.*Render task/)
+  for (const expanded of [false, true]) {
+    const bad = render(
+      {
+        kind: "bogus",
+        raw: "payload".repeat(500),
+      } as unknown as TaskExecutionOutcome,
+      { expanded, width: 24 },
+    )
+    assert.match(bad, /unconfirmed/)
+    assert.doesNotMatch(bad, /payload/)
+    assert.ok(bad.split("\n").length <= 2)
+  }
 })
 
 test("unknown and interrupted writes never become success summaries", () => {
@@ -165,10 +741,10 @@ test("task calls identify their action and target without dumping payloads", () 
         { op: "add", issue, key: "renderer", text: "Readable task cards" },
       ],
     },
-    theme as Parameters<NonNullable<typeof tool.renderCall>>[1],
+    plainTheme as Parameters<NonNullable<typeof tool.renderCall>>[1],
     { expanded: false } as Parameters<NonNullable<typeof tool.renderCall>>[2],
   )
-  assert.ok(component instanceof Text)
+  assert.equal(typeof component.render, "function")
   const text = component.render(80).join("\n")
   assert.match(text, /add/i)
   assert.match(text, /Readable task cards/)
@@ -237,20 +813,24 @@ test("saved status changes retain names and invocation identity without changing
       undefined,
       ctx,
     )
+    const beforeSnapshot = JSON.stringify(saved)
     assert.ok(liveTool.renderResult)
-    const paint = (expanded: boolean) =>
+    const paint = (expanded: boolean, width = 100) =>
       liveTool.renderResult!(
         saved,
         { expanded, isPartial: false },
-        theme as Parameters<NonNullable<typeof liveTool.renderResult>>[2],
+        plainTheme as Parameters<NonNullable<typeof liveTool.renderResult>>[2],
         renderContext("finish-renderer", expanded),
       )
-        .render(100)
+        .render(width)
         .join("\n")
     assert.match(paint(false), /Explain partial Project effects/)
     assert.match(paint(false), /done/)
-    assert.match(paint(true), /renderer-session/)
-    assert.match(paint(true), /finish-renderer/)
+    assert.doesNotMatch(paint(true), /renderer-session|finish-renderer/)
+    assert.match(paint(true), /task-details/)
+    assert.match(paint(false, 40), /Explain partial/)
+    // Rendering, expanding, and resizing never mutate the model-visible result.
+    assert.equal(JSON.stringify(saved), beforeSnapshot)
     assert.equal(saved.details.outcome.kind, "saved")
   } finally {
     await Effect.runPromise(store.close())
@@ -272,10 +852,15 @@ test("malformed status arguments remain readable before validation", () => {
         },
       ],
     },
-    theme,
+    plainTheme,
     renderContext("malformed-status"),
   ])
-  assert.ok(component instanceof Text)
+  assert.ok(
+    component &&
+      typeof component === "object" &&
+      "render" in component &&
+      typeof component.render === "function",
+  )
   assert.match(component.render(100).join("\n"), /incomplete/i)
 })
 
@@ -287,17 +872,14 @@ test("compact output bounds long blockers without dropping their availability", 
       revision: 1,
       tasks: Array.from({ length: 100 }, () => ({
         ...task,
-        status: Schema.decodeUnknownSync(StatusSchema)({
-          _tag: "blocked",
-          reason: "Blocker detail ".repeat(8000),
-        }),
+        status: blockedStatus("Blocker detail ".repeat(8000)),
       })),
       next: null,
     },
   }
   const compact = render(outcome)
   assert.ok(compact.length < 6000)
-  assert.match(compact, /Blocked/)
+  assert.match(compact, /blocked/i)
   assert.match(compact, /expand/i)
   assert.match(
     render(
@@ -310,7 +892,7 @@ test("compact output bounds long blockers without dropping their availability", 
           next: null,
         },
       },
-      true,
+      { expanded: true },
     ),
     /Blocker detail Blocker detail/,
   )
@@ -398,14 +980,14 @@ test("real verified pickup receipts render, while missing or mismatched evidence
   malformed.result.observation.selected = null
   delete malformed.result.receipt.observed
   const text = render(malformed)
-  assert.match(text, /unreadable/i)
-  assert.doesNotMatch(text, /Picked up|In progress verified/)
+  assert.match(text, /unconfirmed/i)
+  assert.doesNotMatch(text, /Picked up|In progress verified/i)
   const stale = JSON.parse(JSON.stringify(valid))
   stale.result.receipt.observed.status.optionId = "other-status"
-  assert.match(render(stale), /unreadable/i)
+  assert.match(render(stale), /unconfirmed/i)
 })
 
-test("renderer escapes terminal controls and wraps long Unicode task names", () => {
+test("renderer escapes terminal controls and bounds long Unicode task names", () => {
   const outcome: TaskExecutionOutcome = {
     kind: "page",
     page: {
@@ -415,6 +997,6 @@ test("renderer escapes terminal controls and wraps long Unicode task names", () 
       next: null,
     },
   }
-  assert.doesNotMatch(render(outcome, false, 24), /\u001b\[2J/)
-  render(outcome, true, 24)
+  assert.doesNotMatch(render(outcome, { width: 24 }), /\u001b\[2J/)
+  render(outcome, { expanded: true, width: 24 })
 })

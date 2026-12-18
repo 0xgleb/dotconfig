@@ -4,9 +4,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { Effect } from "effect"
 import { registryStateRoot } from "../agent-registry/paths.ts"
 import { registerNativeTaskHost } from "./host.ts"
+import { registerTaskPresentation } from "./render.ts"
 import { nativeTaskRuntimeOptions } from "./runtime.ts"
 
 const issueTaskExtension = (pi: ExtensionAPI): void => {
+  registerTaskPresentation(pi)
   const databasePath = join(
     registryStateRoot(process.env.XDG_STATE_HOME, homedir()),
     "registry.sqlite",

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { dirname, join } from "node:path"
 import test, { after, mock } from "node:test"
 import { DatabaseSync } from "node:sqlite"
@@ -1516,7 +1522,18 @@ test("installed SDK reload registers and renders persisted task state through th
   const errors: unknown[] = []
   let runner: InstanceType<typeof sdk.ExtensionRunner> | undefined
   try {
-    for (const reason of ["startup", "reload"] as const) {
+    let saved: { args: unknown; result: unknown; card: string } | undefined
+    for (const reason of [
+      "startup",
+      "reload",
+      "resume",
+      "failed-open",
+    ] as const) {
+      if (reason === "failed-open") {
+        const unavailable = join(root, "not-a-directory")
+        writeFileSync(unavailable, "fixture")
+        process.env.XDG_STATE_HOME = unavailable
+      }
       const loaded = await sdk.discoverAndLoadExtensions(
         [fileURLToPath(new URL("./index.ts", import.meta.url))],
         root,
@@ -1535,6 +1552,37 @@ test("installed SDK reload registers and renders persisted task state through th
       runner = active
       active.onError((error: unknown) => errors.push(error))
       assert.equal(active.getToolDefinition("task"), undefined)
+      const fallback = { renderShell: "self" }
+      assert.equal(
+        active.resolveToolRenderers("other", () => fallback),
+        fallback,
+      )
+      const renderer = active.resolveToolRenderers("task", () => undefined)
+      assert.ok(renderer?.renderResult)
+      if (saved) {
+        const restored = new sdk.ToolExecutionComponent(
+          "task",
+          "native-render-startup",
+          saved.args,
+          {},
+          renderer,
+          { requestRender: () => {} },
+          root,
+        )
+        restored.setArgsComplete()
+        restored.updateResult(saved.result)
+        assert.equal(restored.render(40).join("\n"), saved.card)
+        if (reason === "failed-open") {
+          const reports: unknown[] = []
+          loaded.runtime.sendMessage = (message: unknown) =>
+            reports.push(message)
+          await active.emit({ type: "session_start", reason: "resume" })
+          assert.equal(active.getToolDefinition("task"), undefined)
+          assert.match(JSON.stringify(reports), /task-host-failure/)
+          assert.equal(restored.render(40).join("\n"), saved.card)
+          break
+        }
+      }
       await active.emit({ type: "session_start", reason })
       const registered = active.getToolDefinition("task")
       assert.ok(registered)
@@ -1612,10 +1660,15 @@ test("installed SDK reload registers and renders persisted task state through th
         component.render(80).join("\n"),
         /Persist native renderer state/,
       )
+      saved ??= {
+        args,
+        result: JSON.parse(JSON.stringify({ ...result, isError: false })),
+        card: component.render(40).join("\n"),
+      }
       component.setExpanded(true)
       const expanded = component.render(80).join("\n")
-      assert.match(expanded, /Retained output/)
-      assert.match(expanded, new RegExp(callId))
+      assert.match(expanded, /task-details/)
+      assert.doesNotMatch(expanded, /Retained output|Invocation|Arguments/)
       await active.emit({
         type: "session_shutdown",
         reason: reason === "startup" ? "reload" : "quit",
@@ -1669,21 +1722,103 @@ test("installed SDK shell renders task names and expands the retained native rec
     component.markExecutionStarted()
     component.updateResult({ ...result, isError: result.isError === true })
     const compact = component.render(80).join("\n")
-    assert.match(compact, /Task · read/)
+    assert.match(compact, /Tasks.*0xgleb\/dotconfig#1/)
     assert.match(compact, /Requirement/)
-    assert.match(compact, /todo/)
+    assert.match(compact, /pending/)
+    assert.doesNotMatch(compact, /Task · read/)
     assert.doesNotMatch(compact, new RegExp(created.id))
     component.setExpanded(true)
     const expanded = component.render(80).join("\n")
     assert.match(expanded, /Requirement/)
-    assert.match(expanded, new RegExp(created.id))
-    assert.match(expanded, /fixture-reader/)
-    assert.match(expanded, /sdk-render-read/)
+    assert.doesNotMatch(
+      expanded,
+      /Arguments|Invocation|fixture-reader|sdk-render-read/,
+    )
+    assert.match(expanded, /task-details/)
     assert.ok(
       component
         .render(24)
         .every((line: string) => bridge.visibleWidth(line) <= 24),
     )
+  }))
+
+test("installed SDK shell replaces write preview on completion and preserves result across disclosure and resize", async () =>
+  fixture(async store => {
+    const tool = register(ordinaryOptions(store))
+    const args = {
+      action: "apply" as const,
+      issues: [rawIssue],
+      operations: [
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "a",
+          text: "Validate imported records",
+        },
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "b",
+          text: "Preserve ordering on restart",
+        },
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "c",
+          text: "Report duplicate entries",
+        },
+        {
+          op: "add" as const,
+          issue: rawIssue,
+          key: "d",
+          text: "Archive stale snapshots",
+        },
+      ],
+    }
+    sdk.initTheme("dark")
+    const component = new sdk.ToolExecutionComponent(
+      "task",
+      "sdk-render-write",
+      args,
+      { outputPad: 1 },
+      tool,
+      { requestRender: () => {} },
+      process.cwd(),
+    )
+    component.setArgsComplete()
+    component.markExecutionStarted()
+    const preview = component.render(80).join("\n")
+    assert.match(preview, /applying 4 operations/)
+    assert.match(preview, /Validate imported records/)
+
+    const result = await invoke(tool, args, "sdk-render-write")
+    const resultSnapshot = JSON.stringify(result)
+    component.updateResult({ ...result, isError: result.isError === true })
+
+    const compact = component.render(80).join("\n")
+    assert.doesNotMatch(compact, /applying 4 operations/)
+    assert.match(compact, /4 added/)
+    assert.equal(compact.match(/Validate imported records/g)?.length, 1)
+    assert.match(compact, /1 more/)
+    assert.doesNotMatch(compact, /do not resubmit/i)
+
+    component.setExpanded(true)
+    const expanded = component.render(80).join("\n")
+    assert.doesNotMatch(
+      expanded,
+      /Arguments|Retained output|Receipt|sdk-render-write/,
+    )
+    assert.match(expanded, /task-details/)
+
+    component.setExpanded(false)
+    for (const width of [24, 40, 80]) {
+      assert.ok(
+        component
+          .render(width)
+          .every((line: string) => bridge.visibleWidth(line) <= width),
+      )
+    }
+    assert.equal(JSON.stringify(result), resultSnapshot)
   }))
 
 test("actual SDK validates and executes an unwired registered issue task read offline", async () =>
