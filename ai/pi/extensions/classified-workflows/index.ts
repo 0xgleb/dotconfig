@@ -2432,9 +2432,9 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
         agentArtifacts: artifactPaths(artifactProvenance),
         classifySemantic: async input => {
           const subject = {
-            toolName: "bash",
-            input: { command: input.command },
-            inputDigest: toolInputDigest("bash", { command: input.command }),
+            toolName: input.toolName,
+            input: input.input,
+            inputDigest: toolInputDigest(input.toolName, input.input),
             cwd: input.cwd,
             acpSessionId: input.sessionId,
             acpToolCallId: input.toolCallId,
