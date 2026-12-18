@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync } from "node:fs"
 import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { DatabaseSync } from "node:sqlite"
 import { Cause, Effect, Either, Exit } from "effect"
 import {
@@ -38,9 +38,20 @@ import {
 } from "./registry.ts"
 
 export interface SqliteRegistryStore extends RegistryStore {
+  /** Read a request by its durable ID, including acknowledged history. */
+  readonly getRequest: (
+    id: string,
+  ) => Effect.Effect<RegistryRequest, RegistryError>
   readonly close: () => void
 }
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 7
+const requestColumns = `request_id, project, role, requester_id, requester_label,
+  requester_cwd, text, priority, created_at, updated_at, requester_acknowledged_at,
+  recipient_received_at, recipient_agent_id, recipient_lease_id, target_lease_id,
+  status, lease_id, agent_id, summary, failure, diagnostic`
+
+const requestTable = (request: RegistryRequest) =>
+  request.targetLeaseId === undefined ? "requests" : "targeted_requests"
 const MAX_LEASES = 1_024
 const MAX_REQUESTS = 10_000
 const MAX_REQUEST_TEXT = 8_000
@@ -841,6 +852,7 @@ const requestRowEffect = (row: Row): RegistryEffect<RegistryRequest> =>
       )
     const requesterLabel = yield* optionalStringField(row, "requester_label")
     const requesterCwd = yield* optionalStringField(row, "requester_cwd")
+    const targetLeaseId = yield* optionalStringField(row, "target_lease_id")
     const base = {
       id,
       project: yield* requiredStringField(row, "project"),
@@ -848,6 +860,7 @@ const requestRowEffect = (row: Row): RegistryEffect<RegistryRequest> =>
       requesterId: yield* requiredStringField(row, "requester_id"),
       ...(requesterLabel ? { requesterLabel } : {}),
       ...(requesterCwd ? { requesterCwd } : {}),
+      ...(targetLeaseId === undefined ? {} : { targetLeaseId }),
       text: yield* requiredStringField(row, "text"),
       priority: yield* requestPriorityEffect(
         yield* requiredStringField(row, "priority"),
@@ -940,6 +953,7 @@ const currentAdditiveSchemaEffect = (
         "recipient_received_at",
         "recipient_agent_id",
         "recipient_lease_id",
+        "target_lease_id",
         "priority",
       ].every(column => requests.has(column)) &&
       leases.has("runtime_versions") &&
@@ -999,7 +1013,7 @@ const initializeEffect = (
       )
       return
     }
-    if (![0, 1, 2, 3, 4, 5].includes(observedVersion))
+    if (![0, 1, 2, 3, 4, 5, 6, 7].includes(observedVersion))
       return yield* failRegistry(
         "corrupt_state",
         `unsupported agent registry schema version ${observedVersion}`,
@@ -1060,6 +1074,7 @@ const initializeEffect = (
                 recipient_received_at INTEGER,
                 recipient_agent_id TEXT,
                 recipient_lease_id TEXT,
+                target_lease_id TEXT,
                 status TEXT NOT NULL,
                 lease_id TEXT,
                 agent_id TEXT,
@@ -1170,12 +1185,42 @@ const initializeEffect = (
             "recipient_lease_id",
             "recipient_lease_id TEXT",
           )
+          yield* addColumn(columns, "target_lease_id", "target_lease_id TEXT")
           yield* addColumn(
             columns,
             "priority",
             "priority TEXT NOT NULL DEFAULT 'normal'",
           )
         }
+        yield* dbCall("Could not isolate targeted requests", () =>
+          database.exec(`
+            CREATE TABLE IF NOT EXISTS targeted_requests (
+              request_id TEXT PRIMARY KEY, project TEXT NOT NULL,
+              role TEXT NOT NULL, requester_id TEXT NOT NULL,
+              requester_label TEXT, requester_cwd TEXT, text TEXT NOT NULL,
+              priority TEXT NOT NULL, created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL, requester_acknowledged_at INTEGER,
+              recipient_received_at INTEGER, recipient_agent_id TEXT,
+              recipient_lease_id TEXT, target_lease_id TEXT NOT NULL,
+              status TEXT NOT NULL, lease_id TEXT, agent_id TEXT, summary TEXT,
+              failure TEXT, diagnostic TEXT
+            ) STRICT;
+            INSERT INTO targeted_requests (${requestColumns})
+              SELECT ${requestColumns} FROM requests WHERE target_lease_id IS NOT NULL;
+            DELETE FROM requests WHERE target_lease_id IS NOT NULL;
+            CREATE TRIGGER IF NOT EXISTS requests_reject_targeted_insert
+              BEFORE INSERT ON requests WHEN NEW.target_lease_id IS NOT NULL
+              BEGIN
+                SELECT RAISE(ABORT, 'targeted request requires the targeted inbox');
+              END;
+            CREATE TRIGGER IF NOT EXISTS requests_reject_targeted_update
+              BEFORE UPDATE OF target_lease_id ON requests
+              WHEN NEW.target_lease_id IS NOT NULL
+              BEGIN
+                SELECT RAISE(ABORT, 'targeted request requires the targeted inbox');
+              END;
+          `),
+        )
         yield* validateStoredRolesEffect(database)
         yield* dbCall("Could not advance registry schema", () =>
           database.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`),
@@ -1264,7 +1309,7 @@ const makeDatabaseAccess = (databasePath: string): DatabaseAccess => {
 
 const countEffect = (
   database: DatabaseSync,
-  table: "leases" | "requests",
+  table: "leases" | "requests" | "targeted_requests",
 ): RegistryEffect<number> =>
   dbCall("Could not count registry records", () =>
     database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get(),
@@ -1311,8 +1356,11 @@ const requestByIdEffect = (
   Effect.gen(function* () {
     const raw = yield* dbCall("Could not read request", () =>
       database
-        .prepare("SELECT * FROM requests WHERE request_id = ?")
-        .get(requestId),
+        .prepare(
+          `SELECT ${requestColumns} FROM requests WHERE request_id = ?
+          UNION ALL SELECT ${requestColumns} FROM targeted_requests WHERE request_id = ?`,
+        )
+        .get(requestId, requestId),
     )
     const row = yield* optionalRowEffect(raw)
     if (!row) return yield* failRegistry("not_found", "request not found")
@@ -1399,6 +1447,10 @@ export const makeSqliteRegistryStore: (
 
   return {
     close: databaseAccess.close,
+    getRequest: id =>
+      useDatabaseEffect(databaseAccess, "Could not read registry request", db =>
+        requestByIdEffect(db, id),
+      ),
     snapshot: now =>
       useDatabaseEffect(databaseAccess, "Could not read registry", database =>
         Effect.gen(function* () {
@@ -1417,7 +1469,9 @@ export const makeSqliteRegistryStore: (
               .all(timestamp),
             requests: database
               .prepare(
-                "SELECT * FROM requests WHERE requester_acknowledged_at IS NULL ORDER BY created_at, request_id",
+                `SELECT ${requestColumns} FROM requests WHERE requester_acknowledged_at IS NULL
+                 UNION ALL SELECT ${requestColumns} FROM targeted_requests
+                 WHERE requester_acknowledged_at IS NULL ORDER BY created_at, request_id`,
               )
               .all(),
           }))
@@ -1774,7 +1828,56 @@ export const makeSqliteRegistryStore: (
         transactionEffect(
           database,
           Effect.gen(function* () {
-            if ((yield* countEffect(database, "requests")) >= MAX_REQUESTS)
+            const requesterId = yield* boundedTextEffect(
+              "requester id",
+              input.requesterId,
+              128,
+            )
+            let id: string = randomUUID()
+            if (input.dedupeKey !== undefined) {
+              if (input.targetLeaseId === undefined)
+                return yield* failRegistry(
+                  "invalid_input",
+                  "retry key requires a target lease",
+                )
+              const key = yield* boundedTextEffect(
+                "retry key",
+                input.dedupeKey,
+                128,
+              )
+              const digest = createHash("sha256")
+                .update(
+                  JSON.stringify(["bridge-worker-request", requesterId, key]),
+                )
+                .digest("hex")
+              id = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`
+              const raw = yield* dbCall("Could not read retry request", () =>
+                database
+                  .prepare(
+                    "SELECT * FROM targeted_requests WHERE request_id = ?",
+                  )
+                  .get(id),
+              )
+              const existing = yield* optionalRowEffect(raw)
+              if (existing) {
+                const request = yield* requestRowEffect(existing)
+                if (
+                  request.targetLeaseId !== input.targetLeaseId ||
+                  request.requesterId !== requesterId
+                )
+                  return yield* failRegistry(
+                    "invalid_input",
+                    "retry key is already bound to a different recipient",
+                  )
+                return request
+              }
+            }
+            const ordinaryCount = yield* countEffect(database, "requests")
+            const targetedCount = yield* countEffect(
+              database,
+              "targeted_requests",
+            )
+            if (ordinaryCount + targetedCount >= MAX_REQUESTS)
               return yield* failRegistry("capacity", "request capacity reached")
             const now = yield* validateTimeEffect("now", input.now)
             const requesterLabel = input.requesterLabel
@@ -1787,15 +1890,28 @@ export const makeSqliteRegistryStore: (
             const requesterCwd = input.requesterCwd
               ? yield* canonicalProjectEffect(input.requesterCwd)
               : undefined
+            const project = yield* canonicalProjectEffect(input.project)
+            const role = yield* roleNameEffect(input.role)
+            const targetLeaseId = input.targetLeaseId
+            if (targetLeaseId !== undefined) {
+              const target = yield* leaseByIdEffect(database, targetLeaseId)
+              if (
+                target.status !== "active" ||
+                target.expiresAt <= now ||
+                target.project !== project ||
+                target.role !== role
+              )
+                return yield* failRegistry(
+                  "stale_lease",
+                  "target lease is not active for the request role",
+                )
+            }
             const request: RegistryRequest = {
-              id: randomUUID(),
-              project: yield* canonicalProjectEffect(input.project),
-              role: yield* roleNameEffect(input.role),
-              requesterId: yield* boundedTextEffect(
-                "requester id",
-                input.requesterId,
-                128,
-              ),
+              id,
+              project,
+              role,
+              ...(targetLeaseId === undefined ? {} : { targetLeaseId }),
+              requesterId,
               ...(requesterLabel ? { requesterLabel } : {}),
               ...(requesterCwd ? { requesterCwd } : {}),
               text: yield* persistedTextEffect(
@@ -1814,7 +1930,7 @@ export const makeSqliteRegistryStore: (
             yield* dbCall("Could not persist request", () =>
               database
                 .prepare(
-                  "INSERT INTO requests (request_id, project, role, requester_id, requester_label, requester_cwd, text, priority, created_at, updated_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  `INSERT INTO ${requestTable(request)} (request_id, project, role, requester_id, requester_label, requester_cwd, text, priority, created_at, updated_at, status, target_lease_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 )
                 .run(
                   request.id,
@@ -1828,6 +1944,7 @@ export const makeSqliteRegistryStore: (
                   request.createdAt,
                   request.updatedAt,
                   request.status,
+                  request.targetLeaseId ?? null,
                 ),
             )
             return request
@@ -1856,6 +1973,14 @@ export const makeSqliteRegistryStore: (
                 "stale_lease",
                 "lease does not own the request role",
               )
+            if (
+              request.targetLeaseId !== undefined &&
+              request.targetLeaseId !== lease.id
+            )
+              return yield* failRegistry(
+                "stale_lease",
+                "request belongs to a different target lease",
+              )
             if (request.status !== "queued")
               return yield* failRegistry(
                 "invalid_transition",
@@ -1871,7 +1996,7 @@ export const makeSqliteRegistryStore: (
               Number(
                 database
                   .prepare(
-                    `UPDATE requests
+                    `UPDATE ${requestTable(request)}
                     SET recipient_received_at = ?, recipient_agent_id = ?, recipient_lease_id = ?
                     WHERE request_id = ? AND status = 'queued'`,
                   )
@@ -1923,7 +2048,7 @@ export const makeSqliteRegistryStore: (
               yield* dbCall("Could not acknowledge request", () =>
                 database
                   .prepare(
-                    "UPDATE requests SET requester_acknowledged_at = ? WHERE request_id = ?",
+                    `UPDATE ${requestTable(request)} SET requester_acknowledged_at = ? WHERE request_id = ?`,
                   )
                   .run(now, request.id),
               )
@@ -1957,7 +2082,7 @@ export const makeSqliteRegistryStore: (
               Number(
                 database
                   .prepare(
-                    "UPDATE requests SET status = 'cancelled', updated_at = ? WHERE request_id = ? AND status IN ('queued', 'claimed')",
+                    `UPDATE ${requestTable(request)} SET status = 'cancelled', updated_at = ? WHERE request_id = ? AND status IN ('queued', 'claimed')`,
                   )
                   .run(now, request.id).changes,
               ),
@@ -1990,7 +2115,10 @@ export const makeSqliteRegistryStore: (
               "Could not inspect registry clear set",
               () => ({
                 requests: database
-                  .prepare("SELECT request_id, project FROM requests")
+                  .prepare(
+                    `SELECT request_id, project FROM requests
+                    UNION ALL SELECT request_id, project FROM targeted_requests`,
+                  )
                   .all(),
                 leases: database
                   .prepare("SELECT lease_id, project FROM leases")
@@ -2053,7 +2181,13 @@ export const makeSqliteRegistryStore: (
               const deleteAgent = database.prepare(
                 "DELETE FROM agents WHERE agent_id = ?",
               )
-              for (const requestId of requestIds) deleteRequest.run(requestId)
+              const deleteTargeted = database.prepare(
+                "DELETE FROM targeted_requests WHERE request_id = ?",
+              )
+              for (const requestId of requestIds) {
+                deleteRequest.run(requestId)
+                deleteTargeted.run(requestId)
+              }
               for (const leaseId of leaseIds) deleteLease.run(leaseId)
               for (const agentId of agentIds) deleteAgent.run(agentId)
             })
@@ -2087,6 +2221,14 @@ export const makeSqliteRegistryStore: (
                 "stale_lease",
                 "lease does not own the request role",
               )
+            if (
+              request.targetLeaseId !== undefined &&
+              request.targetLeaseId !== lease.id
+            )
+              return yield* failRegistry(
+                "stale_lease",
+                "request belongs to a different target lease",
+              )
             if (request.status === "claimed") {
               const prior = yield* dbCall("Could not inspect prior lease", () =>
                 database
@@ -2108,7 +2250,7 @@ export const makeSqliteRegistryStore: (
             yield* dbCall("Could not claim request", () =>
               database
                 .prepare(
-                  "UPDATE requests SET status = 'claimed', lease_id = ?, agent_id = ?, updated_at = ?, summary = NULL, failure = NULL, diagnostic = NULL WHERE request_id = ?",
+                  `UPDATE ${requestTable(request)} SET status = 'claimed', lease_id = ?, agent_id = ?, updated_at = ?, summary = NULL, failure = NULL, diagnostic = NULL WHERE request_id = ?`,
                 )
                 .run(lease.id, lease.owner.id, now, request.id),
             )
@@ -2161,7 +2303,7 @@ export const makeSqliteRegistryStore: (
                 Number(
                   database
                     .prepare(
-                      "UPDATE requests SET status = 'completed', summary = ?, updated_at = ? WHERE request_id = ? AND status = 'claimed' AND lease_id = ?",
+                      `UPDATE ${requestTable(request)} SET status = 'completed', summary = ?, updated_at = ? WHERE request_id = ? AND status = 'claimed' AND lease_id = ?`,
                     )
                     .run(summary, now, request.id, lease.id).changes,
                 ),
@@ -2214,7 +2356,7 @@ export const makeSqliteRegistryStore: (
               Number(
                 database
                   .prepare(
-                    "UPDATE requests SET status = 'failed', failure = ?, diagnostic = ?, updated_at = ? WHERE request_id = ? AND status = 'claimed' AND lease_id = ?",
+                    `UPDATE ${requestTable(request)} SET status = 'failed', failure = ?, diagnostic = ?, updated_at = ? WHERE request_id = ? AND status = 'claimed' AND lease_id = ?`,
                   )
                   .run(failure, diagnostic, now, request.id, lease.id).changes,
               ),

@@ -48,6 +48,8 @@ interface RequestBase {
   readonly recipientReceivedAt?: number
   readonly recipientAgentId?: string
   readonly recipientLeaseId?: string
+  /** Exact lease selected at enqueue, distinct from a recorded receipt. */
+  readonly targetLeaseId?: string
 }
 
 export type RegistryRequest =
@@ -143,6 +145,10 @@ export interface ReleaseLeaseInput {
 }
 
 export interface EnqueueRequestInput {
+  /** Retry key scoped to the requester for exact-lease submissions. */
+  readonly dedupeKey?: string
+  /** Optional exact recipient lease; omission retains role-based routing. */
+  readonly targetLeaseId?: string
   readonly project: string
   readonly role: string
   readonly requesterId: string

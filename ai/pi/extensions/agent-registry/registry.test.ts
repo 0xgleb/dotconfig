@@ -1090,6 +1090,141 @@ test("lease heartbeats publish bounded component versions for fleet diagnostics"
   })
 })
 
+test("an already-open legacy reader cannot see exact-target requests", async () => {
+  await withStores(async (store, _second, root) => {
+    const claim = await Effect.runPromise(
+      store.claim({
+        agent: agent("agent-a"),
+        project: "/workspace/project",
+        role: "driver-worker",
+        mode: "operational",
+        policyDigest: "p1",
+        now: 1_000,
+        ttlMs: 100,
+      }),
+    )
+    assert.equal(claim.outcome, "claimed")
+    const { lease } = claim
+    const legacy = new DatabaseSync(join(root, "registry.sqlite"), {
+      readOnly: true,
+    })
+    try {
+      const legacyInbox = legacy.prepare(
+        "SELECT * FROM requests WHERE requester_acknowledged_at IS NULL ORDER BY created_at, request_id",
+      )
+      assert.deepEqual(legacyInbox.all(), [])
+      const input = {
+        project: lease.project,
+        role: lease.role,
+        requesterId: "requester",
+        text: "offline coordination",
+        now: 1_010,
+      }
+      const roleRequest = await Effect.runPromise(store.enqueue(input))
+      const targeted = await Effect.runPromise(
+        store.enqueue({ ...input, targetLeaseId: lease.id }),
+      )
+      const snapshot = await Effect.runPromise(store.snapshot(1_011))
+      assert.ok(snapshot.requests.some(request => request.id === targeted.id))
+      assert.deepEqual(
+        legacyInbox.all().map(row => row.request_id),
+        [roleRequest.id],
+      )
+    } finally {
+      legacy.close()
+    }
+  })
+})
+
+test("v6 migration hides existing targeted requests from connected legacy readers", async () => {
+  await withStores(async (store, migrated, root) => {
+    const claim = await Effect.runPromise(
+      store.claim({
+        agent: agent("agent-a"),
+        project: "/workspace/project",
+        role: "driver-worker",
+        mode: "operational",
+        policyDigest: "p1",
+        now: 1_000,
+        ttlMs: 100,
+      }),
+    )
+    assert.equal(claim.outcome, "claimed")
+    const { lease } = claim
+    const queued = await Effect.runPromise(
+      store.enqueue({
+        project: lease.project,
+        role: lease.role,
+        requesterId: "requester",
+        text: "v6 targeted request",
+        now: 1_010,
+      }),
+    )
+    const legacy = new DatabaseSync(join(root, "registry.sqlite"))
+    try {
+      legacy.exec("DROP TRIGGER IF EXISTS requests_reject_targeted_update")
+      legacy
+        .prepare("UPDATE requests SET target_lease_id = ? WHERE request_id = ?")
+        .run(lease.id, queued.id)
+      legacy.exec("DROP TABLE targeted_requests; PRAGMA user_version = 6;")
+      const inbox = legacy.prepare(
+        "SELECT request_id FROM requests WHERE requester_acknowledged_at IS NULL",
+      )
+      assert.equal(inbox.get()?.request_id, queued.id)
+
+      const snapshot = await Effect.runPromise(migrated.snapshot(1_011))
+      assert.deepEqual(snapshot.requests, [
+        { ...queued, targetLeaseId: lease.id },
+      ])
+      assert.deepEqual(inbox.all(), [])
+      assert.throws(
+        () =>
+          legacy
+            .prepare(
+              `
+          INSERT INTO requests (
+            request_id, project, role, requester_id, text, created_at,
+            updated_at, status, target_lease_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+            )
+            .run(
+              "legacy-target",
+              lease.project,
+              lease.role,
+              "requester",
+              "must not enter legacy inbox",
+              1_012,
+              1_012,
+              "queued",
+              lease.id,
+            ),
+        /targeted request requires the targeted inbox/,
+      )
+      const ordinary = await Effect.runPromise(
+        migrated.enqueue({
+          project: lease.project,
+          role: lease.role,
+          requesterId: "requester",
+          text: "ordinary request",
+          now: 1_013,
+        }),
+      )
+      assert.throws(
+        () =>
+          legacy
+            .prepare(
+              "UPDATE requests SET target_lease_id = ? WHERE request_id = ?",
+            )
+            .run(lease.id, ordinary.id),
+        /targeted request requires the targeted inbox/,
+      )
+    } finally {
+      legacy.close()
+    }
+  })
+})
+
 test("request receipt is durable, lease-bound, and distinct from explicit acknowledgement", async () => {
   await withStores(async store => {
     const claimedLease = await Effect.runPromise(
@@ -1130,6 +1265,29 @@ test("request receipt is durable, lease-bound, and distinct from explicit acknow
     assert.equal(received.recipientAgentId, "agent-a")
     assert.equal(received.recipientLeaseId, lease.id)
 
+    const submission = {
+      project: lease.project,
+      role: lease.role,
+      targetLeaseId: lease.id,
+      requesterId: "requester",
+      dedupeKey: "worker-receipt-fixture",
+      text: "for this worker only",
+      now: 1_020,
+    }
+    const targeted = await Effect.runPromise(store.enqueue(submission))
+    const retry = await Effect.runPromise(store.enqueue(submission))
+    assert.equal(retry.id, targeted.id)
+    const targetedReceipt = await Effect.runPromise(
+      store.receiveRequest({
+        requestId: targeted.id,
+        leaseId: lease.id,
+        agentId: lease.owner.id,
+        now: 1_021,
+      }),
+    )
+    assert.equal(targetedReceipt.targetLeaseId, lease.id)
+    assert.equal(targetedReceipt.recipientLeaseId, lease.id)
+
     const duplicate = await Effect.runPromise(
       store.receiveRequest({
         requestId: queued.id,
@@ -1167,6 +1325,21 @@ test("request receipt is durable, lease-bound, and distinct from explicit acknow
       replacementClaim.outcome === "claimed"
         ? replacementClaim.lease
         : assert.fail("missing replacement lease")
+    const replacementAccess = {
+      requestId: targeted.id,
+      leaseId: replacement.id,
+      agentId: "agent-b",
+      now: 1_102,
+    }
+    await assert.rejects(
+      Effect.runPromise(store.receiveRequest(replacementAccess)),
+      /target lease/i,
+    )
+    await assert.rejects(
+      Effect.runPromise(store.claimRequest(replacementAccess)),
+      /target lease/i,
+    )
+
     const rereceived = await Effect.runPromise(
       store.receiveRequest({
         requestId: queued.id,
@@ -1504,7 +1677,7 @@ test("legacy v1 databases migrate requester acknowledgements and source identity
       })
       assert.equal(
         migrated.prepare("PRAGMA user_version").get()?.user_version,
-        5,
+        7,
       )
       const columns = migrated
         .prepare("PRAGMA table_info(requests)")
@@ -1552,7 +1725,7 @@ test("rolling v3 state migrates additively to agent activities", async () => {
       })
       assert.equal(
         compatible.prepare("PRAGMA user_version").get()?.user_version,
-        5,
+        7,
       )
       const columns = compatible
         .prepare("PRAGMA table_info(requests)")
@@ -1743,7 +1916,7 @@ test("SQLite adapter commits complete versioned state", async () => {
     try {
       assert.equal(
         database.prepare("PRAGMA user_version").get()?.user_version,
-        5,
+        7,
       )
       assert.equal(
         database.prepare("SELECT COUNT(*) AS count FROM leases").get()?.count,
