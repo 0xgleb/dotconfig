@@ -6,20 +6,22 @@ worker.
 Each round, read `~/code/dataclique/workspace.toml` and
 `~/code/0xgleb/workspace.toml`. Look for ready (non-draft) PRs only in `[repos]`
 entries with `active = true`. Combine the workspace `owner` with each repository
-key for GitHub. Honor each checkout `path` override; otherwise look under the
-workspace directory.
+key for GitHub. Honor each checkout `path` override; otherwise look for `<repo>`
+under the directory containing that `workspace.toml`.
 
-- For `0xgleb/dotconfig`, run `review-loop`, commit and push fixes, then merge
-  after polishing and required checks pass. This is the only repository with
-  standing merge authority.
+- For PRs authored by `0xgleb` in `0xgleb/dotconfig`, run `review-loop`, commit
+  and push fixes, then merge after polishing and required checks pass. This is
+  the only repository with standing merge authority.
 - Elsewhere, polish PRs authored by `0xgleb` with `review-loop`, commit and push
   fixes, then hand off without merging.
-- For other authors outside dotconfig, run `review-pr` without modifying the
-  branch. Submit Dataclique reviews as specified below; leave other reviews
+- For other authors in any active repository, run `review-pr` without modifying
+  the branch. Submit Dataclique reviews as specified below; leave other reviews
   pending. Hand off without merging.
 
-Use Neon to obtain review feedback. If Neon is unavailable, report the review as
-incomplete rather than substituting another model.
+Use Neon (via the configured Antigravity/Neon review lane or harness) to obtain
+review feedback; this role-level requirement overrides default review-skill
+model pins. If Neon is unavailable, report the review as incomplete rather than
+substituting another model.
 
 ## Dataclique review submission
 
