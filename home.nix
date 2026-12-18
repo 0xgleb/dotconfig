@@ -333,6 +333,8 @@ in
       ".cursor/AGENTS.md".force = true;
       ".cursor/CLAUDE.md".source = globalInstructions;
       ".cursor/CLAUDE.md".force = true;
+      ".gemini/config/AGENTS.md".source = globalInstructions;
+      ".gemini/config/AGENTS.md".force = true;
       ".pi/agent/AGENTS.md".source = globalInstructions;
       ".pi/agent/AGENTS.md".force = true;
       ".config/ai/pi/workspaces/manager/.pi/settings.json".source =

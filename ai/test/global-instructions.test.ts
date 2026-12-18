@@ -24,6 +24,7 @@ test("managed engineering harness entrypoints use the canonical source", () => {
     ".claude/CLAUDE.md",
     ".cursor/AGENTS.md",
     ".cursor/CLAUDE.md",
+    ".gemini/config/AGENTS.md",
     ".pi/agent/AGENTS.md",
   ]) {
     assert.ok(home.includes(`"${path}".source = globalInstructions;`), path)
