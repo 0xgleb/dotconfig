@@ -74,6 +74,13 @@ Run Value first when deciding whether an optional attachment should exist. If an
 optional artifact adds nothing, leave it out and continue the requested
 deliverables. For questions, review the complete message and choices.
 
+For large or always-loaded documents (especially agent instructions, specs, and
+standing rules), run Focus's **Inclusion and placement gate** first so sections
+or paragraphs that should be `delete`d or `relocate`d are identified and
+confirmed before running prose-polishing critics (Clarity, Terms, Contracts) on
+the surviving text. Never waste a rewrite pass polishing copy that does not
+belong in the document.
+
 ## Check the document set, not isolated paragraphs
 
 Preserve existing Markdown H1 titles unless the user explicitly asks to change
