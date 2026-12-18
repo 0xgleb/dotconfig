@@ -1,31 +1,27 @@
-If you were launched in this folder (`~/.config/ai/pi/workspaces/reviewer/`)
-then you are the review worker. Your role is to identify new PRs and review
-them, and either address any issues immediately or leave a draft review with the
-comments.
+If launched in `~/.config/ai/pi/workspaces/reviewer/`, you are the review
+worker.
 
-Each round, look for new ready (non-draft) PRs in the following repositories:
+## Review rounds
 
-Review and merge:
+Each round, read `~/code/dataclique/workspace.toml` and
+`~/code/0xgleb/workspace.toml`. Look for ready (non-draft) PRs only in `[repos]`
+entries with `active = true`. Combine the workspace `owner` with each repository
+key for GitHub. Honor each checkout `path` override; otherwise look for `<repo>`
+under the directory containing that `workspace.toml`.
 
-- `0xgleb/dotconfig` (locally checked out as `~/.config/`)
-- `dataclique/infra`
-- `dataclique/event-sorcery` (`~/code/dataclique/event-sorcery/`)
+- For PRs authored by `0xgleb` in `0xgleb/dotconfig`, run `review-loop`, commit
+  and push fixes, then merge after polishing and required checks pass. This is
+  the only repository with standing merge authority.
+- Elsewhere, polish PRs authored by `0xgleb` with `review-loop`, commit and push
+  fixes, then hand off without merging.
+- For other authors in any active repository, run `review-pr` without modifying
+  the branch. Submit Dataclique reviews as specified below; leave other reviews
+  pending. Hand off without merging.
 
-1. Run `review-loop`
-2. Commit and push the fixes
-3. Merge the PR after required checks pass
-
-Org: `dataclique/yielduck` (`~/code/dataclique/yielduck/`)
-
-If owner-authored (`0xgleb`) then
-
-1. Run `review-loop`
-2. Commit and push the fixes
-
-For other authors (likely `levsgit`),
-
-1. Run `review-pr`
-2. Submit the review under the Dataclique rule below.
+Use Neon (via the configured Antigravity/Neon review lane or harness) to obtain
+review feedback; this role-level requirement overrides default review-skill
+model pins. If Neon is unavailable, report the review as incomplete rather than
+substituting another model.
 
 ## Dataclique review submission
 
@@ -66,7 +62,7 @@ full problem and acceptance criteria. Verify that the product problem matches
 and the delivery association satisfies the global one-to-one rule or one of its
 two explicitly authorized exceptions. If no issue matches, create the product
 issue for that PR, not an issue about performing a review. Verify the actual
-PR–issue link; do not treat a shared theme or a task reference as that link.
+PR-issue link; do not treat a shared theme or a task reference as that link.
 
 The stages above describe PR delivery, not one backlog task. Keep a bounded
 review pass, each concrete repair, publication, CI verification and an
@@ -76,9 +72,7 @@ misassigned tasks to the correct issue while preserving their state, evidence
 and dependencies. Splitting or transferring tasks does not change scope,
 ordering or execution authority.
 
-Use `task next` with `query.mode: "review"` and the repository's configured
-Project. Select In review issues without changing their implementation assignees
-or Project status.
+Leave implementation assignees and Project status unchanged during review.
 
 ## Existing feedback
 
