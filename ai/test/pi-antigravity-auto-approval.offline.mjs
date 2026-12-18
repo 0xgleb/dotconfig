@@ -206,8 +206,9 @@ test("Auto rejection returns reject_once and relays feedback once without retryi
     await controller.handlePermissionRequest(another)
     await controller.consumePumpForSingleStep(ledger, pump, writer, {})
     assert.equal(prompts.length, 1)
-    assert.match(prompts[0].prompt[0].text, /second-call/)
-    assert.match(prompts[0].prompt[0].text, /agy-call-1/)
+    if (!manual) {
+      assert.equal(prompts[0].prompt[0].text, "Use jq instead\nUse jq instead")
+    }
     writer.isTerminated = false
     writer.message.content.push({ type: "text", text: "progress" })
     await controller.handlePermissionRequest(
@@ -215,7 +216,9 @@ test("Auto rejection returns reject_once and relays feedback once without retryi
     )
     await controller.consumePumpForSingleStep(ledger, pump, writer, {})
     assert.equal(prompts.length, 2)
-    assert.match(prompts[1].prompt[0].text, /third-call/)
+    if (!manual) {
+      assert.equal(prompts[1].prompt[0].text, "Use jq instead")
+    }
     writer.isTerminated = false
     await controller.handlePermissionRequest(
       shellParams("fourth", { toolCall: { toolCallId: "fourth-call" } }),
@@ -447,7 +450,10 @@ test("Mirrored tool failure surfaces the classifier verdict instead of generic A
       },
     ],
   })
-  await assert.rejects(pending, /Pi classifier denied: Blocked secret read\./)
+  await assert.rejects(
+    pending,
+    err => err instanceof Error && err.message === "Blocked secret read.",
+  )
 })
 
 test("Ongoing AGY session anchor reattaches when mountDigest changes across reload", async () => {

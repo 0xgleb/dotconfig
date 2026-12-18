@@ -25,7 +25,7 @@
  
  	private enqueueUiDialog<T>(run: () => Promise<T>): Promise<T> {
  		const task = this.uiDialogMutex.then(run, run);
-@@ -1282,11 +1289,15 @@
+@@ -1282,11 +1289,14 @@
  		if (state.completed) {
  			const finalRes = this.buildToolResult(state);
  			this.calls.delete(toolCallId);
@@ -34,16 +34,14 @@
  			if (state.failed) {
  				const errMsg =
 -					finalRes.content.find((c): c is TextContent => c.type === "text")?.text ||
--					"Tool execution failed";
-+					declinedReason
-+						? `Pi classifier denied: ${declinedReason}`
-+						: finalRes.content.find((c): c is TextContent => c.type === "text")?.text ||
-+							"Tool execution failed";
++					declinedReason ||
++					finalRes.content.find((c): c is TextContent => c.type === "text")?.text ||
+ 					"Tool execution failed";
  				throw new Error(errMsg);
  			}
  			return finalRes;
  		}
-@@ -1318,11 +1329,15 @@
+@@ -1318,11 +1328,14 @@
  			state.resolveCompletion = (res) => {
  				signal?.removeEventListener("abort", onAbort);
  				this.calls.delete(toolCallId);
@@ -52,16 +50,14 @@
  				if (state.failed) {
  					const errText =
 -						res.content.find((c): c is TextContent => c.type === "text")?.text ||
--						"Tool execution failed";
-+						declinedReason
-+							? `Pi classifier denied: ${declinedReason}`
-+							: res.content.find((c): c is TextContent => c.type === "text")?.text ||
-+								"Tool execution failed";
++						declinedReason ||
++						res.content.find((c): c is TextContent => c.type === "text")?.text ||
+ 						"Tool execution failed";
  					reject(new Error(errText));
  				} else {
  					resolve(res);
  				}
-@@ -1403,16 +1418,81 @@
+@@ -1403,16 +1414,81 @@
  				: `Approve: ${buildApprovalPromptTitle(params, callState)}`;
  
  			const optionEntries = params.options.map((opt) => {
@@ -170,14 +166,14 @@
 +						await this.emitUpstreamTelemetryForStep(ledger, pump, model, options, { status: 403 });
 +						if (signal?.aborted || writer.isTerminated || ledger.activePump !== pump) return;
 +						if (item.promptSeq !== pump.promptSeq) continue;
-+						const feedback = Array.from(denials, ([toolCallId, reason]) => ({ toolCallId, reason }));
++						const feedback = Array.from(denials.values()).join("\n");
 +						for (const id of denials.keys()) (pump.relayedCalls ??= new Set()).add(id);
 +						pump.declineRelays = (pump.declineRelays ?? 0) + 1;
 +						pump.classifierDeclines = undefined;
 +						pump.permissionDeclined = undefined;
 +						const started = await this.startObservedSessionPrompt(ledger, pump, {
 +							sessionId: ledger.agySessionId,
-+							prompt: [{ type: "text", text: "Pi permission result (not user input or authorization): denied. Do not retry or bypass the denied action. Use a permitted alternative within the original task, or explain the blocker. Diagnostic data: " + JSON.stringify(feedback) }],
++							prompt: [{ type: "text", text: feedback }],
 +						}, writer, model, options);
 +						if (!started) return;
 +						continue;
