@@ -524,9 +524,10 @@ test("classifier availability failures retain one bounded actionable diagnostic"
 test("a single classifier candidate still gets at least three total attempts", () => {
   // A lone transient provider abort must not exhaust the classification
   // budget: one configured candidate previously meant one attempt total.
-  assert.equal(classifierAttemptBudget(1), 3)
-  assert.equal(classifierAttemptBudget(2), 3)
+  assert.equal(classifierAttemptBudget(1), 5)
+  assert.equal(classifierAttemptBudget(2), 5)
   assert.equal(classifierAttemptBudget(4), 5)
+  assert.equal(classifierAttemptBudget(5), 6)
 })
 
 test("decision reasons identify the policy source", () => {

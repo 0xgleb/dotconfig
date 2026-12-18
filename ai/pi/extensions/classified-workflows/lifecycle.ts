@@ -205,11 +205,11 @@ export function resolveActionDecision(
 /**
  * Total classifier invocations for a candidate set: rotate the distinct
  * candidates once, then retry the final candidate (the session model). Never
- * spend fewer than three total attempts so one transient provider failure
- * cannot exhaust the classification budget.
+ * spend fewer than five total attempts so transient provider failures or
+ * timeouts do not exhaust the classification budget prematurely.
  */
 export const classifierAttemptBudget = (candidateCount: number): number =>
-  Math.max(3, candidateCount + (candidateCount > 1 ? 1 : 0))
+  Math.max(5, candidateCount + (candidateCount > 1 ? 1 : 0))
 
 export interface WithheldExecutedToolResultPatch {
   content: Array<{ type: "text"; text: string }>

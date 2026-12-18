@@ -225,14 +225,18 @@ test("classifier deadlines still abort at 60 seconds and exhaust fail-closed", a
   await tick(t, 60_000)
   await tick(t, 2_000)
   await tick(t, 60_000)
-  assert.equal(run.attempts.length, 3)
+  await tick(t, 4_000)
+  await tick(t, 60_000)
+  await tick(t, 8_000)
+  await tick(t, 60_000)
+  assert.equal(run.attempts.length, 5)
   assert.equal(run.decision()?.verdict, "block")
   assert.match(
     run.decision()?.reason ?? "",
-    /unavailable after 3 attempts.*timed out after 60 seconds/,
+    /unavailable after 5 attempts.*timed out after 60 seconds/,
   )
   await tick(t, 120_000)
-  assert.equal(run.attempts.length, 3)
+  assert.equal(run.attempts.length, 5)
   assert.deepEqual(run.activities, [true, false])
 })
 

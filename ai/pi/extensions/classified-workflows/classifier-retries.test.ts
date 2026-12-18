@@ -45,7 +45,7 @@ const cases = [
 ] as const
 
 test("classifier attempt budgets include a three-attempt minimum and one final-candidate retry", () => {
-  assert.deepEqual([1, 2, 4].map(classifierAttemptBudget), [3, 3, 5])
+  assert.deepEqual([1, 2, 4, 5].map(classifierAttemptBudget), [5, 5, 5, 6])
 })
 
 for (const [scenario, name, calls] of cases)
