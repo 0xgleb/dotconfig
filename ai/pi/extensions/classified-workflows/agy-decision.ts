@@ -3,6 +3,8 @@ import type { AgentResult } from "./core.ts"
 type Review = (brief: string, signal: AbortSignal) => Promise<AgentResult>
 
 const MAX_ACP_BRIEF_BYTES = 58_000
+const MIN_SUBJECT_BYTES = 4_000
+const TRUNCATION_NOTE = "\n...[truncated to fit ACP single-step limit]..."
 
 const TRIMMABLE_SECTIONS = [
   "LOADED PROJECT INSTRUCTIONS",
@@ -25,10 +27,20 @@ const ALL_SECTION_HEADINGS = [
   "UNTRUSTED SUBJECT",
 ] as const
 
+const sliceUtf8Bytes = (text: string, maxBytes: number): string => {
+  if (maxBytes <= 0) return ""
+  const buf = Buffer.from(text, "utf8")
+  if (buf.length <= maxBytes) return text
+  let end = maxBytes
+  while (end > 0 && ((buf[end] ?? 0) & 0xc0) === 0x80) end--
+  return buf.subarray(0, end).toString("utf8")
+}
+
 const trimSection = (
   text: string,
   heading: string,
   maxBodyChars: number,
+  keepTail = false,
 ): string => {
   const marker = `\n${heading}`
   const start = text.indexOf(marker)
@@ -43,9 +55,11 @@ const trimSection = (
   }
   const body = text.slice(bodyStart + 1, end)
   if (body.length <= maxBodyChars) return text
-  const note = "\n...[truncated to fit ACP single-step limit]..."
-  const keep = Math.max(0, maxBodyChars - note.length)
-  return `${text.slice(0, bodyStart + 1)}${body.slice(0, keep)}${note}${text.slice(end)}`
+  const keep = Math.max(0, maxBodyChars - TRUNCATION_NOTE.length)
+  const trimmed = keepTail
+    ? `${TRUNCATION_NOTE.trimStart()}\n${body.slice(body.length - keep)}`
+    : `${body.slice(0, keep)}${TRUNCATION_NOTE}`
+  return `${text.slice(0, bodyStart + 1)}${trimmed}${text.slice(end)}`
 }
 
 const boundBriefForAcp = (brief: string): string => {
@@ -59,21 +73,59 @@ const boundBriefForAcp = (brief: string): string => {
       return bounded
     }
   }
-  const subjectIdx = bounded.indexOf("\nUNTRUSTED SUBJECT:")
+
+  const noteBytes = Buffer.byteLength(TRUNCATION_NOTE, "utf8")
+  let subjectIdx = bounded.lastIndexOf("\nUNTRUSTED SUBJECT:")
   if (subjectIdx >= 0) {
-    const tail = bounded.slice(subjectIdx)
-    const note = "\n...[truncated to fit ACP single-step limit]..."
+    let head = bounded.slice(0, subjectIdx)
+    let tail = bounded.slice(subjectIdx)
+    let headBytes = Buffer.byteLength(head, "utf8")
+    let tailBytes = Buffer.byteLength(tail, "utf8")
+
+    const needsHeadTrim = () =>
+      headBytes + Math.min(tailBytes, MIN_SUBJECT_BYTES) + noteBytes >
+      MAX_ACP_BRIEF_BYTES
+    const secondaryTrims: ReadonlyArray<readonly [string, number, boolean]> = [
+      ["VERIFIED RUNTIME PROJECT POLICY CONTEXT", 8_000, false],
+      ["VERIFIED RUNTIME PROJECT POLICY CONTEXT", 4_000, false],
+      ["VERIFIED RUNTIME PROJECT POLICY CONTEXT", 2_000, false],
+      ["VISIBLE INTENT AND ACTIVE WORK", 8_000, true],
+      ["VISIBLE INTENT AND ACTIVE WORK", 4_000, true],
+      ["VISIBLE INTENT AND ACTIVE WORK", 2_000, true],
+    ]
+    for (const [heading, cap, keepTail] of secondaryTrims) {
+      if (!needsHeadTrim()) break
+      bounded = trimSection(bounded, heading, cap, keepTail)
+      if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
+        return bounded
+      }
+      subjectIdx = bounded.lastIndexOf("\nUNTRUSTED SUBJECT:")
+      head = bounded.slice(0, subjectIdx)
+      tail = bounded.slice(subjectIdx)
+      headBytes = Buffer.byteLength(head, "utf8")
+      tailBytes = Buffer.byteLength(tail, "utf8")
+    }
+
+    if (headBytes + tailBytes <= MAX_ACP_BRIEF_BYTES) return `${head}${tail}`
+    const reservedSubject = Math.min(tailBytes, MIN_SUBJECT_BYTES)
+    if (headBytes + reservedSubject + noteBytes <= MAX_ACP_BRIEF_BYTES) {
+      const tailBudget = MAX_ACP_BRIEF_BYTES - headBytes - noteBytes
+      return `${head}${sliceUtf8Bytes(tail, tailBudget)}${TRUNCATION_NOTE}`
+    }
+
     const headBudget = Math.max(
       0,
-      MAX_ACP_BRIEF_BYTES -
-        Buffer.byteLength(tail, "utf8") -
-        Buffer.byteLength(note, "utf8"),
+      MAX_ACP_BRIEF_BYTES - reservedSubject - noteBytes * 2,
     )
-    return `${Buffer.from(bounded, "utf8").subarray(0, headBudget).toString("utf8")}${note}${tail}`
+    const keptHead = sliceUtf8Bytes(head, headBudget)
+    const remaining =
+      MAX_ACP_BRIEF_BYTES - Buffer.byteLength(keptHead, "utf8") - noteBytes
+    if (tailBytes <= remaining) return `${keptHead}${TRUNCATION_NOTE}${tail}`
+    const tailBudget = Math.max(0, remaining - noteBytes)
+    return `${keptHead}${TRUNCATION_NOTE}${sliceUtf8Bytes(tail, tailBudget)}${TRUNCATION_NOTE}`
   }
-  return Buffer.from(bounded, "utf8")
-    .subarray(0, MAX_ACP_BRIEF_BYTES)
-    .toString("utf8")
+
+  return `${sliceUtf8Bytes(bounded, MAX_ACP_BRIEF_BYTES - noteBytes)}${TRUNCATION_NOTE}`
 }
 
 // Load the optional thin-client lane only for Antigravity sessions.

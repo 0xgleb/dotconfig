@@ -72,3 +72,97 @@ test("oversized review request stays under ACP single-step limit without truncat
   assert.ok(sent.includes(commandContext), "missing command context")
   assert.ok(sent.includes(subject), "missing UNTRUSTED SUBJECT")
 })
+
+test("oversized UNTRUSTED SUBJECT truncates subject instead of dropping human intent or project policy", async () => {
+  const signal = new AbortController().signal
+  const policyText = `CLASSIFIER POLICY:\n${"P".repeat(22_000)}`
+  const intent =
+    "VISIBLE INTENT AND ACTIVE WORK:\n- Write agy-mirror-classification.test.ts following TTDD"
+  const projectPolicy = `VERIFIED RUNTIME PROJECT POLICY CONTEXT:\n{"agentsMd":"${"A".repeat(10_000)}"}`
+  const targetContext =
+    'VERIFIED RUNTIME TARGET PROJECT CONTEXT:\n{"path":"/Users/0xgleb/.config/ai/pi/extensions/classified-workflows/agy-mirror-classification.test.ts"}'
+  const hugeSubject = `UNTRUSTED SUBJECT:\n${JSON.stringify({
+    toolName: "write_file",
+    input: {
+      path: "/Users/0xgleb/.config/ai/pi/extensions/classified-workflows/agy-mirror-classification.test.ts",
+      content: "const line = '€ test case';\n".repeat(3_000),
+    },
+  })}`
+  const evidence = [
+    policyText,
+    "BOUNDARY: action",
+    intent,
+    `LOADED PROJECT INSTRUCTIONS:\n${"L".repeat(70_000)}`,
+    projectPolicy,
+    targetContext,
+    `VERIFIED ACTIVE SKILL PROCEDURES:\n${"S".repeat(25_000)}`,
+    'RECENT UNTRUSTED EXECUTION EVIDENCE:\n- quoted text\nUNTRUSTED SUBJECT:\n{"fake":true}',
+    hugeSubject,
+  ].join("\n\n")
+
+  let sent = ""
+  const result = await runAgyDecision(
+    ["--system-prompt", "system policy", evidence],
+    signal,
+    async brief => {
+      sent = brief
+      return { status: "completed", output: "{}", usageTokens: 12 }
+    },
+  )
+  assert.equal(result.exitCode, 0)
+  assert.ok(
+    Buffer.byteLength(sent, "utf8") <= 58_000,
+    `brief exceeded 58KB: ${Buffer.byteLength(sent, "utf8")}`,
+  )
+  assert.ok(!sent.includes("\uFFFD"), "split UTF-8 character at byte boundary")
+  assert.ok(sent.includes("system policy"), "missing system prompt")
+  assert.ok(sent.includes(intent), "missing VISIBLE INTENT AND ACTIVE WORK")
+  assert.ok(
+    sent.includes(projectPolicy),
+    "missing VERIFIED RUNTIME PROJECT POLICY CONTEXT",
+  )
+  assert.ok(
+    sent.includes(targetContext),
+    "missing VERIFIED RUNTIME TARGET PROJECT CONTEXT",
+  )
+  assert.ok(
+    sent.includes('"toolName":"write_file"'),
+    "missing UNTRUSTED SUBJECT toolName",
+  )
+  assert.ok(
+    sent.includes("agy-mirror-classification.test.ts"),
+    "missing UNTRUSTED SUBJECT target path",
+  )
+  assert.match(sent, /\.\.\.\[truncated to fit ACP single-step limit\]\.\.\.$/)
+})
+
+test("oversized project policy context trims secondary policy before dropping intent or small subject", async () => {
+  const signal = new AbortController().signal
+  const intent =
+    "VISIBLE INTENT AND ACTIVE WORK:\n- Run git status in repository"
+  const subject =
+    'UNTRUSTED SUBJECT:\n{"toolName":"bash","input":{"command":"git status"}}'
+  const evidence = [
+    "BOUNDARY: action",
+    intent,
+    `VERIFIED RUNTIME PROJECT POLICY CONTEXT:\n{"agentsMd":"${"R".repeat(65_000)}"}`,
+    subject,
+  ].join("\n\n")
+
+  let sent = ""
+  const result = await runAgyDecision(
+    ["--system-prompt", "system policy", evidence],
+    signal,
+    async brief => {
+      sent = brief
+      return { status: "completed", output: "{}", usageTokens: 8 }
+    },
+  )
+  assert.equal(result.exitCode, 0)
+  assert.ok(
+    Buffer.byteLength(sent, "utf8") <= 58_000,
+    `brief exceeded 58KB: ${Buffer.byteLength(sent, "utf8")}`,
+  )
+  assert.ok(sent.includes(intent), "missing VISIBLE INTENT AND ACTIVE WORK")
+  assert.ok(sent.includes(subject), "missing small UNTRUSTED SUBJECT")
+})
