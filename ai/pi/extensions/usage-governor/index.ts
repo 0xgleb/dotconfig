@@ -780,7 +780,7 @@ const usageGovernor = (pi: ExtensionAPI): void => {
         ? {
             provider: ctx.model.provider,
             id: ctx.model.id,
-            thinking: ctx.thinkingLevel,
+            thinking: ctx.thinkingLevel ?? pi.getThinkingLevel(),
           }
         : restoredModel(ctx)
     if (!preferredModel && ctx.model)
