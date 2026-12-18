@@ -449,7 +449,13 @@ export const auditedAgentRunner = (
           }
         : reviewerError
           ? {
-              status: "failed",
+              status:
+                result.status === "completed" &&
+                result.diagnostic?.includes(
+                  "[classified-workflows] Child action blocked:",
+                )
+                  ? "blocked"
+                  : "failed",
               output: "",
               reason: completedDiagnostic ?? reviewerError,
               usageTokens: result.usageTokens,

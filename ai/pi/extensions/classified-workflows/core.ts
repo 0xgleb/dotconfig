@@ -253,12 +253,16 @@ const PATH_KEYS = new Set(["path", "file_path", "cwd", "glob"])
 const SENSITIVE_PATH =
   /(^|[\\/\s'"])(?:\.env(?!\.example(?:$|[\\/\s'"]))(?:\.[^\\/\s'"]*)?[*?]*|credentials\.json|secrets\.(?:json|ya?ml)|auth\.json|\.npmrc|\.netrc|\.pypirc|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|[^\\/\s'"]+\.(?:age|key|pem|p12|pfx))($|[\\/\s'"])/i
 const SQL_JSONPATH_DOT_QUOTED_KEY = /\."(?:[^"\\]|\\.)*"/g
-const containsSensitivePath = (value: string): boolean =>
-  SENSITIVE_PATH.test(
+const sensitivePathMatch = (value: string) =>
+  SENSITIVE_PATH.exec(
     value
       .replace(SQL_JSONPATH_DOT_QUOTED_KEY, "$.[json-key]")
       .replace(/[=;&|<>(){}\[\]]/g, " "),
   )
+
+const containsSensitivePath = (value: string): boolean =>
+  sensitivePathMatch(value) !== null
+
 const SENSITIVE_RESULT =
   /-----BEGIN(?: [A-Z]+)? PRIVATE KEY-----|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bgh[pousr]_[A-Za-z0-9_]{20,}\b|\b(?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*["']?[^\s"']{8,}|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/i
 const PROMPT_INJECTION_RESULT =
@@ -281,25 +285,49 @@ const NUSHELL_RECORD_SELECTOR =
 const stripNushellRecordSelectors = (command: string): string =>
   command.replace(NUSHELL_RECORD_SELECTOR, () => "$record-selector")
 
-function relevantStrings(
+const childDenial = (diagnostic?: string) =>
+  diagnostic?.match(
+    /\[classified-workflows\] Child (?:action|tool-result) blocked: [^\r\n]{1,1000}/,
+  )?.[0]
+
+const protectedPathEvidence = (
   toolName: string,
   input: Record<string, unknown>,
-): string[] {
-  if (toolName === "bash") {
-    return typeof input.command === "string"
-      ? [
-          stripNushellRecordSelectors(
-            stripNegativePathArguments(
-              maskLiteralNonPathArguments(input.command),
-            ),
-          ),
-        ]
-      : []
+): string | undefined => {
+  for (const [field, value] of Object.entries(input)) {
+    if (
+      typeof value !== "string" ||
+      (toolName === "bash" ? field !== "command" : !PATH_KEYS.has(field))
+    )
+      continue
+    const scanned =
+      toolName === "bash"
+        ? stripNushellRecordSelectors(
+            stripNegativePathArguments(maskLiteralNonPathArguments(value)),
+          )
+        : value
+    const match = sensitivePathMatch(scanned)
+    if (!match) continue
+    const component = match[0].slice(
+      match[1]?.length ?? 0,
+      match[0].length - (match[2]?.length ?? 0),
+    )
+    const category = /^\.env/i.test(component)
+      ? "environment file"
+      : /\.(pem|p12|pfx)$/i.test(component)
+        ? "certificate or key bundle"
+        : /^(id_)/i.test(component) || /\.(key|age)$/i.test(component)
+          ? "key material"
+          : "credential store"
+    const offset = value.indexOf(component)
+    const prefix = value.slice(0, offset).split("\n")
+    const position =
+      offset >= 0 && offset === value.lastIndexOf(component)
+        ? ` line ${prefix.length}, column ${(prefix.at(-1)?.length ?? 0) + 1}`
+        : ""
+    return `${toolName}.${field}${position} matched the protected ${category} rule`
   }
-
-  return Object.entries(input).flatMap(([key, value]) =>
-    PATH_KEYS.has(key) && typeof value === "string" ? [value] : [],
-  )
+  return undefined
 }
 
 function stripNegativePathArguments(command: string): string {
@@ -679,19 +707,19 @@ export const deterministicDecision = (
     }
   }
 
-  if (
-    relevantStrings(request.toolName, request.input).some(containsSensitivePath)
-  ) {
+  const evidence = protectedPathEvidence(request.toolName, request.input)
+  if (evidence) {
     return {
       verdict: "block",
-      reason: "The request includes a protected path.",
+      reason: `${evidence}. The call did not execute.`,
       rejection: {
         action: request.toolName,
         category: "prohibition",
         rule: "Credential and secret files are private.",
-        evidence: [],
+        evidence: [evidence],
         missing: "The protected path cannot be accessed.",
-        resolution: "Choose a non-sensitive source for the information.",
+        resolution:
+          "Choose a non-sensitive source or continue with other permitted work. Report any remaining gap.",
       },
       source: "deterministic",
     }
@@ -1432,6 +1460,12 @@ export async function runWorkflowScript(
           }
           result = await runOnce(request, remainingAgentTokens)
           agentUsageTokens += Math.max(0, result.usageTokens)
+          if (result.status === "failed" && childDenial(result.reason))
+            return {
+              ...result,
+              status: "blocked",
+              usageTokens: agentUsageTokens,
+            }
           if (
             result.status === "completed" ||
             result.status === "blocked" ||
@@ -1483,6 +1517,14 @@ export async function runWorkflowScript(
           error instanceof Error
             ? error.message
             : "structured agent output failed validation"
+        const denial = childDenial(measuredResult.diagnostic)
+        if (denial)
+          return {
+            status: "blocked",
+            reason: denial,
+            output: "",
+            usageTokens: agentUsageTokens,
+          }
         const remainingTokens = Math.max(0, agentTokenLimit - agentUsageTokens)
         if (remainingTokens < MIN_AGENT_TOKEN_RESERVATION)
           return failWorkflowCause(error)
@@ -1495,6 +1537,11 @@ export async function runWorkflowScript(
           return failWorkflow(
             `structured agent repair exceeded token limit (${agentUsageTokens}/${agentTokenLimit})`,
           )
+        if (
+          repair.status === "blocked" ||
+          (repair.status === "failed" && childDenial(repair.reason))
+        )
+          return { ...repair, status: "blocked", usageTokens: agentUsageTokens }
         if (repair.status !== "completed")
           return failWorkflow(
             `structured agent repair ${repair.status}: ${repair.reason ?? "no result"}`,
@@ -1504,6 +1551,14 @@ export async function runWorkflowScript(
             parseStructuredAgentOutput(repair.output, request.schema),
           )
         } catch (repairError) {
+          const denial = childDenial(repair.diagnostic)
+          if (denial)
+            return {
+              status: "blocked",
+              reason: denial,
+              output: "",
+              usageTokens: agentUsageTokens,
+            }
           const repairReason =
             repairError instanceof Error
               ? repairError.message
