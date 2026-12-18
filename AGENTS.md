@@ -13,10 +13,12 @@ These workflows are specific to dotconfig. Shared global policy is defined in
 - Never patch build artifacts. This includes generated or compiled files,
   installed copies, and package distribution files. Change owned source and
   rebuild through the normal build instead.
-- Get Gleb's explicit approval before patching external systems, including Pi
-  itself or any third-party package. This applies to source patches carried in
-  Dotconfig, forks, and patches applied during a build. A request to fix an
-  integration is not permission to patch an external system.
+- Get Gleb's explicit approval before introducing a new patch to Pi or another
+  external system, or significantly expanding an existing patch's scope. Explain
+  the added upgrade and maintenance burden. This applies to patches in
+  Dotconfig, forks, and build-time patches. Routine fixes, edits, and
+  publication within an existing patch's agreed scope need no further approval.
+  A request to fix an integration alone does not authorize a new external patch.
 - Preserve callable extension exports while any loaded runtime still depends on
   them. Test mixed-version import and call compatibility before changing live
   modules, activate the change as a coherent unit, and verify real tool
@@ -166,6 +168,12 @@ Follow the workspace publication and delivery rules in `GLOBAL_AGENTS.md`.
 Direct-to-master delivery requires explicit owner direction or a separately
 authorized role workflow; never merge or override branch protection as part of
 this default.
+
+Keep all in-flight branches applied in this live-runtime workspace. Never leave
+active work in an unapplied branch, and never edit loose uncommitted copies of
+files owned by an unapplied branch. When a branch conflicts with an applied
+stack, stack it on top of the conflicting branch (or resolve and integrate the
+conflict) so all active code stays applied and `but pull` stays smooth.
 
 # Work Tracking
 
