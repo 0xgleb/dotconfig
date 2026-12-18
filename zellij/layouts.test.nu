@@ -1,6 +1,6 @@
 use std/assert
 
-def "test swap panes do not contain template insertion points" [] {
+def "test custom columns do not contain inline template insertion points" [] {
   let layout = (
     $env.CURRENT_FILE
     | path dirname
@@ -9,11 +9,34 @@ def "test swap panes do not contain template insertion points" [] {
   )
   let nested_children = (
     $layout
+    | split row 'swap_tiled_layout name="columns" {'
+    | get 1
+    | split row "swap_floating_layout"
+    | first
     | lines
     | where { $in | str trim | str starts-with "pane { children;" }
   )
 
   assert equal ($nested_children | length) 0
+}
+
+def "test stock and custom tiled swaps are available together" [] {
+  let dir = ($env.CURRENT_FILE | path dirname | path join "layouts")
+  let stock = ["vertical", "horizontal", "stacked", "half-stacked"]
+  for spec in [
+    { file: "wayout.kdl", names: ($stock | append "columns") }
+    { file: "control-panel-restore.kdl", names: (["columns"] | append $stock) }
+  ] {
+    let names = (
+      $dir
+      | path join $spec.file
+      | open --raw
+      | lines
+      | parse --regex '^\s*swap_tiled_layout name="(?<name>[^"]+)"'
+      | get name
+    )
+    assert equal $names $spec.names
+  }
 }
 
 def "test new panes explicitly launch Nushell" [] {

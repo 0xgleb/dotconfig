@@ -8,8 +8,7 @@
 //   - project agent panes launch via `direnv exec .` so flake dev shells load
 //   - shared DataClique mprocs uses the system package and parent config
 //   - `jf clanker` WITHOUT --new resumes the existing agent sessions
-//   - the swap section below replaces zellij's built-in columns/rows pair,
-//     which otherwise takes over any session started from a swap-less file
+//   - keep the custom columns swap and the stock tiled layouts available
 //
 // Usage (from a terminal OUTSIDE zellij):
 //   zellij kill-session control-panel
@@ -139,6 +138,64 @@ layout {
                     pane
                     pane
                 }
+            }
+        }
+    }
+
+    // Stock tiled swaps from Zellij's default.swap.kdl.
+    swap_tiled_layout name="vertical" {
+        ui max_panes=5 {
+            pane split_direction="vertical" {
+                pane
+                pane { children; }
+            }
+        }
+        ui max_panes=8 {
+            pane split_direction="vertical" {
+                pane { children; }
+                pane { pane; pane; pane; pane; }
+            }
+        }
+        ui max_panes=12 {
+            pane split_direction="vertical" {
+                pane { children; }
+                pane { pane; pane; pane; pane; }
+                pane { pane; pane; pane; pane; }
+            }
+        }
+    }
+
+    swap_tiled_layout name="horizontal" {
+        ui max_panes=4 {
+            pane
+            pane
+        }
+        ui max_panes=8 {
+            pane {
+                pane split_direction="vertical" { children; }
+                pane split_direction="vertical" { pane; pane; pane; pane; }
+            }
+        }
+        ui max_panes=12 {
+            pane {
+                pane split_direction="vertical" { children; }
+                pane split_direction="vertical" { pane; pane; pane; pane; }
+                pane split_direction="vertical" { pane; pane; pane; pane; }
+            }
+        }
+    }
+
+    swap_tiled_layout name="stacked" {
+        ui min_panes=4 {
+            pane stacked=true { children; }
+        }
+    }
+
+    swap_tiled_layout name="half-stacked" {
+        ui min_panes=5 {
+            pane split_direction="vertical" {
+                pane
+                pane stacked=true { children; }
             }
         }
     }
