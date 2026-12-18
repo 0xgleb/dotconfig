@@ -219,12 +219,27 @@ const isReloadFollowUpMarker = (entry: unknown): boolean =>
 const hasHumanInputAfterLastReloadContinuation = (
   entries: readonly unknown[],
 ): boolean => {
-  let deliveryIndex = -1
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]
-    if (isReloadFollowUpMarker(entry)) {
-      deliveryIndex = index
-      break
+    if (isReloadHumanInputMarker(entry)) return true
+    if (isReloadFollowUpMarker(entry)) return false
+    if (
+      typeof entry === "object" &&
+      entry !== null &&
+      "type" in entry &&
+      entry.type === "message" &&
+      "message" in entry
+    ) {
+      const message = entry.message
+      if (
+        typeof message === "object" &&
+        message !== null &&
+        "role" in message &&
+        message.role === "assistant" &&
+        "stopReason" in message &&
+        message.stopReason !== "toolUse"
+      )
+        return false
     }
     if (
       typeof entry === "object" &&
@@ -236,14 +251,10 @@ const hasHumanInputAfterLastReloadContinuation = (
       "data" in entry
     ) {
       const resume = parseReloadResumeMarker(entry.data)
-      if (resume?.status === "resumed") {
-        deliveryIndex = index
-        break
-      }
+      if (resume?.status === "resumed") return false
     }
   }
-  if (deliveryIndex < 0) return true
-  return entries.slice(deliveryIndex + 1).some(isReloadHumanInputMarker)
+  return false
 }
 
 export const shouldDispatchReloadFollowUp: (
@@ -320,12 +331,15 @@ export const managedReloadDelivery = (
 ): ManagedReloadDelivery => {
   if (reason !== "reload") return "display"
   const resumeMarker = latestReloadResumeMarker(entries)
-  if (hasPendingUserQuestion(entries))
+  if (
+    hasPendingMessages ||
+    isContinuationPaused(entries) ||
+    hasPendingUserQuestion(entries)
+  )
     return resumeMarker?.status === "pending"
       ? "displayAndConsumeResume"
       : "display"
   if (resumeMarker?.status === "pending") return "resume"
-  if (hasPendingMessages) return "display"
   return shouldDispatchReloadFollowUp(reason, entries) ? "followUp" : "display"
 }
 

@@ -1974,11 +1974,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
         clearManualReloadPending()
         const diagnostic = reloadFailureDiagnostic(request, error)
         process.stderr.write(`[classified-workflows] ${diagnostic}\n`)
-        ctx.ui.setStatus(
-          "manual-reload",
-          `reload:failed · ${request.requestId.slice(0, 8)}`,
-        )
-        ctx.ui.notify(diagnostic, "error")
+        return
       }
     },
   })

@@ -30,14 +30,14 @@ test("reload_pi queues the documented terminal reload command", () => {
     source,
     /const request = reloadCommandRequest\(args, randomUUID\)/,
   )
-  assert.match(source, /await ctx\.reload\(\)[\s\S]*return/)
+  assert.match(source, /await Effect\.runPromise\(reloadAfterIdle\(ctx\)\)/)
   assert.match(
     source,
-    /name: "reload_pi"[\s\S]*armManualReload\(ctx\)[\s\S]*pi\.sendUserMessage\(`\/reload-runtime tool:/,
+    /name: "reload_pi"[\s\S]*armManualReload\(\)[\s\S]*pi\.sendUserMessage\(`\/reload-runtime tool:/,
   )
   assert.match(
     source,
-    /pi\.on\("agent_settled"[\s\S]*if \(manualReloadPending\) return/,
+    /pi\.on\("agent_settled"[\s\S]*manualReloadPending\) return/,
   )
   assert.match(source, /MANUAL_RELOAD_FAILSAFE_MS/)
   assert.match(source, /clearManualReloadPending\(\)/)
@@ -45,7 +45,7 @@ test("reload_pi queues the documented terminal reload command", () => {
 
 test("manual reload claims and cancels any pending automatic reload", () => {
   const manualRequest = source.indexOf(
-    "pi.events.emit(MANUAL_RELOAD_REQUEST_EVENT)",
+    "pi.events.emit(MANUAL_RELOAD_REQUEST_EVENT, undefined)",
   )
   const queuedCommand = source.indexOf("pi.sendUserMessage", manualRequest)
   assert.ok(manualRequest > 0)
@@ -125,7 +125,10 @@ test("reload command reports a typed diagnostic instead of rethrowing an anonymo
     command,
     /clearManualReloadPending\(\)[\s\S]*reloadFailureDiagnostic/,
   )
-  assert.match(command, /ctx\.ui\.notify\(diagnostic, "error"\)/)
+  assert.doesNotMatch(
+    command.slice(command.indexOf("catch (error)")),
+    /ctx\.|pi\./,
+  )
   assert.match(command, /process\.stderr\.write/)
   assert.doesNotMatch(command, /throw error/)
 })
@@ -133,7 +136,7 @@ test("reload command reports a typed diagnostic instead of rethrowing an anonymo
 test("manual reload pending state is bounded and cleared during shutdown", () => {
   assert.match(
     source,
-    /manualReloadPending = true[\s\S]*manualReloadFailsafeTimer = setTimeout\([\s\S]*manualReloadPending = false[\s\S]*scheduleTaskContinuation\(ctx\)[\s\S]*MANUAL_RELOAD_FAILSAFE_MS/,
+    /manualReloadPending = true[\s\S]*manualReloadFailsafeTimer = setTimeout\([\s\S]*manualReloadPending = false[\s\S]*MANUAL_RELOAD_FAILSAFE_MS/,
   )
   assert.match(
     source,
