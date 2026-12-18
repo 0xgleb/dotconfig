@@ -3,6 +3,8 @@ import test from "node:test"
 import { Either, Option } from "effect"
 import { currentIssueFromEntries, taskNextHudFocus } from "./hud-focus.ts"
 import { nativeNextResult } from "./test-fixtures/next-result.ts"
+import { serviceHistory } from "./service-history.ts"
+import { issueKey } from "./identity.ts"
 
 const call = (id: string, args: unknown) => ({
   type: "toolCall",
@@ -36,6 +38,27 @@ test("HUD focus follows the existing verified native selection without inventing
   ])
   assert.ok(Either.isRight(restored))
   assert.deepEqual(restored.right, projected.right.value)
+})
+
+test("only turns after a verified pickup count toward that mode's service", async () => {
+  const native = await nativeNextResult()
+  const entries = [
+    assistant(call("pick", native.args)),
+    result("pick", native.details),
+    assistant({ type: "text", text: "Result" }),
+    { type: "message", message: { role: "user", content: "Another topic" } },
+    assistant({ type: "text", text: "Discussion" }),
+  ]
+  const query = {
+    repository: native.issue.repository,
+    project: "personal" as const,
+  }
+  assert.equal(
+    serviceHistory(entries, query).get(issueKey(native.issue))?.turns,
+    1n,
+  )
+  assert.equal(serviceHistory(entries, { ...query, mode: "review" }).size, 0)
+  assert.equal(serviceHistory(entries.slice(1), query).size, 0)
 })
 
 test("review selection remains a read-only review focus", async () => {

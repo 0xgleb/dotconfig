@@ -1,5 +1,6 @@
 import { Data, Effect, Either, Option, Schema } from "effect"
 import { isDeepStrictEqual } from "node:util"
+import type { History } from "./feedback.ts"
 import {
   decodeIssueRepository,
   issueKey,
@@ -92,6 +93,7 @@ export interface IssueNextReader {
   readonly read: (
     input: unknown,
     observe?: IssueNextObserver,
+    history?: History,
   ) => Effect.Effect<IssueNextObservation, IssueNextReadFailure>
   readonly next: (
     input: unknown,
@@ -158,7 +160,7 @@ export const createIssueNextReader = (
     catch: () => readError("unavailable"),
   })
 
-  const read: IssueNextReader["read"] = (input, observe) =>
+  const read: IssueNextReader["read"] = (input, observe, history) =>
     Effect.gen(function* () {
       yield* Effect.yieldNow()
       const query = yield* decodeIssueNextQuery(input)
@@ -520,11 +522,14 @@ export const createIssueNextReader = (
           },
         })
 
-      const selection = yield* selectIssueAssignment({
-        scope: items.map(item => item.issue),
-        coverage: "complete",
-        candidates,
-      })
+      const selection = yield* selectIssueAssignment(
+        {
+          scope: items.map(item => item.issue),
+          coverage: "complete",
+          candidates,
+        },
+        history,
+      )
       let selected: ProjectIssue | null = null
       if (selection.kind === "selected") {
         const observed = items.find(

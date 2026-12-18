@@ -451,7 +451,7 @@ test("next enumerates the complete repository scope and selects the last-page wi
 })
 
 for (const blockerState of ["OPEN", "CLOSED"] as const) {
-  test(`native next treats #515 blocked by #412 (${blockerState}) before Priority 12 × Effort 1`, async () => {
+  test(`native next treats #515 blocked by #412 (${blockerState}) before scheduling`, async () => {
     await withStore(async tasks => {
       const source = ports(
         [
@@ -556,7 +556,7 @@ test("next rejects caller clearance and malformed targets before any source read
   })
 })
 
-test("next selects work with existing fractional Project priorities", async () => {
+test("next uses effort and stable identity despite historical Project ranks", async () => {
   await withStore(async tasks => {
     const source = ports([
       projectPayload([
@@ -570,7 +570,7 @@ test("next selects work with existing fractional Project priorities", async () =
     )
 
     assert.ok(result.kind === "selected")
-    assert.equal(result.issue.number, 567)
+    assert.equal(result.issue.number, 566)
   })
 })
 
@@ -618,7 +618,14 @@ for (const [field, value, code] of [
         undefined,
         undefined,
         {
-          sessionManager: { getSessionId: () => "test-session" },
+          sessionManager: {
+            getSessionId: () => "test-session",
+            getBranch: (): ReturnType<
+              Parameters<
+                IssueTaskTool["execute"]
+              >[4]["sessionManager"]["getBranch"]
+            > => [],
+          },
         } as Parameters<IssueTaskTool["execute"]>[4],
       )
       const outcome = result.details.outcome

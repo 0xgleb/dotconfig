@@ -5,6 +5,7 @@ import type {
 import { Cause, Data, Effect, Either, Exit, Option } from "effect"
 import { Type } from "typebox"
 import { taskRenderers } from "./render.ts"
+import { serviceHistory } from "./service-history.ts"
 import {
   decodeIssueNextQuery,
   type IssueNextQuery,
@@ -442,6 +443,7 @@ const executeRequest = (
   writeStarted: () => void,
   onPickupTrace: (trace: IssuePickupTrace) => void,
   observeNext: IssueNextObserver,
+  branch: () => readonly unknown[],
 ): Effect.Effect<TaskExecutionOutcome> =>
   Effect.gen(function* () {
     switch (request.action) {
@@ -455,11 +457,20 @@ const executeRequest = (
             }),
           )
         yield* options.contextForCall(call)
+        const history = yield* Effect.try({
+          try: () => serviceHistory(branch(), request.query),
+          catch: () =>
+            new IssueNextReadError({
+              code: "unavailable",
+              message: "Could not read scheduling history for this session.",
+            }),
+        })
         const result = yield* picker.next(
           request.query,
           call,
           onPickupTrace,
           observeNext,
+          history,
         )
         return { kind: "issue_next", result } satisfies TaskExecutionOutcome
       }
@@ -673,7 +684,7 @@ export const createTaskTool = (options: TaskToolOptions): IssueTaskTool => ({
   name: "task",
   label: "Task",
   description:
-    "Select and pick up an eligible issue with next query {repository,project:personal|dataclique,mode?:implementation|review}; review mode selects In review without changing assignees or status. Use positive integers when writing GitHub Priority ranks; next also accepts existing positive finite fractional priorities. Read/get issue-qualified tasks, listIssues/getIssue metadata with local tasks, or apply an atomic explicit-issue mutation batch. read uses issue/page/filter; readMany explicit queries totals at most 100 requested tasks; get uses issue/id. listIssues uses query {repository,state,page,tasks:{limit,filter?}} with at most 100 aggregate requested tasks; getIssue uses query {issue,related:{limit,blockedByAfter?,deliveryAfter?},tasks:{page,filter?}}. apply uses complete issues/operations (add, edit, status, block, transfer). No worker selection or replies. Mutation authority and request identity come only from the host.",
+    "Select and pick up an eligible issue with next query {repository,project:personal|dataclique,mode?:implementation|review}; review mode selects In review without changing assignees or status. Selection uses remaining effort, observed service and eligible waiting; a Priority value is not required. Read/get issue-qualified tasks, listIssues/getIssue metadata with local tasks, or apply an atomic explicit-issue mutation batch. read uses issue/page/filter; readMany explicit queries totals at most 100 requested tasks; get uses issue/id. listIssues uses query {repository,state,page,tasks:{limit,filter?}} with at most 100 aggregate requested tasks; getIssue uses query {issue,related:{limit,blockedByAfter?,deliveryAfter?},tasks:{page,filter?}}. apply uses complete issues/operations (add, edit, status, block, transfer). No worker selection or replies. Mutation authority and request identity come only from the host.",
   parameters: TaskParameters,
   ...taskRenderers,
   ...(options.store.readProgress === undefined
@@ -742,6 +753,7 @@ export const createTaskTool = (options: TaskToolOptions): IssueTaskTool => ({
               attempt.invocation = invocation
           },
           observeNext,
+          () => ctx.sessionManager.getBranch(),
         )
       })
       const executed = await Effect.runPromiseExit(

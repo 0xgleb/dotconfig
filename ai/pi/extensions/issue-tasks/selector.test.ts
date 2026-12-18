@@ -129,78 +129,16 @@ test("rejects unsupported ownership or permission flags instead of invented clea
   }
 })
 
-test("selects the smallest exact Priority times remaining Effort, not rank or input position", () => {
+test("shorter work starts first even when the project has no rank", () => {
   const rows = [
     candidate(1, { effort: numeric(13) }),
-    candidate(2, { priority: numeric(3), effort: numeric(2) }),
+    candidate(2, { priority: { kind: "unset" }, effort: numeric(2) }),
   ]
-
   assert.equal(winner(rows).number, 2)
   assert.equal(winner(rows.toReversed()).number, 2)
 })
 
-test("positive fractional priorities participate in weighted selection", () => {
-  assert.equal(
-    winner([
-      candidate(568, { priority: numeric(31.5), effort: numeric(2) }),
-      candidate(567, { priority: numeric(32.5) }),
-      candidate(566, { priority: numeric(36.5) }),
-    ]).number,
-    567,
-  )
-})
-
-test("decimal product ties use Priority rather than floating-point rounding", () => {
-  assert.equal(
-    winner([
-      candidate(1, { priority: numeric(0.3) }),
-      candidate(2, { priority: numeric(0.1), effort: numeric(3) }),
-    ]).number,
-    2,
-  )
-})
-
-test("scientific notation and extreme finite priorities compare without overflow or underflow", () => {
-  assert.equal(
-    winner([
-      candidate(1, { priority: numeric(1e308), effort: numeric(3) }),
-      candidate(2, { priority: numeric(1e308), effort: numeric(2) }),
-    ]).number,
-    2,
-  )
-  assert.equal(
-    winner([
-      candidate(1, { priority: numeric(1e-323) }),
-      candidate(2, { priority: numeric(Number.MIN_VALUE), effort: numeric(2) }),
-    ]).number,
-    2,
-  )
-})
-
-test("product comparison remains exact when Number products collide", () => {
-  const largerRank = 9007199254740988
-  const smallerRank = 6004799503160659
-
-  assert.equal(largerRank * 2, smallerRank * 3)
-  assert.equal(BigInt(largerRank) * 2n + 1n, BigInt(smallerRank) * 3n)
-  assert.equal(
-    winner([
-      candidate(1, { priority: numeric(smallerRank), effort: numeric(3) }),
-      candidate(2, { priority: numeric(largerRank), effort: numeric(2) }),
-    ]).number,
-    2,
-  )
-})
-
-test("ties prefer lower Priority, then canonical repository and numeric issue identity", () => {
-  assert.equal(
-    winner([
-      candidate(1, { priority: numeric(3), effort: numeric(2) }),
-      candidate(2, { priority: numeric(2), effort: numeric(3) }),
-    ]).number,
-    2,
-  )
-
+test("equal service and effort use canonical repository and numeric issue identity", () => {
   const rows = [candidate(10), candidate(2), candidate(1, {}, "Z/Repository")]
 
   for (const input of [
@@ -221,7 +159,7 @@ for (const [field, value, reason] of [
   ["dependencies", "blocked", "blocked_dependencies"],
   ["dependencies", "unknown", "unknown_dependencies"],
 ] as const) {
-  test(`${field} ${value} excludes the issue despite a smaller product`, () => {
+  test(`${field} ${value} excludes the issue before scheduling`, () => {
     const rows = [
       candidate(1, { eligibility: { ...eligibility, [field]: value } }),
       candidate(2, { priority: numeric(2) }),
@@ -236,7 +174,7 @@ for (const [field, value, reason] of [
   })
 }
 
-test("lower priority changes ordering rather than creating an exclusion state", () => {
+test("historical ranks do not change eligibility", () => {
   const rows = [candidate(1), candidate(2, { priority: numeric(99) })]
   const result = run(snapshot(rows))
 
@@ -314,7 +252,6 @@ test("exclusions precede refinement, with fixed complete reason ordering", () =>
     "closed",
     "blocked",
     "blocked_dependencies",
-    "unranked",
   ])
 })
 
