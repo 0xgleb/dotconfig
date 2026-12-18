@@ -1126,11 +1126,16 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       request.subject,
     ),
   ): Promise<Decision> => {
-    const subject = isRecord(request.subject)
-      ? String(
-          request.subject.toolName ?? request.subject.task ?? "policy boundary",
-        ).slice(0, 80)
-      : "policy boundary"
+    const subject =
+      request.subject instanceof RoundDraft
+        ? "reviewing final reply"
+        : isRecord(request.subject)
+          ? String(
+              request.subject.toolName ??
+                request.subject.task ??
+                "policy boundary",
+            ).slice(0, 80)
+          : "policy boundary"
     const runtimeHandoverContext = runtimeProactiveHandoverContext(
       request.skillProcedures,
       ctx.getContextUsage(),
@@ -2611,14 +2616,10 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     )
     if (!result || pending()) return
     if (result.kind !== "revise") {
-      ctx.ui.notify(
-        result.kind === "exhausted"
-          ? "Round review reached its two-correction limit."
-          : "Round review unavailable: no valid verdict.",
-        "warning",
-      )
+      ctx.ui.notify("Round review unavailable: no valid verdict.", "warning")
       return
     }
+    ctx.ui.notify(result.notice, "info")
     return { entries: [...event.entries, result.entry], continue: true }
   })
 
