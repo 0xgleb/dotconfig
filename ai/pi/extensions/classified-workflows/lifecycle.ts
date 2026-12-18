@@ -155,6 +155,15 @@ export const retainLatestCustomMessages = <Message>(
     .reverse()
 }
 
+export const contextMessagesForProvider = <Message>(
+  messages: readonly Message[],
+  customTypes: ReadonlySet<string>,
+  provider: string | undefined,
+): Message[] =>
+  provider === "antigravity"
+    ? [...messages]
+    : retainLatestCustomMessages(messages, customTypes)
+
 export const createToolResultAllowance: () => ToolResultAllowance = () => {
   const allowed = new Set<string>()
   return {

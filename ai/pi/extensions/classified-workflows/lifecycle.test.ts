@@ -5,6 +5,7 @@ import test from "node:test"
 import {
   boundedProjectInstructions,
   classifierAttemptBudget,
+  contextMessagesForProvider,
   createClassifiedAgentRunner,
   createToolResultAllowance,
   formatDecisionReason,
@@ -229,6 +230,24 @@ test("only the latest lifecycle continuation message remains in model context", 
 
   assert.deepEqual(
     retainLatestCustomMessages(messages, new Set(["goal", "tasks"])),
+    [messages[0], messages[2], messages[3], messages[4], messages[5]],
+  )
+  // Antigravity requires an append-only message prefix across turns; deleting an
+  // earlier loop/goal custom message breaks its transcript digest anchor.
+  assert.deepEqual(
+    contextMessagesForProvider(
+      messages,
+      new Set(["goal", "tasks"]),
+      "antigravity",
+    ),
+    messages,
+  )
+  assert.deepEqual(
+    contextMessagesForProvider(
+      messages,
+      new Set(["goal", "tasks"]),
+      "openai-codex",
+    ),
     [messages[0], messages[2], messages[3], messages[4], messages[5]],
   )
 })

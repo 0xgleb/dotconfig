@@ -135,12 +135,18 @@ test("Neon retries a timeout on the same subscription", async t => {
               once: true,
             }),
           )
-        : Promise.resolve(success(allow)),
+        : count === 2
+          ? Promise.resolve({
+              ...unavailable,
+              errorMessage: "Unexpected reviewer session",
+            })
+          : Promise.resolve(success(allow)),
     [neon],
   )
   await tick(t, 60_000)
   await tick(t, 1_000)
-  assert.deepEqual(run.models, [neon, neon])
+  await tick(t, 2_000)
+  assert.deepEqual(run.models, [neon, neon, neon])
   assert.deepEqual(run.decision(), allow)
 })
 
