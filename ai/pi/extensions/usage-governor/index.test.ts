@@ -28,7 +28,8 @@ const fixture = async () => {
   const hooks = new Map<string, unknown>()
   const switches: string[] = []
   const thinkingLevels: string[] = []
-  let currentThinking = "low"
+  let currentThinking:
+    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" = "low"
   const pi = {
     setModel: async model => {
       switches.push(model.provider)
