@@ -92,10 +92,12 @@ const usage =
 export const registerWorkIntake = (
   pi: ExtensionAPI,
   admit: () => boolean = () => false,
+  urgentActive: () => boolean = () => false,
 ): void => {
   let queued = false
   const dispatch = (ctx: ExtensionContext, state: Scope) => {
     if (
+      urgentActive() ||
       !queued ||
       !ctx.isIdle() ||
       ctx.hasPendingMessages() ||
@@ -137,6 +139,7 @@ export const registerWorkIntake = (
         typeof probe !== "object" ||
         !("issue" in probe) ||
         !("approved" in probe) ||
+        urgentActive() ||
         probe.approved !== false ||
         !admit()
       )
@@ -229,7 +232,7 @@ export const registerWorkIntake = (
   pi.on("agent_settled", (event, ctx) => {
     const current = load(ctx.sessionManager.getBranch())
     if (event.aborted) queued = false
-    if (!current || ctx.hasPendingMessages()) return
+    if (!current || urgentActive() || ctx.hasPendingMessages()) return
     if (current.mode._tag === "research") {
       pi.appendEntry(entryType, { ...current, mode: { _tag: "interactive" } })
       return
