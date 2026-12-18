@@ -5,6 +5,7 @@ import test, { type TestContext } from "node:test"
 import { parseClassifierDecision, type Decision } from "./core.ts"
 import {
   buildClassifierPrompt,
+  classifierAttemptBudget,
   type ClassificationRequest,
 } from "./lifecycle.ts"
 import { sanitizeProcessDiagnostic, unknownErrorMessage } from "./protocol.ts"
@@ -56,7 +57,11 @@ const cancelled: ProcessResult = {
 }
 
 // Exercise the actual retry/deadline implementation without starting a model process.
-const harness = (t: TestContext, provider: Provider) => {
+const harness = (
+  t: TestContext,
+  provider: Provider,
+  candidates = ["openai-codex/gpt-5.6-terra", "zai/glm-5.3"],
+) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const attempts: AbortSignal[] = []
   const models: (string | undefined)[] = []
@@ -66,7 +71,8 @@ const harness = (t: TestContext, provider: Provider) => {
     `
     const { runPi, buildClassifierPrompt, parseClassifierDecision,
       sanitizeProcessDiagnostic, unknownErrorMessage,
-      classifierCandidates, markPreferredProvider } = dependencies;
+      classifierAttemptBudget, classifierCandidates, markPreferredProvider } = dependencies;
+    class RoundDraft {}
     ${constants}
     const CLASSIFIER_SYSTEM_PROMPT = "classifier protocol test";
     ${stripTypeScriptTypes(source.slice(start, end))}
@@ -85,7 +91,8 @@ const harness = (t: TestContext, provider: Provider) => {
     parseClassifierDecision,
     sanitizeProcessDiagnostic,
     unknownErrorMessage,
-    classifierCandidates: () => ["openai-codex/gpt-5.6-terra", "zai/glm-5.3"],
+    classifierAttemptBudget,
+    classifierCandidates: () => candidates,
     markPreferredProvider: () => {},
   })
   const controller = new AbortController()
@@ -114,6 +121,39 @@ const tick = async (t: TestContext, milliseconds: number) => {
   t.mock.timers.tick(milliseconds)
   await new Promise<void>(resolve => setImmediate(resolve))
 }
+
+const neon = "antigravity/gemini-4-neon"
+
+test("Neon retries a timeout on the same subscription", async t => {
+  let count = 0
+  const run = harness(
+    t,
+    signal =>
+      ++count === 1
+        ? new Promise(resolve =>
+            signal.addEventListener("abort", () => resolve(cancelled), {
+              once: true,
+            }),
+          )
+        : Promise.resolve(success(allow)),
+    [neon],
+  )
+  await tick(t, 60_000)
+  await tick(t, 1_000)
+  assert.deepEqual(run.models, [neon, neon])
+  assert.deepEqual(run.decision(), allow)
+})
+
+test("Neon quota exhaustion stops after one attempt", async t => {
+  const run = harness(
+    t,
+    async () => ({ ...unavailable, errorMessage: "AGY quota exhausted" }),
+    [neon],
+  )
+  await tick(t, 0)
+  assert.equal(run.decision()?.verdict, "block")
+  assert.deepEqual(run.models, [neon])
+})
 
 test("a valid classifier response after the old 20-second deadline survives", async t => {
   const run = harness(
