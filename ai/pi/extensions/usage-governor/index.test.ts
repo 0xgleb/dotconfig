@@ -26,7 +26,13 @@ const fixture = async () => {
 
   const listeners = new Map<string, (data: unknown) => void>()
   const hooks = new Map<string, unknown>()
+  const switches: string[] = []
   const pi = {
+    setModel: async model => {
+      switches.push(model.provider)
+      return true
+    },
+    setThinkingLevel: () => {},
     on: (name: string, handler: unknown) => {
       hooks.set(name, handler)
       return () => {
@@ -47,7 +53,13 @@ const fixture = async () => {
     appendEntry: () => {},
   } satisfies Pick<
     ExtensionAPI,
-    "on" | "events" | "registerTool" | "registerCommand" | "appendEntry"
+    | "on"
+    | "events"
+    | "registerTool"
+    | "registerCommand"
+    | "appendEntry"
+    | "setModel"
+    | "setThinkingLevel"
   >
   factory(pi)
 
@@ -73,8 +85,47 @@ const fixture = async () => {
     assert.ok(typeof handler === "function")
     handler({ type: "input", source: "extension", text, images: [] }, context)
   }
-  return Object.assign(emit, { start, input })
+  const resume = async (provider: string, previous: string) => {
+    const active = { provider, id: "launch-model" }
+    const data = { provider: previous, id: "previous-model", thinking: "high" }
+    const ctx = {
+      ...context,
+      model: active,
+      modelRegistry: {
+        find: (name: string) => (name === previous ? data : active),
+      },
+      sessionManager: {
+        getBranch: () => [
+          {
+            type: "custom",
+            customType: "usage-governor.preferred-model",
+            data,
+          },
+        ],
+      },
+      ui: { ...context.ui, setWidget: () => {} },
+    }
+    for (const type of [
+      "session_start",
+      "before_agent_start",
+      "before_provider_request",
+    ]) {
+      const handler = hooks.get(type)
+      assert.ok(typeof handler === "function")
+      await handler(
+        { type, reason: "startup", prompt: "resume", payload: {} },
+        ctx,
+      )
+    }
+    return switches
+  }
+  return Object.assign(emit, { start, input, resume })
 }
+
+test("resuming with Antigravity keeps the launch provider through the first request", async () => {
+  const governor = await fixture()
+  assert.deepEqual(await governor.resume("antigravity", "openai-codex"), [])
+})
 
 const nextTick = () => new Promise<void>(resolve => setImmediate(resolve))
 

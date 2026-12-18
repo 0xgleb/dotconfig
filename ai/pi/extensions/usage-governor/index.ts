@@ -773,7 +773,16 @@ const usageGovernor = (pi: ExtensionAPI): void => {
 
   pi.on("session_start", (_event, ctx) => {
     throttleLifecycleEpoch += 1
-    preferredModel = restoredModel(ctx)
+    // A resumed conversation can carry a native preference from before --agy.
+    // Keep the launch selection in memory without replacing that native default.
+    preferredModel =
+      ctx.model?.provider === "antigravity"
+        ? {
+            provider: ctx.model.provider,
+            id: ctx.model.id,
+            thinking: ctx.thinkingLevel,
+          }
+        : restoredModel(ctx)
     if (!preferredModel && ctx.model)
       rememberModel(
         { provider: ctx.model.provider, id: ctx.model.id },
