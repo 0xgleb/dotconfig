@@ -79,4 +79,21 @@ test("classified returns survive interruption without overwrites or preview trun
     ).status,
     "blocked",
   )
+
+  const linkedParent = realpathSync(mkdtempSync(join(tmpdir(), "return-link-")))
+  t.after(() => rmSync(linkedParent, { recursive: true, force: true }))
+  const linkedRoot = join(linkedParent, "workspace-link")
+  symlinkSync(root, linkedRoot)
+  const linkedDirectory = join(linkedRoot, ".tmp", "tournament-run2")
+  mkdirSync(linkedDirectory, { recursive: true })
+  const linkedRunner = retainTournamentReturns(
+    "Tournament: generate run2",
+    linkedRoot,
+    [linkedDirectory],
+    async () => reply,
+  )
+  assert.deepEqual(
+    await linkedRunner(request, new AbortController().signal),
+    reply,
+  )
 })

@@ -25,7 +25,8 @@ export const retainTournamentReturns = (
   const valid = () =>
     artifacts.includes(directory) &&
     validateArtifactDirectoryCreationPath(directory, root).ok &&
-    realpathSync(directory) === directory
+    realpathSync(directory) ===
+      join(realpathSync(root), ".tmp", `tournament-${id}`)
   return async (request, ...args) => {
     const tag = /^Reference ([a-zA-Z0-9-]{1,64}): /.exec(request.task)?.[1]
     if (!tag) return blocked("Missing tournament job tag")
