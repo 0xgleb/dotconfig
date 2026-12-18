@@ -107,7 +107,7 @@ test(
       assert.ok(cursor)
       assert.deepEqual(pages[1]?.page?.tasks, [steps[0]?.task])
       const tail = await Effect.runPromise(
-        store.readTasks(issue, { limit: 1, after: cursor }),
+        store.readTasks(issue, { limit: 1, after: cursor }, undefined),
       )
       assert.ok(Option.isSome(tail))
       assert.equal(tail.value.next, null)
