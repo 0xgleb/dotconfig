@@ -1,0 +1,116 @@
+--- a/dist/lib/queue.js
++++ b/dist/lib/queue.js
+@@ -985,6 +985,24 @@
+         },
+     };
+ }
++// Host disposition is per submission; agent_start alone is not a receipt.
++const startedTelegramInputs = new WeakSet();
++const attemptedTelegramInputs = new WeakSet();
++function submitTelegramIdlePrompt(item, content, submit, refuse, isCurrent = () => true) {
++    attemptedTelegramInputs.add(item);
++    let reported = false;
++    submit(content, {
++        onDisposition(disposition) {
++            if (reported || !isCurrent())
++                return;
++            reported = true;
++            if (disposition === "started")
++                startedTelegramInputs.add(item);
++            else
++                refuse("Pi did not start the Telegram input (" + disposition + "). It remains in the inbox.");
++        },
++    });
++}
+ export function planNextTelegramQueueAction(items, canDispatch) {
+     if (!canDispatch || items.length === 0) {
+         return { kind: "none", remainingItems: items };
+@@ -995,7 +1013,7 @@
+     }
+     assertTelegramQueueItemAdmissionValid(firstItem);
+     if (isPendingTelegramTurn(firstItem)) {
+-        if (firstItem.steerAttempted)
++        if (firstItem.steerAttempted || attemptedTelegramInputs.has(firstItem))
+             return { kind: "none", remainingItems: items };
+         // Steer needs whole-packet idle/boundary dispatch, never this single-prompt fallback.
+         if (firstItem.queueLane === "steer")
+@@ -1023,6 +1041,18 @@
+             shouldClearAbortHistory: !options.hasActiveTurn && !options.hasPendingDispatch,
+         };
+     }
++    const head = options.queuedItems[0];
++    if (!head || !startedTelegramInputs.has(head)) {
++        return {
++            activeTurn: undefined,
++            remainingItems: options.queuedItems,
++            shouldResetPendingModelSwitch: true,
++            shouldResetToolExecutions: true,
++            shouldClearDispatchPending: false,
++            shouldClearAbortHistory: false,
++        };
++    }
++    startedTelegramInputs.delete(head);
+     const nextDispatch = consumeDispatchedTelegramPrompt(options.queuedItems, options.hasPendingDispatch);
+     return {
+         activeTurn: nextDispatch.activeTurn,
+@@ -2214,10 +2244,8 @@
+         throw new Error("Steer packet requires dedicated Queue dispatch.");
+     deps.onPromptDispatchStart(plan.item.chatId, plan.item.target);
+     try {
+-        if (deps.commitPromptDispatch && !deps.commitPromptDispatch(plan.item)) {
+-            throw new Error("Telegram prompt dispatch could not be committed durably.");
+-        }
+-        deps.sendUserMessage(plan.item.content);
++        submitTelegramIdlePrompt(plan.item, plan.item.content, deps.sendUserMessage,
++            deps.onPromptDispatchFailure, deps.isCurrent);
+     }
+     catch (error) {
+         const message = getTelegramQueueErrorMessage(error);
+@@ -2423,6 +2451,7 @@
+                     }
+                 }
+                 deps.setQueuedItems([
++                    ...(dispatchPlan.kind === "prompt" ? [dispatchPlan.item] : []),
+                     ...dispatchPlan.remainingItems,
+                     ...protectedInactiveItems,
+                 ]);
+@@ -2455,10 +2484,6 @@
+                     try {
+                         for (const item of packet)
+                             item.steerAttempted = true;
+-                        if (deps.steerDispatch?.commitPacket(packet, ctx) !== true) {
+-                            refuse("Steer packet receipt settlement is unconfirmed.");
+-                            return;
+-                        }
+                         const sourceChanged = packet.some(item => !deps.getQueuedItems().includes(item) ||
+                             deps.isQueueItemTransportActive?.(item) === false || deps.hasPendingInboundQueueMutationForItem?.(item) === true);
+                         const readyControl = deps.getQueuedItems().some(item => item.queueLane === "control" &&
+@@ -2476,7 +2501,7 @@
+                             refuse("Steer packet authority changed before submission.");
+                             return;
+                         }
+-                        deps.sendUserMessage(content);
++                        submitTelegramIdlePrompt(first, content, deps.sendUserMessage, refuse, current);
+                     }
+                     catch (error) {
+                         refuse(getTelegramQueueErrorMessage(error));
+@@ -2486,6 +2511,7 @@
+                     }
+                     return;
+                 }
++                const generation = deps.getDispatchGeneration?.();
+                 executeTelegramQueueDispatchPlan(dispatchPlan, {
+                     executeControlItem: (item) => {
+                         controlDispatchPending = true;
+@@ -2521,9 +2547,8 @@
+                     onPromptDispatchStart: (chatId, target) => {
+                         deps.onPromptDispatchStart(ctx, chatId, target);
+                     },
+-                    commitPromptDispatch: deps.commitPromptDispatch
+-                        ? (item) => deps.commitPromptDispatch(item, ctx)
+-                        : undefined,
++                    isCurrent: () => (!deps.hasDispatchContext || deps.hasDispatchContext()) &&
++                        (generation === undefined || deps.isDispatchGenerationActive?.(generation) !== false),
+                     sendUserMessage: deps.sendUserMessage,
+                     onPromptDispatchFailure: (message) => {
+                         deps.onPromptDispatchFailure(ctx, message);

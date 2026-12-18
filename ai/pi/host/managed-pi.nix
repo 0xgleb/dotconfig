@@ -4,6 +4,7 @@ let
     patches = (previous.patches or [ ]) ++ [
       ./preserve-card-disclosure.patch
       ./tool-block-outcome.patch
+      ./extension-prompt-disposition.patch
     ];
   });
   inspected = (import ./with-local-prompt-inspection.nix { pi-coding-agent = base; }).pi-coding-agent;

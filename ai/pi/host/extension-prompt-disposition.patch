@@ -1,0 +1,99 @@
+--- a/packages/coding-agent/src/core/extensions/types.ts
++++ b/packages/coding-agent/src/core/extensions/types.ts
+@@ -473,7 +473,7 @@
+ 
+ 	sendUserMessage(
+ 		content: string | (TextContent | ImageContent)[],
+-		options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
++		options?: SendUserMessageOptions,
+ 	): Promise<void>;
+ }
+ 
+@@ -1797,7 +1797,7 @@
+ 	 */
+ 	sendUserMessage(
+ 		content: string | (TextContent | ImageContent)[],
+-		options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
++		options?: SendUserMessageOptions,
+ 	): void;
+ 
+ 	/** Append a custom entry to the session for state persistence (not sent to LLM). */
+@@ -2162,9 +2162,18 @@
+ 	options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
+ ) => void;
+ 
++/** Observes the disposition of this exact submission. It never grants owner authority. */
++export type UserMessageDisposition = "started" | "queued" | "handled" | "rejected";
++
++export interface SendUserMessageOptions {
++	deliverAs?: "steer" | "followUp";
++	expandPromptTemplates?: boolean;
++	onDisposition?: (disposition: UserMessageDisposition) => void;
++}
++
+ export type SendUserMessageHandler = (
+ 	content: string | (TextContent | ImageContent)[],
+-	options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
++	options?: SendUserMessageOptions,
+ ) => void;
+ 
+ export type AppendEntryHandler = <T = unknown>(customType: string, data?: T) => void;
+--- a/packages/coding-agent/src/core/agent-session.ts
++++ b/packages/coding-agent/src/core/agent-session.ts
+@@ -115,6 +115,7 @@
+ 	wrapRegisteredTools,
+ } from "./extensions/index.ts";
+ import { type BeforeAgentStartTrigger, emitSessionShutdownEvent } from "./extensions/runner.ts";
++import type { SendUserMessageOptions, UserMessageDisposition } from "./extensions/types.ts";
+ import { createToolNameMatcher, isMcpToolName } from "./mcp-servers.ts";
+ import { type BashExecutionMessage, type CustomMessage, convertToLlm } from "./messages.ts";
+ import { ModelRegistry } from "./model-registry.ts";
+@@ -2575,7 +2576,7 @@
+ 	 */
+ 	async sendUserMessage(
+ 		content: string | (TextContent | ImageContent)[],
+-		options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
++		options?: SendUserMessageOptions,
+ 	): Promise<void> {
+ 		// Normalize content to text string + optional images
+ 		let text: string;
+@@ -2597,12 +2598,33 @@
+ 			if (images.length === 0) images = undefined;
+ 		}
+ 
+-		await this.prompt(text, {
+-			expandPromptTemplates: options?.expandPromptTemplates ?? false,
+-			streamingBehavior: options?.deliverAs,
+-			images,
+-			source: "extension",
+-		});
++		const observer = options?.onDisposition;
++		let reported = false;
++		const report = (result: UserMessageDisposition): void => {
++			if (!observer || reported) return;
++			reported = true;
++			try {
++				observer(result);
++			} catch (error) {
++				this._extensionRunner.emitError({
++					extensionPath: "<runtime>",
++					event: "send_user_message_disposition",
++					error: error instanceof Error ? error.message : String(error),
++				});
++			}
++		};
++		try {
++			await this.prompt(text, {
++				expandPromptTemplates: options?.expandPromptTemplates ?? false,
++				streamingBehavior: options?.deliverAs,
++				images,
++				source: "extension",
++				preflightResult: observer ? report : undefined,
++			});
++		} catch (error) {
++			report("rejected");
++			throw error;
++		}
+ 	}
+ 
+ 	/**

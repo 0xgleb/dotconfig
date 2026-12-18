@@ -92,6 +92,34 @@ test("owner arrival and queueing grant nothing; actual dispatch grants a full wi
   assert.equal(requests, 2)
 })
 
+test("only the matching authorized dispatch yields a submission receipt", () => {
+  const { ledger, binding } = fixture()
+  const a = value(ledger.acceptInput("extension"))
+  const b = value(ledger.acceptInput("interactive"))
+  const untrusted = value(ledger.acceptInput("extension"))
+  const messageA = user()
+  const messageB = user()
+  const ordinary = user()
+  value(binding.authorizeInput(a.id))
+  value(binding.authorizeInput(b.id))
+  value(ledger.associate(a, messageA, true))
+  value(ledger.associate(b, messageB, false))
+  value(ledger.associate(untrusted, ordinary, false))
+
+  assert.equal(ledger.dispatch([ordinary], () => {}).ok, false)
+  value(ledger.dispatch([messageB], dispatch => dispatch))
+  assert.equal(value(ledger.ownerDispatchReceipt(a)), undefined)
+  value(ledger.dispatch([ordinary], dispatch => dispatch))
+  assert.equal(value(ledger.ownerDispatchReceipt(untrusted)), undefined)
+
+  const dispatched = value(ledger.dispatch([messageA], dispatch => dispatch))
+  assert.deepEqual(value(ledger.ownerDispatchReceipt(a)), {
+    inputId: a.id,
+    dispatchId: dispatched.dispatchId,
+  })
+  assert.equal(ledger.ownerDispatchReceipt({ id: a.id }).ok, false)
+})
+
 test("identical automated text, forged fields and forged receipt objects cannot renew", () => {
   const f = fixture()
   const owner = value(f.ledger.acceptInput("interactive"))
@@ -222,12 +250,15 @@ test("pre-dispatch abort sends nothing; local handoff failure consumes exactly o
     false,
   )
   assert.equal(f.commits.length, 0)
+  assert.equal(value(f.ledger.ownerDispatchReceipt(receipt)), undefined)
   const failed = f.ledger.dispatch([message], () => {
     throw new Error("simulated transport boundary")
   })
   assert.equal(failed.ok, false)
+  assert.equal(value(f.ledger.ownerDispatchReceipt(receipt)), undefined)
   f.at(2_000)
   value(f.ledger.dispatch([message], () => {}))
+  assert.equal(value(f.ledger.ownerDispatchReceipt(receipt)), undefined)
   assert.deepEqual(
     f.commits.map(commit => commit.ownerInputIds.length),
     [1, 0],
