@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -37,7 +38,10 @@ export const loadTelegramQuestionTransport = async (): Promise<
 > => {
   const agentDir =
     process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent")
-  const resolve = createRequire(join(agentDir, "npm", "package.json")).resolve
+  const managed = join(agentDir, "packages", "pi-telegram", "package.json")
+  const resolve = createRequire(
+    existsSync(managed) ? managed : join(agentDir, "npm", "package.json"),
+  ).resolve
   try {
     const [delivery, updates] = await Promise.all(
       ["delivery", "updates"].map(

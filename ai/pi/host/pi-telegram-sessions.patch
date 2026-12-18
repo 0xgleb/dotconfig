@@ -1,0 +1,492 @@
+--- a/lib/config.ts
++++ b/lib/config.ts
+@@ -153,5 +153,5 @@
+   return TELEGRAM_THREAD_DISPLAY_MODES.includes(mode as TelegramThreadDisplayMode)
+     ? (mode as TelegramThreadDisplayMode)
+-    : "letters";
++    : "directory-title";
+ }
+ 
+--- a/lib/polling.ts
++++ b/lib/polling.ts
+@@ -838,7 +838,7 @@
+   registerFollowerWithLeader: (
+     ctx: TContext,
+     owner: TOwner,
+-    options?: { recoverConnection?: boolean; assertAuthority?: () => void; connectionReadiness?: TelegramFollowerReadiness },
++    options?: { restoreWorkspace?: boolean; recoverConnection?: boolean; assertAuthority?: () => void; connectionReadiness?: TelegramFollowerReadiness },
+   ) => Promise<boolean | undefined>;
+   restoreFollowerWithLeader?: (
+     ctx: TContext,
+@@ -854,6 +854,8 @@
+   extends
+     TelegramStartupThreadCapabilityProbeDeps,
+     TelegramThreadAwarePollingControls<TContext, TOwner> {
++  /** Whether this session currently owns the polling lock. */
++  ownsLock?: (ctx: TContext) => boolean;
+   lifecycle?: TelegramThreadCapabilityLifecycle;
+   getPollingStartedWithTelegramBus: () => boolean;
+   setPollingStartedWithTelegramBus: (started: boolean) => void;
+@@ -954,6 +956,7 @@
+     observeTarget: createTelegramThreadTargetObservationHandler(capabilityDeps),
+     pollingPorts: createTelegramThreadAwarePollingPorts({
+       lifecycle,
++      ownsLock: deps.ownsLock,
+       getAllowedUserId: deps.getAllowedUserId,
+       callApi: deps.callApi,
+       topicTargetStore: deps.topicTargetStore,
+@@ -981,20 +984,52 @@
+ 
+ async function readTelegramThreadCapability(
+   deps: TelegramThreadCapabilityReaderDeps,
++  observe?: (username: unknown, topics: boolean | undefined, botId?: number) => void,
+ ): Promise<boolean | undefined> {
+-  const bot = await deps.callApi<{ has_topics_enabled?: boolean }>("getMe", {});
+-  if (bot.has_topics_enabled === true) return true;
+-  if (bot.has_topics_enabled === false) return false;
+-  return undefined;
++  const bot = await deps.callApi<{
++    username?: unknown;
++    id?: unknown;
++    is_bot?: unknown;
++    has_topics_enabled?: unknown;
++  }>("getMe", {});
++  const topics = typeof bot.has_topics_enabled === "boolean" ? bot.has_topics_enabled : undefined;
++  const id = bot.is_bot === true && typeof bot.id === "number" && Number.isSafeInteger(bot.id) && bot.id > 0 ? bot.id : undefined;
++  observe?.(bot.username, topics, id);
++  return topics;
+ }
+ 
+ async function probeTelegramStartupThreadCapability(
+   deps: TelegramStartupThreadCapabilityProbeDeps,
+-  isCurrent: () => boolean = () => true,
++  isCurrent: () => boolean,
++  ownsLock: () => boolean,
+ ): Promise<boolean | undefined> {
+   if (!isCurrent()) return;
+-  const threadModeEnabled = await readTelegramThreadCapability(deps);
++  let targetId: number | undefined;
++  const probe = () => readTelegramThreadCapability(deps, (username, topics, id) => {
++    targetId = username === "zeroxglebot" ? id : undefined;
++    if (!isCurrent()) return;
++    const valid = typeof username === "string" && /^[A-Za-z0-9_]{5,32}$/.test(username);
++    deps.recordEvent("bus", "Telegram startup topic capability", {
++      phase: "startup-bot-capability",
++      ...(valid ? { botUsername: username } : {}),
++      topics: topics ?? "unknown",
++    });
++  });
++  let threadModeEnabled = await probe();
+   if (!isCurrent()) return;
++  const owner = deps.getAllowedUserId?.();
++  if (threadModeEnabled === false && targetId !== undefined && typeof owner === "number" &&
++      Number.isSafeInteger(owner) && owner > 0 && ownsLock()) {
++    const expectedId = targetId;
++    const acknowledged = await deps.callApi<unknown>("setMySettings", { has_topics_enabled: true });
++    if (!isCurrent() || !ownsLock() || owner !== deps.getAllowedUserId()) return;
++    const verified = await probe();
++    if (!isCurrent() || !ownsLock() || owner !== deps.getAllowedUserId()) return;
++    threadModeEnabled = acknowledged === true && targetId === expectedId && verified === true;
++    deps.recordEvent("bus", "Telegram topic setting verification", {
++      phase: "startup-topic-setting", verified: threadModeEnabled,
++    });
++  }
+   const nowMs = (deps.getNowMs ?? Date.now)();
+   if (threadModeEnabled === false) {
+     deps.topicTargetStore.setBotState({
+@@ -1184,6 +1219,7 @@
+       startupThreadCapability = await probeTelegramStartupThreadCapability(
+         deps,
+         isCurrent,
++        () => deps.ownsLock?.(ctx) === true,
+       );
+     } catch (error) {
+       if (!isCurrent()) return;
+@@ -1315,6 +1351,12 @@
+     // The same original budget may wait for native connection only; the issued request keeps its independent ACK timeout.
+     try {
++      if (!recoverConnection && deps.hasRememberedWorkspaceBinding?.(ctx) === true) {
++        assertAuthority();
++        const restored = await delegate.call(deps, ctx, owner, { assertAuthority, restoreWorkspace: true });
++        assertAuthority();
++        if (restored === true) return true;
++      }
+       const result = await delegate.call(deps, ctx, owner, { ...(recoverConnection === undefined ? {} : { recoverConnection }), assertAuthority,
+         ...(remainingMs && wait ? { connectionReadiness: { remainingMs, wait } } : {}), });
+       assertAuthority();
+       return result;
+--- a/lib/bindings.ts
++++ b/lib/bindings.ts
+@@ -1683,36 +1683,7 @@
+       ensure: true,
+     });
+   };
+-  let observedAutomaticCompaction = false;
+   let agentWorkActive = false;
+-  const prepareCompactionNotice = (
+-    text: string,
+-    ctx: Pi.ExtensionContext,
+-  ): (() => Promise<void>) => {
+-    const authority = publicationRuntime.capture();
+-    const turn = activeTurnRuntime.get();
+-    const selectedTarget = turn?.target ?? authority.target;
+-    const target = selectedTarget ? { ...selectedTarget } : undefined;
+-    const replyToMessageId = turn?.replyToMessageId;
+-    return async () => {
+-      if (!target || !isSessionContextActive(ctx) || !authority.isCurrent())
+-        return;
+-      if (turn && isTurnTransportActive?.(turn) === false) return;
+-      try {
+-        await sendMarkdownReply(target.chatId, replyToMessageId, text, {
+-          target,
+-        });
+-      } catch (error) {
+-        recordRuntimeEvent("delivery", error, { phase: "compaction-notice" });
+-      }
+-    };
+-  };
+-  const sendCompactionNotice = (
+-    text: string,
+-    ctx: Pi.ExtensionContext,
+-  ): void => {
+-    scheduleActiveTurnDelivery(prepareCompactionNotice(text, ctx));
+-  };
+   const compactionObserver = Lifecycle.createTelegramCompactionObserverRuntime({
+     isContextActive: isSessionContextActive,
+     setCompactionInProgress: lifecycle.setCompactionInProgress,
+@@ -1724,7 +1695,6 @@
+     dispatchNextQueuedTelegramTurn,
+     recordRuntimeEvent,
+     onCompactionAbandoned: () => {
+-      observedAutomaticCompaction = false;
+       activityRuntime.onCompactionAbandoned();
+     },
+   });
+@@ -1775,7 +1745,6 @@
+       activityRuntime.onSessionShutdown();
+       activityVerbosityRuntime?.reset();
+       assistantOutputRuntime.stop();
+-      observedAutomaticCompaction = false;
+       agentWorkActive = false;
+       cancelPendingFinalPublication();
+       uiPromptActive = false;
+@@ -1800,37 +1769,17 @@
+     },
+     async onSessionBeforeCompact(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+-      const shouldNotify = !(lifecycle.isCompactionInProgress?.() ?? false);
+-      if (shouldNotify) observedAutomaticCompaction = true;
+       activityRuntime.onCompactionStart(Pi.getSessionCompactionReason(event));
+       compactionObserver.onSessionBeforeCompact(event, ctx);
+-      if (shouldNotify)
+-        sendCompactionNotice(
+-          Commands.TELEGRAM_COMPACTION_STARTED_MARKDOWN,
+-          ctx,
+-        );
+     },
+     async onSessionCompact(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+       activityRuntime.onCompactionEnd(Pi.getSessionCompactionReason(event));
+       compactionObserver.onSessionCompact(event, ctx);
+-      if (observedAutomaticCompaction) {
+-        observedAutomaticCompaction = false;
+-        sendCompactionNotice(
+-          Commands.TELEGRAM_COMPACTION_COMPLETED_MARKDOWN,
+-          ctx,
+-        );
+-      }
+     },
+     async onSessionCompactFailed(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+-      const shouldNotify = observedAutomaticCompaction;
+       compactionObserver.onSessionCompactFailed(event, ctx);
+-      if (!shouldNotify) return;
+-      const notice = event.aborted
+-        ? "**⚠️ Compaction cancelled.**"
+-        : "**⚠️ Compaction failed.**";
+-      sendCompactionNotice(notice, ctx);
+     },
+     async onAgentStart(event, ctx) {
+       if (!isSessionContextActive(ctx)) return;
+--- a/lib/commands.ts
++++ b/lib/commands.ts
+@@ -532,18 +532,6 @@
+   return `<b>✅ Automatic Thread display name restored as <i>${escapeHtml(name)}</i>.</b>`;
+ }
+ 
+-const TELEGRAM_COMPACTION_STARTED_TEXT = formatTelegramInformationHeading(
+-  getTelegramCommandEmoji("compact"),
+-  "Compaction started.",
+-);
+-const TELEGRAM_COMPACTION_COMPLETED_TEXT = formatTelegramInformationHeading(
+-  "✅",
+-  "Compaction completed.",
+-);
+-export const TELEGRAM_COMPACTION_STARTED_MARKDOWN = `**${formatTelegramCommandEmojiPrefix("compact")}Compaction started.**`;
+-export const TELEGRAM_COMPACTION_COMPLETED_MARKDOWN =
+-  "**✅ Compaction completed.**";
+-
+ function formatTelegramBotCommandDescription(
+   command: TelegramCommandEmojiName,
+   description: string,
+@@ -1090,7 +1078,10 @@
+         } else if (result?.message) {
+           ctx.ui.notify(result.message, "info");
+         }
+-        if (!result || result.ok) deps.queueAgentConnectionContext?.(true);
++        if (!result || result.ok) {
++          pi.appendEntry("telegram-session-enabled", true);
++          deps.queueAgentConnectionContext?.(true);
++        }
+         deps.updateStatus(ctx);
+       } catch (error) {
+         if (!isCurrent()) return;
+@@ -1129,6 +1120,7 @@
+         const message = await deps.stopPolling();
+         if (!isCurrent()) return;
+         if (message) ctx.ui.notify(message, "info");
++        pi.appendEntry("telegram-session-enabled", false);
+         deps.queueAgentConnectionContext?.(false);
+       } catch (error) {
+         deps.recordConnectionEvent?.(error, "disconnect");
+@@ -1878,29 +1870,6 @@
+   };
+ }
+ 
+-function getTelegramCommandErrorMessage(error: unknown): string {
+-  return error instanceof Error ? error.message : String(error);
+-}
+-
+-function formatTelegramCompactionFailure(error: unknown): string {
+-  let message = getTelegramCommandErrorMessage(error).trim();
+-  const redundantPrefixes = [
+-    "Compaction failed: ",
+-    "Turn prefix summarization failed: ",
+-  ];
+-  let stripped = true;
+-  while (stripped) {
+-    stripped = false;
+-    for (const prefix of redundantPrefixes) {
+-      if (!message.startsWith(prefix)) continue;
+-      message = message.slice(prefix.length).trim();
+-      stripped = true;
+-    }
+-  }
+-  const sentence = /[.!?]$/u.test(message) ? message : `${message}.`;
+-  return `Compaction failed! ${sentence}`;
+-}
+-
+ export function parseTelegramCommand(
+   text: string,
+ ): ParsedTelegramCommand | undefined {
+@@ -2337,12 +2306,12 @@
+   return runTelegramConfirmationCallback("compact", query, deps, confirmation, async ({ action, chatId, messageId, perform }) => {
+     if (action === "cancel") {
+       await perform(() => deps.editInteractiveMessage(chatId, messageId,
+-        "<b>🚫 Compaction cancelled.</b>", "html", { inline_keyboard: [] }));
++        "<b>Cancelled.</b>", "html", { inline_keyboard: [] }));
+       await perform(() => deps.answerCallbackQuery(query.id));
+       return;
+     }
+     await perform(() => deps.editInteractiveMessage(chatId, messageId,
+-      TELEGRAM_COMPACTION_STARTED_TEXT, "html", { inline_keyboard: [] }));
++      "<b>Confirmed.</b>", "html", { inline_keyboard: [] }));
+     await perform(() => deps.answerCallbackQuery(query.id));
+     const threadId = query.message?.message_thread_id;
+     await perform(() => deps.runCompact(deps.ctx, chatId, messageId,
+@@ -2408,9 +2377,6 @@
+         deps.setCompactionInProgress(false);
+         deps.updateStatus();
+         dispatchNextQueuedTelegramTurnAfterCompact(deps);
+-        void deps.sendTextReply(TELEGRAM_COMPACTION_COMPLETED_TEXT, {
+-          parseMode: "HTML",
+-        });
+       },
+       onError: (error) => {
+         deps.stopTypingLoop?.();
+@@ -2418,13 +2384,6 @@
+         deps.updateStatus();
+         dispatchNextQueuedTelegramTurnAfterCompact(deps);
+         deps.recordRuntimeEvent?.("compact", error);
+-        void deps.sendTextReply(
+-          formatTelegramInformationHeading(
+-            "⚠️",
+-            formatTelegramCompactionFailure(error),
+-          ),
+-          { parseMode: "HTML" },
+-        );
+       },
+     });
+   } catch (error) {
+@@ -2432,19 +2391,6 @@
+     deps.setCompactionInProgress(false);
+     deps.updateStatus();
+     deps.recordRuntimeEvent?.("compact", error);
+-    await deps.sendTextReply(
+-      formatTelegramInformationHeading(
+-        "⚠️",
+-        formatTelegramCompactionFailure(error),
+-      ),
+-      { parseMode: "HTML" },
+-    );
+-    return;
+-  }
+-  if (!deps.suppressStartNotice) {
+-    await deps.sendTextReply(TELEGRAM_COMPACTION_STARTED_TEXT, {
+-      parseMode: "HTML",
+-    });
+   }
+ }
+ 
+--- a/lib/lifecycle.ts
++++ b/lib/lifecycle.ts
+@@ -215,6 +215,14 @@
+   }
+ }
+ 
++export const shouldConnectTelegramSession = (ctx: ExtensionContext): boolean => {
++  if (ctx.mode !== "tui" || !getTelegramSessionFile(ctx)) return false;
++  const marker = ctx.sessionManager.getEntries().findLast(entry =>
++    entry.type === "custom" && entry.customType === "telegram-session-enabled"
++  );
++  return !marker || (marker.type === "custom" && marker.data === true);
++};
++
+ type TelegramCarriedReconnect = (onConnected: () => void) => Promise<void>;
+ 
+ export interface TelegramConnectionLifecycle {
+@@ -234,10 +242,17 @@
+   isConnected(): boolean;
+   activateProfile(profileName: string | undefined): boolean;
+   start(ctx: ExtensionContext, assertAuthority: () => void): Promise<{ ok: boolean; message?: string }>;
++  waitForLeaderRetry?(delayMs: number): Promise<void>;
+   recordError(error: unknown): void;
+ }): TelegramConnectionLifecycle {
++  // The leader lock does not exclude two follower runtimes in one Pi process.
++  const key = Symbol.for("pi-telegram.persistent-session-owner.v1");
++  const host = process as unknown as Record<symbol, symbol | undefined>;
++  const owner = Symbol();
+   return {
+     onSessionShutdown(event, ctx) {
++      if (host[key] !== owner) return;
++      delete host[key];
+       // Reload has no destination event field; its successor keeps the same session file.
+       const targetSessionFile =
+         event.reason === "reload"
+@@ -252,14 +267,21 @@
+       });
+     },
+     prepare(event, ctx) {
+-      const intent = deps.intent.resume({
++      if (!shouldConnectTelegramSession(ctx)) {
++        deps.intent.cancel();
++        // Claim startup without scheduling a reconnect or the lock restoration fallback.
++        return () => undefined;
++      }
++      if (host[key] !== undefined && host[key] !== owner) return () => undefined;
++      host[key] = owner;
++      const carried = deps.intent.resume({
+         reason: event.reason,
+         cwd: ctx.cwd,
+         sessionFile: carriesTelegramConnectionHandoff(event.reason)
+           ? getTelegramSessionFile(ctx)
+           : undefined,
+       });
+-      if (!intent) return undefined;
++      const intent = carried ?? { id: deps.intent.begin(ctx.cwd), profileName: undefined };
+       const generation = deps.getGeneration();
+       const isCurrent = () =>
+         deps.intent.isActive(intent.id) &&
+@@ -280,11 +302,22 @@
+                 if (!isSelected()) return;
+-                const result = await deps.start(ctx, () => {
++                const assertAuthority = () => {
+                   if (!isSelected()) throw new Error("Telegram carried reconnect was superseded.");
+-                });
++                };
++                let result = await deps.start(ctx, assertAuthority);
++                for (const delayMs of [1000, 2000, 4000]) {
++                  if (!isSelected() || result.ok ||
++                      (result.message !== "Timed out waiting for Telegram leader readiness." &&
++                       result.message !== "Telegram polling startup was cancelled or superseded.")) break;
++                  if (deps.isConnected() || !shouldConnectTelegramSession(ctx)) return;
++                  if (deps.waitForLeaderRetry) await deps.waitForLeaderRetry(delayMs);
++                  else await new Promise<void>(resolve => setTimeout(resolve, delayMs));
++                  if (!isSelected() || deps.isConnected() || !shouldConnectTelegramSession(ctx)) return;
++                  result = await deps.start(ctx, assertAuthority);
++                }
+                 if (!isSelected()) return;
+                 if (!result.ok)
+                   reportFailure(new Error(result.message ?? "Telegram carried reconnect failed."));
+                 else onConnected();
+               } catch (error) {
+                 reportFailure(error);
+               } finally {
+@@ -1083,16 +1116,32 @@
+   deps: TelegramLifecycleRegistrationDeps,
+ ): void {
++  const key = Symbol.for("pi-telegram.lifecycle-owner.v1");
++  const host = process as unknown as Record<symbol, symbol | undefined>;
++  const owner = Symbol();
+   const isActive = (ctx: ExtensionContext): boolean =>
+-    deps.isSessionActive?.(ctx) !== false;
++    (host[key] === undefined || host[key] === owner) && deps.isSessionActive?.(ctx) !== false;
+   pi.on("input", async (event, ctx) => {
+     if (!isActive(ctx)) return;
+     await deps.onInput?.(event, ctx);
+   });
+   pi.on("session_start", async (event, ctx) => {
+-    await deps.onSessionStart(event, ctx);
++    if (ctx.mode !== "tui" || !getTelegramSessionFile(ctx) || host[key] !== undefined) return;
++    host[key] = owner;
++    let started = false;
++    try {
++      await deps.onSessionStart(event, ctx);
++      started = true;
++    } finally {
++      if (!started && host[key] === owner) delete host[key];
++    }
+   });
+   pi.on("session_shutdown", async (event, ctx) => {
+-    await deps.onSessionShutdown(event, ctx);
++    if (host[key] !== owner) return;
++    try {
++      await deps.onSessionShutdown(event, ctx);
++    } finally {
++      if (host[key] === owner) delete host[key];
++    }
+   });
+   pi.on("session_before_compact", async (event, ctx) => {
+     if (!isActive(ctx)) return;
+--- a/lib/delivery.ts
++++ b/lib/delivery.ts
+@@ -1332,9 +1332,12 @@
+   view: TelegramDeliveryTargetPolicyView,
+ ): TelegramDeliveryTarget | undefined {
+   if (!view.canDeliver) return undefined;
+-  const target = view.followerTarget ?? view.leaderTarget ??
+-    (view.allowedChatId === undefined ? undefined : { chatId: view.allowedChatId });
+-  return target && (!isThreadedDelivery(view) || target.threadId !== undefined) ? target : undefined;
++  const target = view.ownsDirect ? view.leaderTarget : view.followerTarget;
++  if (!target || target.chatId !== view.allowedChatId ||
++      !Number.isSafeInteger(target.chatId) || target.chatId <= 0 ||
++      target.threadId === undefined || !Number.isSafeInteger(target.threadId) ||
++      target.threadId <= 0) return undefined;
++  return target;
+ }
+ 
+ /** @internal */
+--- a/lib/sync.ts
++++ b/lib/sync.ts
+@@ -845,6 +845,10 @@
+         {
+           sessionId: deps.sessionId,
+           provisionProfileKey: leaderProfileKey,
++          ...(!deps.forceFreshUnnamed &&
++          deps.topicTargetStore.hasWorkspaceBinding?.(normalizedLeaderCwd, deps.sessionId)
++            ? { existingBindingOnly: true }
++            : {}),
+           onCapacityUnavailable() {
+             capacityUnavailable = true;
+           },
+
