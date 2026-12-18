@@ -175,6 +175,13 @@ files owned by an unapplied branch. When a branch conflicts with an applied
 stack, stack it on top of the conflicting branch (or resolve and integrate the
 conflict) so all active code stays applied and `but pull` stays smooth.
 
+During stack reconciliation and publication, reasonable interim VCS operations
+(temporarily unapplying/re-applying stacks, stacking/rebasing, or temporary
+plain Git when needed to unblock GitButler) are authorized without asking Gleb,
+provided the live runtime is not broken and the end state has all local changes
+published remotely, every authored PR applied with zero conflicts, and
+`but pull` / `but push` as clean no-ops.
+
 # Work Tracking
 
 Use GitHub issues/PRs for current project tracking. Preserve historical tracker
