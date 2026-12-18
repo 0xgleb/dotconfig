@@ -392,29 +392,34 @@ export const runtimeProjectPolicyContext = (
     readonly runtimeTargetProjectContext?: RuntimeTargetProjectContext
   },
 ): RuntimeProjectPolicyContext | undefined => {
-  const projects = [
+  const project =
     projectContexts.runtimeTargetProjectContext?.project ??
-      projectContexts.runtimeCommandProjectContext?.project ??
-      projectContexts.runtimeProjectContext,
+    projectContexts.runtimeCommandProjectContext?.project ??
+    projectContexts.runtimeProjectContext
+  const candidatePaths = [
+    ...new Set(
+      [project?.gitToplevel, project?.gitMainWorktree]
+        .filter((root): root is string => Boolean(root))
+        .map(root => `${root.replace(/\/$/, "")}/AGENTS.md`),
+    ),
   ]
-  const sourcePaths = new Set(
-    projects.flatMap(project => {
-      const roots = [project?.gitMainWorktree, project?.gitToplevel].filter(
-        (root): root is string => Boolean(root),
-      )
-      return roots.map(root => `${root.replace(/\/$/, "")}/AGENTS.md`)
-    }),
-  )
-  const matches = loadedProjectInstructionBlocks(systemPrompt).filter(block =>
-    sourcePaths.has(block.sourcePath),
-  )
-  const [block] = matches
-  if (matches.length !== 1 || !block?.content.trim()) return undefined
-  return {
-    sourcePath: block.sourcePath,
-    policySha256: createHash("sha256").update(block.content).digest("hex"),
-    policyText: block.content,
+  const blocks = loadedProjectInstructionBlocks(systemPrompt)
+
+  for (const sourcePath of candidatePaths) {
+    const matches = blocks.filter(block => block.sourcePath === sourcePath)
+    if (matches.length === 0) continue
+
+    const [block] = matches
+    if (matches.length !== 1 || !block?.content.trim()) return undefined
+
+    return {
+      sourcePath: block.sourcePath,
+      policySha256: createHash("sha256").update(block.content).digest("hex"),
+      policyText: block.content,
+    }
   }
+
+  return undefined
 }
 
 export const boundedProjectInstructions = (

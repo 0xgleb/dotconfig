@@ -112,6 +112,26 @@ test("bounded project instructions retain only structurally wrapped source-fixed
     quoted,
   )
 
+  const worktreeRoot = "/workspace/repo/.worktrees/review"
+  const worktreeSourcePath = `${worktreeRoot}/AGENTS.md`
+  const worktreePolicy = "# Worktree Rules\nFollow the worktree copy."
+  const nestedPrompt = `<project_context>\n${block}\n<project_instructions path="${worktreeSourcePath}">\n${worktreePolicy}\n</project_instructions>\n</project_context>`
+  const nestedProject = {
+    runtimeProjectContext: {
+      ...project.runtimeProjectContext,
+      cwd: worktreeRoot,
+      gitToplevel: worktreeRoot,
+      gitMainWorktree: "/workspace/repo",
+      isMainWorktree: false,
+    },
+  }
+  const nestedRuntimePolicy = runtimeProjectPolicyContext(
+    nestedPrompt,
+    nestedProject,
+  )
+  assert.equal(nestedRuntimePolicy?.sourcePath, worktreeSourcePath)
+  assert.equal(nestedRuntimePolicy?.policyText, worktreePolicy)
+
   assert.equal(
     runtimeProjectPolicyContext(wrapped, {
       runtimeProjectContext: {
