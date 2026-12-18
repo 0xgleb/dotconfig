@@ -36,3 +36,11 @@
 - `on(source, fn, { defer: true })` for explicit/deferred deps
 - `untrack` used deliberately to opt out of tracking
 - Functional setter form `setCount(c => c + 1)`
+
+## Data Clique conventions
+
+- In SolidJS, preserve reactive reads. Keep server state in the project's query
+  or resource primitive. Derive state with `createMemo` rather than
+  synchronizing copies. Reserve `createEffect` for imperative interactions and
+  explain why each use is necessary in an inline comment. Generate shadcn-solid
+  components with the project's CLI.

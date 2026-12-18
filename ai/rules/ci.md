@@ -14,7 +14,7 @@
 | No `concurrency:` group                                                    | Redundant runs pile up on rapid pushes               | add group with `cancel-in-progress`        |
 | No `timeout-minutes` on job                                                | Job inherits 6-hour default                          | set a tight timeout                        |
 | `secrets: inherit` to reusable workflow                                    | Passes every secret unconditionally                  | pass only named secrets                    |
-| `curl ...                                                                  | bash` of remote script                               | Piping the network into a shell            |
+| Running unverified remote scripts                                          | `curl ... \| bash`                                   | verify the download before executing it    |
 | Duplicated job bodies across files                                         | Same steps copy-pasted per workflow                  | extract reusable/composite workflow        |
 | Mutable cache key                                                          | `key: build` with no lockfile hash                   | derive from `hashFiles(...)`               |
 | `actions/checkout` with `persist-credentials: true` then untrusted step    | Token left on disk for later steps                   | set `persist-credentials: false`           |

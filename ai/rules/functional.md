@@ -36,3 +36,41 @@
 - Higher-order functions for reuse
 - Exhaustive pattern matching
 - nushell `reduce`/`each` pipelines over `mut` loops
+
+## Data Clique conventions
+
+- Put the supported API first, then implementation details and tests. Prefer
+  pure functions, immutable data and expression-oriented transforms. Keep
+  effects at explicit boundaries. Use guard clauses to keep control flow flat.
+  Extract helpers that name real operations, not wrappers around one call.
+
+### Fold accumulators
+
+Mutating captured state in `fold`, `try_fold` or their reverse variants is an
+antipattern. Carry all evolving state in the accumulator and use the fold's
+return value. For example, if a traversal tracks a target, a visited set and a
+list of rates, return all three from each step rather than capturing the set and
+list and returning only the target.
+
+In Rust, move owned buffers into the accumulator. Bind them with `mut` inside
+the closure, update them in place and return them. This reuses their allocations
+without exposing partial results through a mutable borrow if a step fails.
+
+### Domain state transitions
+
+- Name operations after domain actions. Prefer `fund` to
+  `initialize_unitization` and `assign_seed` to `attribute_reserved_seed`.
+
+- Keep validation with the type that owns the invariant. Callers supply facts
+  and coordinate transitions.
+
+- Return the resulting state instead of mutating state held by the caller. In
+  Rust, prefer consuming `self` and returning `Result<Self, E>` when ownership
+  permits. Reuse owned allocations rather than cloning the state for each step.
+
+- If the caller also needs an outcome, such as whether a fill was a duplicate,
+  return a named type containing both the state and the outcome.
+
+- Keep mutation inside the implementation or at an effect boundary. Publish the
+  new state only after all fallible steps succeed. A failed operation must never
+  expose a partial update.

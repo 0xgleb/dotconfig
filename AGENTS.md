@@ -71,6 +71,17 @@ when changing Pi here; do not create a competing project copy of global policy.
 - Shared skills stay in `ai/skills/`, exposed through harness symlinks. Use
   `new-skill` to create a skill and verify its harness links, not copied
   per-harness skill directories.
+- **Rules parity invariant (`ai/rules/` <-> `~/code/dataclique/rules/`):**
+  `dataclique/workspace/rules/` is the single canonical source for all
+  org-applicable rules. `ai/rules/` must remain a **strict superset** where
+  every relative path present in `~/code/dataclique/rules/` is byte-for-byte
+  identical. Put personal-only rules under `ai/rules/local/` so shared filenames
+  (including `ai/rules/index.md`) never diverge. Edit shared rules in
+  `~/code/dataclique/rules/` first, then copy verbatim into `ai/rules/`.
+  Enforced by `ai/test/rules-parity.test.ts`.
+- **No untyped `.mjs`/`.js` scripts:** Write typed `.ts` files instead of
+  untyped `.mjs`/`.js` scripts unless an external tool or runtime boundary
+  strictly requires `.mjs`/`.js` (and document why at that boundary).
 
 # Neovim Config
 

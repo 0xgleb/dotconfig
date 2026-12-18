@@ -15,6 +15,10 @@ Keep independent function definitions, including `const`-bound helper functions,
 separated. Spacing inside their bodies does not substitute for spacing between
 declarations.
 
+In Rust, leave a blank line after a multiline `let` binding before the next
+statement or tail expression in the same block. A comment alone does not replace
+the blank line. No gap is needed before the closing brace.
+
 Within larger bodies, separate meaningful phases: a completed operation chain
 from substantial result handling, or validation from subsequent work. Keep tiny
 two-three-line bodies compact; an assertion followed by a return does not
@@ -46,9 +50,21 @@ Do not introduce gratuitous aliases or break a required module API.
 
 ### Use readable names and line lengths
 
-Names should communicate a value's role at the use site. Avoid unclear names and
-unexplained abbreviations; representation and newtype choices belong to
-`types.md`.
+Read the whole name as callers see it. Let directories, modules, types and
+receivers supply context instead of repeating it. Prefer `order.cancel()` to
+`order.cancel_order()` and `accounting::Book` to `accounting::AccountingBook`.
+Check the imported form too: if `Book` could also mean an order book, keep the
+module qualifier or choose a more specific domain term.
+
+Keep words that distinguish operations or values. `account.available_balance()`
+and `account.total_balance()` answer different questions; shortening both to
+`balance()` loses information. Prefer familiar domain terms and complete words
+to abbreviations or descriptions of implementation steps. If a name lists
+several jobs, check whether they belong together.
+
+Judge clarity at the use site, not by counting words or separators. Respect
+published names and wire formats when changing internal names. Representation
+and newtype choices belong to `types.md`.
 
 Check long embedded SQL queries, JSON snippets and other code that the
 configured formatter does not lay out. Use the project's line-length rule where
@@ -60,8 +76,8 @@ semantics.
 ### Keep code and docs ASCII-only
 
 Do not use non-ASCII Unicode characters in Markdown documents, rules, skills,
-comments, or source code. The only exception is string literals in code where
-Unicode is part of rendered UI.
+comments, or source code. Preserve Unicode in rendered UI strings and apply the
+Data Clique literal and quotation exceptions below.
 
 ### Cite copied definitions precisely
 
@@ -70,3 +86,22 @@ exact declaration lines. Rough repository paths, moving branches/tags, and
 unsupported claims that a copy is audited or pinned are not provenance. This
 rule concerns copied definitions, not every locally authored type or API
 adapter.
+
+## Data Clique conventions
+
+- Use descriptive names even in closures. Avoid single letters and obscure
+  abbreviations. Separate independent declarations and meaningful phases with
+  blank lines; group related single-line constants. Keep embedded SQL, JSON and
+  macro arguments readable.
+
+- Use ASCII in source, comments, logs, configuration, documentation, commit
+  messages and PR titles. This includes doc attributes and code inside
+  interpolations. Preserve Unicode in string and character literals, template
+  text, JSX text, other UI text and quotations.
+
+- In Markdown, separate independent rules and paragraphs with a blank line. Keep
+  short lists of closely related items together.
+
+- Document every public field, including units, provenance and how it differs
+  from similar fields. Use implementation comments for rationale, constraints
+  and non-obvious external behavior, not narration or issue history.

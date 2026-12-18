@@ -58,3 +58,10 @@ interchangeable alias.
 - Test fixtures or example values where the primitive is just data.
 - `String` where the project's docs establish `String` as the convention (e.g. a
   CLI argument before parsing).
+
+## Data Clique conventions
+
+- Parse input into domain types at the boundary. Model finite sets and mutually
+  exclusive states with variants carrying only the applicable data. Replace
+  ambiguous boolean arguments with named operations or variants. Use smart
+  constructors for invariants and typestate for protocol transitions.
