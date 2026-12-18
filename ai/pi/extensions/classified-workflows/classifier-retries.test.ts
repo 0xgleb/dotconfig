@@ -15,7 +15,7 @@ const support = fileURLToPath(
   new URL("../../../test/pi-host-test-support.mjs", import.meta.url),
 )
 const candidates = tierCandidates("mid", { now: () => Date.now() })
-const budget = Math.max(3, candidates.length + 1)
+const budget = classifierAttemptBudget(candidates.length)
 const cases = [
   [
     "aborted",
