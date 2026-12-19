@@ -51,7 +51,7 @@ let
       };
     }
   );
-  hostSupport = pkgs.writeText "pi-host-test-support.mjs" ''
+  hostSupport = pkgs.writeText "pi-host-test-support.ts" ''
     import { createRequire, registerHooks } from "node:module"
 
     const hostRoot = ${builtins.toJSON hostRoot}
@@ -109,7 +109,7 @@ pkgs.stdenvNoCC.mkDerivation {
     git -C "$work" init -q
     rm -rf "$work/ai/pi/extensions/node_modules"
     ln -s ${checkNodeModules}/node_modules "$work/ai/pi/extensions/node_modules"
-    cp ${hostSupport} "$work/ai/test/pi-host-test-support.mjs"
+    cp ${hostSupport} "$work/ai/test/pi-host-test-support.ts"
     cp ${typecheckConfig} "$work/pi-host-tsconfig.json"
     (
       cd "$work"
@@ -122,7 +122,7 @@ pkgs.stdenvNoCC.mkDerivation {
       export HOME
       find ai/pi/extensions -name '*.test.ts' ! -path '*/node_modules/*' -print0 \
         | sort -z \
-        | xargs -0 node --experimental-strip-types --import ./ai/test/pi-host-test-support.mjs --test
+        | xargs -0 node --experimental-strip-types --import ./ai/test/pi-host-test-support.ts --test
     )
     runHook postCheck
   '';
