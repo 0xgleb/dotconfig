@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { Either } from "effect"
-import { createOwnerAllowance } from "../classified-workflows/owner-allowance.ts"
+import {
+  createOwnerAllowance,
+  OWNER_ALLOWANCE_MS,
+} from "../classified-workflows/owner-allowance.ts"
 import type { ContentProcess } from "../shared/content-process.ts"
 import {
   createReportJobs,
@@ -71,10 +74,12 @@ const fixture = (
       text = "Fixture status.",
       kind: "owner-report" | "stakeholder-update" = "owner-report",
       signal?: AbortSignal,
+      goal?: string,
     ) =>
       jobs.submit({
         kind,
         text,
+        goal,
         sender: "agent-fixture",
         isCurrent: () => true,
         context: { cwd: "/fixture" },
@@ -101,25 +106,39 @@ const settle = async (jobs: ReturnType<typeof createReportJobs>) => {
 }
 
 test("submission returns queued while whole-text critic is unresolved, then sends exactly once", async t => {
-  let complete: (text: string) => void = () => {}
+  const complete: ((text: string) => void)[] = []
   const calls: string[] = []
   const f = fixture(async (_ctx, request) => {
     calls.push(request.prompt)
     return new Promise(resolve => {
-      complete = resolve
+      complete.push(resolve)
     })
   })
   t.after(f.close)
   const text =
     "**Status (1)**\n- [222d840](https://github.com/0xgleb/dotconfig/commit/222d840): 81 tests pass; SDK integration is not live."
-  const result = f.submit(text)
+  const goal = "Report changes and actions only."
+  const result = f.submit(text, "owner-report", undefined, goal)
   assert.ok(Either.isRight(result))
   assert.equal(result.right.status, "queued")
   assert.equal(f.sent.length, 0)
   await turn()
   assert.equal(f.jobs.snapshots()[0]?.status, "reviewing")
-  assert.ok(calls[0]?.includes(JSON.stringify(text)))
-  complete(accepted)
+  assert.equal(calls.length, 4)
+  for (const [index, critic] of [
+    "clarity",
+    "evidence",
+    "focus",
+    "action",
+  ].entries()) {
+    assert.ok(calls[index]?.includes(`Review only the ${critic} failure mode`))
+    assert.ok(calls[index]?.includes(JSON.stringify(text)))
+    assert.ok(calls[index]?.includes(JSON.stringify(goal)))
+  }
+  complete.slice(0, 3).forEach(resolve => resolve(accepted))
+  await turn()
+  assert.equal(f.sent.length, 0)
+  complete[3]?.(accepted)
   await settle(f.jobs)
   assert.deepEqual(f.sent, [text])
   assert.equal(f.terminals.length, 1)
@@ -140,34 +159,50 @@ test("critic, author, fresh critic run inside the job; only the final reviewed r
         : accepted
   })
   t.after(f.close)
-  f.submit("81 tests pass; SDK integration is not live.")
+  const goal = "Bring the rollout blocker to the owner first."
+  f.submit(
+    "81 tests pass; SDK integration is not live.",
+    "owner-report",
+    undefined,
+    goal,
+  )
   await settle(f.jobs)
   assert.deepEqual(
     calls.map(call => call.role),
-    ["critic", "author", "critic"],
+    [...Array(4).fill("critic"), "author", ...Array(4).fill("critic")],
   )
-  assert.ok(calls[1]?.prompt.includes("The paragraph hides"))
+  assert.ok(calls[4]?.prompt.includes("The paragraph hides"))
+  assert.ok(calls[4]?.prompt.includes(JSON.stringify(goal)))
   assert.ok(
-    !calls[2]?.prompt.includes("The paragraph hides"),
+    calls
+      .slice(5)
+      .every(
+        call =>
+          !call.prompt.includes("The paragraph hides") &&
+          call.prompt.includes(JSON.stringify(goal)),
+      ),
     "fresh critic must not receive prior findings",
   )
   assert.deepEqual(f.sent, [revised])
 })
 
-test("two critique passes is a hard cap; rejected content never sends", async t => {
-  let count = 0
+test("owner reports send the final author revision once after two rounds of feedback", async t => {
+  let critics = 0
+  let authors = 0
   const f = fixture(async (_ctx, request) => {
-    count++
-    return request.role === "critic"
-      ? rejected
-      : JSON.stringify({ text: "Same fixture status, revised." })
+    if (request.role === "critic") {
+      critics++
+      return rejected
+    }
+    return JSON.stringify({ text: `Revised status ${++authors}` })
   })
   t.after(f.close)
   f.submit()
   await settle(f.jobs)
-  assert.equal(count, 3)
-  assert.equal(f.jobs.snapshots()[0]?.status, "needs-revision")
-  assert.equal(f.sent.length, 0)
+  assert.equal(critics, 8)
+  assert.equal(authors, 2)
+  assert.equal(f.jobs.snapshots()[0]?.status, "delivered")
+  assert.deepEqual(f.sent, ["Revised status 2"])
 })
 
 for (const value of [
@@ -195,7 +230,7 @@ test("stakeholder text is exact: criticism never authorizes automatic rewriting"
   t.after(f.close)
   f.submit("Exact forwardable stakeholder draft.", "stakeholder-update")
   await settle(f.jobs)
-  assert.deepEqual(roles, ["critic"])
+  assert.deepEqual(roles, ["critic", "critic", "critic"])
   assert.equal(f.jobs.snapshots()[0]?.status, "needs-revision")
   assert.equal(f.sent.length, 0)
 })
@@ -236,11 +271,11 @@ test("cancellation and late critic completion cannot send; close never replays j
 
 test("original submission deadline does not grow after another owner message", async t => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() })
-  let complete: (value: string) => void = () => {}
+  const complete: ((value: string) => void)[] = []
   const f = fixture(
     async () =>
       new Promise(resolve => {
-        complete = resolve
+        complete.push(resolve)
       }),
   )
   t.after(f.close)
@@ -248,8 +283,8 @@ test("original submission deadline does not grow after another owner message", a
   await turn()
   t.mock.timers.tick(1_000)
   f.guard.ownerInput(Date.now())
-  t.mock.timers.tick(30 * 60_000 - 1_000)
-  complete(accepted)
+  t.mock.timers.tick(OWNER_ALLOWANCE_MS - 1_000)
+  complete.forEach(resolve => resolve(accepted))
   await turn()
   assert.equal(f.sent.length, 0)
   assert.equal(f.jobs.snapshots()[0]?.status, "cancelled")
