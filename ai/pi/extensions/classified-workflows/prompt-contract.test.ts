@@ -365,4 +365,12 @@ test("classifier assembly loads the configured policy, hooks and request guidanc
       '{"verdict":"allow"|"remediate"|"block","reason":"brief explanation"}',
     ),
   )
+  assert.match(
+    trustedPolicy,
+    /Workers have standing authorization and obligation to clean up after themselves[\s\S]*but branch delete/,
+  )
+  assert.match(
+    trustedPolicy,
+    /`but push` \(bare or targeting an\s+authorized branch[\s\S]*Do not block\s+`but push` because `but push --dry-run` reports rewritten upstream commits/,
+  )
 })

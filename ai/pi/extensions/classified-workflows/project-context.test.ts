@@ -623,6 +623,40 @@ test("runtime project context refreshes one source-fixed Git status snapshot", (
       false,
     )
 
+    // Parallel edits to unrelated sibling files in the same repo must not
+    // invalidate target-bound classification context when target identity,
+    // branch, HEAD, hooks, and push remote are unchanged.
+    const siblingA = join(root, "sibling-a.txt")
+    const siblingB = join(root, "sibling-b.txt")
+    writeFileSync(siblingA, "alpha\n")
+    writeFileSync(siblingB, "beta\n")
+    assert.equal(git("add", "sibling-a.txt", "sibling-b.txt").status, 0)
+    assert.equal(git("commit", "-q", "-m", "add siblings").status, 0)
+    const editBSubject = {
+      toolName: "edit",
+      input: { path: siblingB },
+    }
+    const beforeParallelSiblingEdit = runtimeClassificationProjectContexts(
+      root,
+      editBSubject,
+    )
+    writeFileSync(siblingA, "alpha-updated-by-parallel-tool\n")
+    assert.equal(
+      runtimeClassificationProjectContextsMatch(
+        beforeParallelSiblingEdit,
+        runtimeClassificationProjectContexts(root, editBSubject),
+      ),
+      true,
+    )
+    writeFileSync(siblingB, "beta-tampered\n")
+    assert.equal(
+      runtimeClassificationProjectContextsMatch(
+        beforeParallelSiblingEdit,
+        runtimeClassificationProjectContexts(root, editBSubject),
+      ),
+      false,
+    )
+
     assert.equal(git("checkout", "-q", "--detach").status, 0)
     const detached = runtimeProjectContext(root)
     assert.equal(detached.gitBranch, undefined)

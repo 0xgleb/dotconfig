@@ -134,12 +134,20 @@ requires reconciliation before pushing. Verify the published tip and return
 immediately to the normal GitButler workflow. Keep normal hooks and branch
 protections.
 
-In a GitButler-managed main worktree, bare `but push` (including `--with-force`
-without `--skip-force-push-protection`) after `but pull` is explicitly exempt
-from the plain-Git `--force-with-lease` requirement once `but push --dry-run`
-confirms no unexpected upstream overwrites; do not demand binary/source
-inspection of GitButler or per-commit range-diffs for routine `but pull`
-rebases.
+In a GitButler-managed main worktree, `but push` (bare or targeting an
+authorized branch, including `--with-force` without
+`--skip-force-push-protection`) is explicitly exempt from plain-Git
+`--force-with-lease` and force-push confirmation requirements. Do not block
+`but push` because `but push --dry-run` reports rewritten upstream commits will
+be overwritten on unmerged feature/PR branches after `but pull` or rebases, and
+do not demand binary/source inspection of GitButler or per-commit range-diffs.
+
+Workers have standing authorization and obligation to clean up after themselves
+and keep workspaces synchronized with merges. Admit `but pull` and local
+branch/worktree cleanup (`but branch delete`, `git branch -d`,
+`git worktree remove`) for merged, empty, superseded, or agent-created temporary
+branches without requiring separate user confirmation, provided no unpreserved
+unique local commits are lost.
 
 When GitButler cannot split a mixed hunk, apply the loaded mixed-hunk isolation
 rule. Within authorized publication scope, admit temporary replacement of dirty

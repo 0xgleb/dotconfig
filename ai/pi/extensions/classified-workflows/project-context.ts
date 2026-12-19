@@ -314,6 +314,7 @@ export const runtimeProjectContext = (cwd: string): RuntimeProjectContext => {
   const status = spawnSync(
     "git",
     [
+      "--no-optional-locks",
       "-C",
       resolvedCwd,
       "status",
@@ -820,10 +821,60 @@ export const runtimeClassificationProjectContexts = (
   }
 }
 
+const stripWorkingTreeSnapshot = (
+  project: RuntimeProjectContext,
+): Omit<
+  RuntimeProjectContext,
+  | "gitCachedPathCount"
+  | "gitStatusSnapshotSha256"
+  | "gitHasUnstagedTrackedChanges"
+> => {
+  const {
+    gitCachedPathCount: _cached,
+    gitStatusSnapshotSha256: _status,
+    gitHasUnstagedTrackedChanges: _unstaged,
+    ...stable
+  } = project
+  return stable
+}
+
 export const runtimeClassificationProjectContextsMatch = (
   before: RuntimeClassificationProjectContexts,
   after: RuntimeClassificationProjectContexts,
-): boolean => JSON.stringify(before) === JSON.stringify(after)
+): boolean => {
+  if (
+    before.runtimeTargetProjectContext &&
+    after.runtimeTargetProjectContext &&
+    !before.runtimeCommandProjectContext &&
+    !after.runtimeCommandProjectContext
+  ) {
+    return (
+      JSON.stringify({
+        runtimeProjectContext: stripWorkingTreeSnapshot(
+          before.runtimeProjectContext,
+        ),
+        runtimeTargetProjectContext: {
+          ...before.runtimeTargetProjectContext,
+          project: stripWorkingTreeSnapshot(
+            before.runtimeTargetProjectContext.project,
+          ),
+        },
+      }) ===
+      JSON.stringify({
+        runtimeProjectContext: stripWorkingTreeSnapshot(
+          after.runtimeProjectContext,
+        ),
+        runtimeTargetProjectContext: {
+          ...after.runtimeTargetProjectContext,
+          project: stripWorkingTreeSnapshot(
+            after.runtimeTargetProjectContext.project,
+          ),
+        },
+      })
+    )
+  }
+  return JSON.stringify(before) === JSON.stringify(after)
+}
 
 const isAtOrWithin = (root: string, candidate: string): boolean => {
   const child = relative(resolve(root), resolve(candidate))
