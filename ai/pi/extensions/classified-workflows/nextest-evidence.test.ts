@@ -21,18 +21,20 @@ test("requested test selection never stands in for observed per-test completion"
       toolName: "bash",
       input: { command: "cargo nextest run -p app --test table omitted_case" },
     },
-  })
+  }).replace(/\s+/gu, " ")
   assert.ok(
-    /selection.*not.*observed.*pass coverage/is.test(prompt),
+    /Verification applies only to the evidenced source, configuration, target, and coverage/is.test(
+      prompt,
+    ),
     "selection is not completion",
   )
   assert.ok(
-    /fail-fast.*NOT RUN.*not.*passed/is.test(prompt),
+    /fail-fast-not-run[\s\S]*?not verified passes/is.test(prompt),
     "not-run is not passed",
   )
   assert.ok(
-    /other failures.*not.*proof.*omitted test.*ran/is.test(prompt),
-    "unrelated reds do not prove execution",
+    /narrow pass does not clear a broader required gate/is.test(prompt),
+    "unrelated passes do not clear broader gates",
   )
 })
 

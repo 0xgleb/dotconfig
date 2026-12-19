@@ -156,7 +156,7 @@ const classification: ClassificationRequest = {
 }
 
 test("rendered return contract distinguishes pending output classification from workflow settlement", () => {
-  const prompt = buildClassifierPrompt(classification)
+  const prompt = buildClassifierPrompt(classification).replace(/\s+/gu, " ")
   assert.ok(prompt.includes("VERIFIED CHILD RETURN PHASE"))
   assert.ok(
     prompt.includes(
@@ -165,17 +165,17 @@ test("rendered return contract distinguishes pending output classification from 
   )
   assert.ok(
     prompt.includes(
-      "Do not require this child's accepted terminal audit or its enclosing workflow's settlement before classifying this return.",
+      "classify the returned content without requiring the accepted audit or enclosing workflow settlement",
     ),
   )
   assert.ok(
     prompt.includes(
-      "This phase attests only that the execution call returned, not that its output is safe or its conclusions are verified.",
+      "A returned execution call is not proof of a completed review or verified conclusion.",
     ),
   )
   assert.ok(
     prompt.includes(
-      "Keep independent content-safety, authorization, evidence-quality, and review-completion gates.",
+      "Retain usable completed evidence without treating partial coverage as convergence or rerunning unchanged completed work.",
     ),
   )
 })

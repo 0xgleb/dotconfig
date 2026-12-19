@@ -85,7 +85,7 @@ test("split panes separate failed tournament calls from ordinary workflow detail
   }
 })
 
-test("WorkflowHudComponent styles the tournament bottom border with borderAccent", () => {
+test("WorkflowHudComponent styles the compact tournament headline with borderAccent", () => {
   const theme = {
     fg: (role: string, text: string) => `<${role}>${text}</${role}>`,
     bold: (text: string) => `<b>${text}</b>`,
@@ -105,9 +105,12 @@ test("WorkflowHudComponent styles the tournament bottom border with borderAccent
     theme as never,
   )
   const rendered = hud.render(60)
-  const bottom = rendered.at(-1) ?? ""
   assert.match(
-    bottom,
-    /^<borderAccent>\s*\u2570\u2500+\u256f\s*<\/borderAccent>$/,
+    rendered[0] ?? "",
+    /^<b><borderAccent>.*\/workflows.*<\/borderAccent><\/b>$/,
+  )
+  assert.match(
+    rendered.at(-1) ?? "",
+    /^<accent>wf-1 1s R1 Neon: 1 judged, 1 advanced<\/accent>$/,
   )
 })

@@ -2,7 +2,10 @@ import { spawn } from "node:child_process"
 import { basename } from "node:path"
 import { StringDecoder } from "node:string_decoder"
 import { Either } from "effect"
-import type { OwnerAllowanceError } from "../classified-workflows/owner-allowance.ts"
+import {
+  OWNER_PARENT_DEADLINE_ENV,
+  type OwnerAllowanceError,
+} from "../classified-workflows/owner-allowance.ts"
 import {
   MAX_CONTENT_CRITIQUE_OUTPUT_CHARACTERS,
   parseSettledContentResponse,
@@ -127,6 +130,10 @@ export const runContentProcess: ContentProcess = async (ctx, task) => {
       try: () =>
         spawn(native ? process.execPath : "pi", args, {
           cwd: ctx.cwd,
+          env: {
+            ...process.env,
+            [OWNER_PARENT_DEADLINE_ENV]: String(admission.right.deadlineAt),
+          },
           stdio: ["ignore", "pipe", "ignore"],
         }),
       catch: error => error,

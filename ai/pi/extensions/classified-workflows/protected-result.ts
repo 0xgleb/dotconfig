@@ -42,7 +42,7 @@ const initialScanState: DiffScanState = {
 }
 
 const literalDiffHeader =
-  /^diff --git (?:"(?:[^"\\]|\\.)+"|\S+) (?:"(?:[^"\\]|\\.)+"|\S+)$/
+  /^diff --git (?:"[^"\\]+"|[^"\\\s]+) (?:"[^"\\]+"|[^"\\\s]+)$/
 const hunkHeader = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@(?:.*)$/
 
 const scanDiffText = (text: string, previous: DiffScanState) => {
@@ -52,14 +52,13 @@ const scanDiffText = (text: string, previous: DiffScanState) => {
   for (const line of text.split("\n")) {
     if (DIFF_SECTION_HEADER.test(line)) {
       const protectedSection = PROTECTED_DIFF_PATH.test(line)
+      const literal = literalDiffHeader.test(line)
       state = {
         ...initialScanState,
         protectedSection,
-        safeSection: !protectedSection && literalDiffHeader.test(line),
+        safeSection: !protectedSection && literal,
         unresolved:
-          state.unresolved ||
-          state.hunkProtectedReference ||
-          (!protectedSection && !literalDiffHeader.test(line)),
+          state.unresolved || state.hunkProtectedReference || !literal,
       }
       output.push(line)
       if (protectedSection) {
@@ -104,7 +103,14 @@ const scanDiffText = (text: string, previous: DiffScanState) => {
     }
     if (FILE_SECTION_HEADER.test(line)) {
       if (PROTECTED_DIFF_PATH.test(line)) {
-        state = { ...state, protectedSection: true, safeSection: false }
+        const literalFileHeader =
+          /^(?:---|\+\+\+)\s+(?:"[^"\\]+"|[^"\\\s]+)$/.test(line)
+        state = {
+          ...state,
+          protectedSection: true,
+          safeSection: false,
+          unresolved: state.unresolved || !literalFileHeader,
+        }
         output.push(line, REDACTION_MARKER)
         redacted = true
       } else output.push(line)
@@ -163,6 +169,40 @@ export const redactProtectedGitButlerResult = (
     redacted ||= scanned.redacted
     return scanned.redacted ? { ...item, text: scanned.text } : item
   })
+
+  if (!redacted && !state.unresolved && !state.hunkProtectedReference) {
+    const textBlocks = request.content.filter(
+      (item): item is { readonly type: "text"; readonly text: string } =>
+        typeof item === "object" &&
+        item !== null &&
+        "type" in item &&
+        item.type === "text" &&
+        "text" in item &&
+        typeof item.text === "string",
+    )
+    if (textBlocks.length > 1) {
+      const combinedScan = scanDiffText(
+        textBlocks.map(item => item.text).join(""),
+        initialScanState,
+      )
+      if (
+        combinedScan.redacted ||
+        combinedScan.state.unresolved ||
+        combinedScan.state.hunkProtectedReference
+      )
+        return {
+          content: request.content.map(item =>
+            item.type === "text"
+              ? {
+                  ...item,
+                  text: "[unrecognized protected diff format withheld]",
+                }
+              : item,
+          ),
+          redacted: true,
+        }
+    }
+  }
 
   if (state.unresolved || state.hunkProtectedReference)
     return {

@@ -22,7 +22,7 @@ test("approved tool-result context normalizes commands and preserves the bounded
   )
   assert.match(
     extension,
-    /toolResultSubject[\s\S]*?boundedToolResultActionContext\(event\.toolName, event\.input\)/,
+    /toolResultSubject[\s\S]*?boundedToolResultActionContext\(normalized\.toolName, normalized\.input\)/,
   )
 })
 

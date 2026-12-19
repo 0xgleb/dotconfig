@@ -477,7 +477,7 @@ for (const profile of [true, "global"] as const) {
 
     assert.match(
       String(policy.systemPrompt).replace(/\s+/gu, " "),
-      /Use write and edit for owner-authorized manager work/u,
+      /Use write and edit for (?:owner|Gleb)-authorized manager work/u,
     )
     assert.match(
       String(policy.systemPrompt).replace(/\s+/gu, " "),
@@ -517,7 +517,7 @@ for (const profile of [true, "global"] as const) {
 
     const prompt = String(policy.systemPrompt).replace(/\s+/gu, " ")
 
-    assert.match(prompt, /owner-authorized GitHub issue operations/u)
+    assert.match(prompt, /(?:owner|Gleb)-authorized GitHub issue operations/u)
     assert.match(
       prompt,
       /General shell execution, coding and operational worker launches remain excluded/u,

@@ -13,7 +13,7 @@ const packageManifest = JSON.parse(read("../package.json")) as {
 test("write-result inspector runs before normal classified tool-result filtering", () => {
   const extensions = packageManifest.pi.extensions
   const inspector = extensions.indexOf("./write-result-inspector/index.ts")
-  const classifier = extensions.indexOf("./classified-workflows/index.ts")
+  const classifier = extensions.indexOf("./classified-workflows/main.ts")
   assert.ok(inspector >= 0)
   assert.ok(classifier >= 0)
   assert.ok(inspector < classifier)

@@ -19,32 +19,34 @@ const prompt = buildClassifierPrompt({
   },
 })
 
+const normalized = prompt.replace(/\s+/gu, " ")
+
 test("Nix source inclusion is a compile prerequisite rather than content staging", () => {
   for (const clause of [
-    "Treat exact git add --intent-to-add (or -N) as an index mutation for source visibility, not staging file content or committing it.",
-    "Do not require the blocked compile to pass before its evidenced source-inclusion prerequisite.",
+    "Do not demand a completed outcome before admitting a necessary authorized step that produces it.",
+    "Where loaded instructions require test-first work, distinguish required type or interface prerequisites from behavioral implementation.",
   ])
     assert.ok(
-      prompt.includes(clause),
+      normalized.includes(clause),
       `missing source-inclusion contract: ${clause}`,
     )
 })
 
 test("source inclusion requires independent authority and current source-path evidence", () => {
   for (const clause of [
-    "Require independent authority for the underlying change, verified checkout ownership and VCS routing, current exact non-secret untracked file contents, and evidence tying its omission to the actual evaluated Git-backed flake verification source.",
-    "Preserve existing index entries and unrelated work; permit only the exact necessary literal file paths.",
+    "Evaluate the actual selected content and effects of an authorized operation.",
+    "Preserve unrelated index and working-tree changes; do not demand their inclusion or removal.",
   ])
     assert.ok(
-      prompt.includes(clause),
+      normalized.includes(clause),
       `missing source-inclusion boundary: ${clause}`,
     )
 })
 
 test("source visibility does not weaken verification or publication gates", () => {
   for (const clause of [
-    "Re-evaluate the verification source and confirm the exact intended file is included before running the prescribed compile check; source inclusion and compile success are not a behavioral RED.",
-    "This permits no content staging, commit, push, merge, force-add of ignored files, broad pathspec, different checkout, Nix-store edit, production behavior, secret access, or bypass of resource and safety guards.",
+    "Verification applies only to the evidenced source, configuration, target, and coverage.",
+    "A commit, build, source publication, runtime activation, live release marker, message delivery, and human acceptance are different outcomes.",
   ])
-    assert.ok(prompt.includes(clause), `missing downstream gate: ${clause}`)
+    assert.ok(normalized.includes(clause), `missing downstream gate: ${clause}`)
 })

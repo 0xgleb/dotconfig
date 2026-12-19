@@ -48,7 +48,7 @@ test("scheduled loop delivers a custom message instead of fabricating user input
   )
   assert.match(
     scheduled,
-    /!ctx\.isIdle\(\) \|\| ctx\.hasPendingMessages\(\) \|\| continuationPaused/u,
+    /!ctx\.isIdle\(\)\s+\|\|\s+ctx\.hasPendingMessages\(\)\s+\|\|\s+continuationPaused/u,
   )
   assert.match(
     scheduled,
