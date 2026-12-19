@@ -14,7 +14,7 @@ const aliases: Record<string, string> = {
 registerHooks({
   resolve: (specifier, context, nextResolve) =>
     nextResolve(aliases[specifier] ?? specifier, context),
-})
+} as Parameters<typeof registerHooks>[0])
 
 export const loadHostExtension = async (path: string): Promise<unknown> => {
   const { createJiti } = (await import(

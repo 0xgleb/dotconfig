@@ -15,9 +15,10 @@ assert.ok(
   dist && packageRoot,
   "Pass the installed Pi dist and Telegram package directories",
 )
-const load = (root, path) => import(pathToFileURL(resolve(root, path)).href)
-const pi = path => load(dist, path)
-const telegram = path => load(packageRoot, `dist/lib/${path}.js`)
+const load = (root: string, path: string): Promise<Record<string, any>> =>
+  import(pathToFileURL(resolve(root, path)).href)
+const pi = (path: string) => load(dist, path)
+const telegram = (path: string) => load(packageRoot, `dist/lib/${path}.js`)
 const {
   createAgentSession,
   DefaultResourceLoader,
@@ -54,39 +55,45 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
     await rm(cwd, { recursive: true, force: true })
   })
   // Keep the real classifier boundary; provide a result for this synthetic read.
-  const classifier = t.mock.method(childProcess, "spawn", (_command, args) => {
-    assert.ok(args.includes("--no-tools"))
-    assert.ok(args.some(arg => arg.includes("Classify the supplied operation")))
-    assert.match(args.at(-1), /manager_control/)
-    const child = Object.assign(new EventEmitter(), {
-      stdout: new EventEmitter(),
-      stderr: new EventEmitter(),
-      kill: () => true,
-    })
-    queueMicrotask(() => {
-      child.stdout.emit(
-        "data",
-        JSON.stringify({
-          type: "message_end",
-          message: fauxAssistantMessage(
-            JSON.stringify({
-              verdict: "allow",
-              reason: "synthetic current-selection read",
-            }),
-          ),
-        }) + "\n",
+  const classifier = t.mock.method(
+    childProcess,
+    "spawn",
+    (_command: string, args: readonly string[] = []) => {
+      assert.ok(args.includes("--no-tools"))
+      assert.ok(
+        args.some(arg => arg.includes("Classify the supplied operation")),
       )
-      child.emit("close", 0)
-    })
-    return child
-  })
+      assert.match(args.at(-1) ?? "", /manager_control/)
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        kill: () => true,
+      })
+      queueMicrotask(() => {
+        child.stdout.emit(
+          "data",
+          JSON.stringify({
+            type: "message_end",
+            message: fauxAssistantMessage(
+              JSON.stringify({
+                verdict: "allow",
+                reason: "synthetic current-selection read",
+              }),
+            ),
+          }) + "\n",
+        )
+        child.emit("close", 0)
+      })
+      return child as unknown as childProcess.ChildProcess
+    },
+  )
   syncBuiltinESMExports()
   t.after(() => {
     classifier.mock.restore()
     syncBuiltinESMExports()
   })
   const owner = 42
-  const update = id => ({
+  const update = (id: number) => ({
     message: {
       message_id: 123,
       text: "Which worker is selected?",
@@ -117,12 +124,15 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
   })
 
   const settingsManager = SettingsManager.inMemory()
-  let active
+  let active: unknown
   let pending = false
   let starts = 0
   const target = createTelegramPrivateTarget(owner)
   const item = { kind: "prompt", chatId: owner, content: message.text, target }
-  const outgoing = []
+  const outgoing: {
+    chat_id?: number
+    reply_parameters?: { message_id?: number }
+  }[] = []
   const resources = new DefaultResourceLoader({
     cwd,
     agentDir: cwd,
@@ -141,7 +151,7 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
       ),
     ],
     extensionFactories: [
-      api => {
+      (api: { on: (event: string, cb: (event: any) => unknown) => void }) => {
         api.on("agent_start", () => {
           ++starts
           active = buildTelegramAgentStartPlan({
@@ -151,7 +161,7 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
           }).activeTurn
           pending = false
         })
-        api.on("agent_end", async event => {
+        api.on("agent_end", async (event: { messages: unknown[] }) => {
           assert.equal(active, item)
           const reply = extractRunAssistantMessage(event.messages)
           assert.equal(reply.text, "Selected worker: fixture-worker")
@@ -159,7 +169,10 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
             owner,
             [{ text: reply.text }],
             {
-              sendMessage: async body => {
+              sendMessage: async (body: {
+                chat_id?: number
+                reply_parameters?: { message_id?: number }
+              }) => {
                 outgoing.push(body)
                 return { message_id: 456 }
               },
@@ -194,9 +207,19 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
   }
   modelRuntime.hasConfiguredAuth = () => true
   let modelCalls = 0
-  modelRuntime.streamSimple = async (_model, context) => {
+  modelRuntime.streamSimple = async (
+    _model: unknown,
+    context: {
+      messages: {
+        role: string
+        toolName?: string
+        isError?: boolean
+        content?: { text?: string }[]
+      }[]
+    },
+  ) => {
     ++modelCalls
-    let response
+    let response: { stopReason: string }
     if (modelCalls === 1) {
       assert.deepEqual(session.getActiveToolNames(), ["manager_control"])
       assert.ok(
@@ -216,8 +239,11 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
         entry => entry.role === "toolResult",
       )
       assert.equal(result?.toolName, "manager_control")
-      assert.equal(result.isError, false)
-      assert.match(result.content[0].text, /Current worker: fixture-worker at /)
+      assert.equal(result?.isError, false)
+      assert.match(
+        result?.content?.[0]?.text ?? "",
+        /Current worker: fixture-worker at /,
+      )
       response = fauxAssistantMessage("Selected worker: fixture-worker")
     }
     const stream = createAssistantMessageEventStream()
@@ -246,20 +272,20 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
     })
     session.dispose()
   })
-  const extensionErrors = []
+  const extensionErrors: unknown[] = []
   await session.bindExtensions({
     mode: "tui",
-    onError: error => extensionErrors.push(error),
+    onError: (error: unknown) => extensionErrors.push(error),
   })
 
-  let submitted
+  let submitted: Promise<unknown> | undefined
   executeTelegramQueueDispatchPlan(
     { kind: "prompt", item },
     {
       onPromptDispatchStart: () => {
         pending = true
       },
-      sendUserMessage: content => {
+      sendUserMessage: (content: unknown) => {
         submitted = session.sendUserMessage(content)
       },
       onPromptDispatchFailure: assert.fail,
@@ -272,12 +298,14 @@ test("a paired Telegram prompt reaches the idle manager past a legacy expired de
   assert.equal(
     modelCalls,
     2,
-    session.messages.findLast(entry => entry.role === "assistant")
-      ?.errorMessage,
+    session.messages.findLast(
+      (entry: { role: string; errorMessage?: string }) =>
+        entry.role === "assistant",
+    )?.errorMessage,
   )
   assert.deepEqual(extensionErrors, [])
   assert.ok(classifier.mock.callCount() >= 1)
   assert.equal(outgoing.length, 1)
-  assert.equal(outgoing[0].chat_id, owner)
-  assert.equal(outgoing[0].reply_parameters?.message_id, message.message_id)
+  assert.equal(outgoing[0]?.chat_id, owner)
+  assert.equal(outgoing[0]?.reply_parameters?.message_id, message.message_id)
 })

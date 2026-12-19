@@ -3,11 +3,18 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { KeybindingsManager } from "/nix/store/nxskv7qzx13yi7a6q1fwwqiykhmjgjib-pi-coding-agent-1.3.0/lib/node_modules/pi-monorepo/dist/core/keybindings.js"
+import type { TUI } from "@earendil-works/pi-tui"
 import { VimEditor } from "../pi/extensions/pi-vim/vim-editor.ts"
 
 const managedAgentDir = fileURLToPath(new URL("../pi/", import.meta.url))
 
-for (const mode of ["insert", "normal", "visual", "visual-line", "replace"]) {
+for (const mode of [
+  "insert",
+  "normal",
+  "visual",
+  "visual-line",
+  "replace",
+] as const) {
   for (const sequence of ["\x1b[Z", "\x1b[9;2u"]) {
     test(`Shift+Tab toggles tool output without changing draft or thinking in ${mode} (${JSON.stringify(sequence)})`, () => {
       const keys = KeybindingsManager.create(managedAgentDir)
@@ -16,8 +23,8 @@ for (const mode of ["insert", "normal", "visual", "visual-line", "replace"]) {
           terminal: { rows: 40, columns: 100, write: () => {} },
           requestRender: () => {},
           setShowHardwareCursor: () => {},
-        },
-        { borderColor: text => text, selectList: {} },
+        } as unknown as TUI,
+        { borderColor: (text: string) => text, selectList: {} } as never,
         keys,
       )
       editor.setText("draft stays intact")
