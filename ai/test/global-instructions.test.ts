@@ -23,6 +23,16 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const globalPath = `${root}GLOBAL_AGENTS.md`
 const home = readFileSync(`${root}home.nix`, "utf8")
 
+test("cleanup preserves incomplete work and readiness uses local checks", () => {
+  const rules = readFileSync(globalPath, "utf8").replace(/\s+/g, " ")
+  assert.ok(rules.includes("Cleanup is a publication assignment"))
+  assert.ok(
+    rules.includes("Leave implementation repairs to a separate assignment"),
+  )
+  assert.ok(rules.includes("Never wait for remote CI"))
+  assert.ok(rules.includes("Preserve merge protections"))
+})
+
 test("one non-autodiscovered global source replaces the two divergent global files", () => {
   assert.ok(lstatSync(globalPath).isFile())
   assert.equal(existsSync(`${root}ai/AGENTS.md`), false)

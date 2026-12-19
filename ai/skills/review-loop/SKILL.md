@@ -6,9 +6,9 @@ description: Review and fix the current branch until clean; use stack for an exi
 argument-hint: [stack]
 ---
 
-Run a full self-review loop on the current branch: review → auto-fix → CI →
-re-review → repeat until clean. Use this right before you push something you
-wrote yourself, to catch issues before reviewers do.
+Run a full self-review loop on the current branch: review → auto-fix → local
+checks → re-review → repeat until clean. Use this right before you push
+something you wrote yourself, to catch issues before reviewers do.
 
 The **review engine** (panel, probes, prompts, the `review-panel` Workflow,
 finding output) is shared with `/review-pr` and `/review-sweep` and lives in

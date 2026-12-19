@@ -237,10 +237,9 @@ clusters):
    that correctly scoped draft with their status stated accurately. Commit and
    push each completed unit before starting another.
 4. **Verify the published head.** Run the scoped compile gate, delta re-review
-   and the project's required checks, including required CI when applicable.
-   Local checks suffice when the repository uses local verification instead of
-   CI. Agent reviews do not replace required checks; failed, pending or
-   unverified checks keep the PR draft.
+   and required checks locally against that revision. Never wait for remote CI
+   to continue or mark completed work ready. Failed or unavailable required
+   local checks keep the PR draft. Preserve merge protections.
 5. **Keep the description current.** Use the repository's PR template, or
    Motivation / Solution when none exists. Explain the problem and solution
    without private attribution or an AI-process journal.
