@@ -212,3 +212,17 @@ test("cancelled automatic compaction creates no checkpoint or error notification
   assert.equal(f.writes.length, 0)
   assert.equal(f.warnings.length, 0)
 })
+
+for (const reason of ["manual", "threshold"] as const) {
+  test(`Antigravity sessions cancel ${reason} compaction with a diagnostic instead of issuing safe_compaction_ready`, async () => {
+    const f = await fixture()
+    Object.assign(f.context, {
+      model: { provider: "antigravity", id: "gemini-4-neon" },
+    })
+    assert.deepEqual(await f.compact(reason), { cancel: true })
+    assert.equal(f.messages.length, 0)
+    assert.equal(f.writes.length, 0)
+    assert.equal(f.warnings.length, 1)
+    assert.match(f.warnings[0] ?? "", /antigravity/iu)
+  })
+}

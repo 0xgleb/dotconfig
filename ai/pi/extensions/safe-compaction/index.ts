@@ -143,7 +143,13 @@ export default function safeCompaction(pi: ExtensionAPI): void {
       "safe-compaction",
       state.phase === "idle" ? undefined : `compact:${state.phase}`,
     )
-    if (state.phase === "preparing") sendPreparation(state.reason)
+    if (state.phase === "preparing") {
+      if (ctx.model?.provider === "antigravity") {
+        persist(idleSafeCompactionState)
+      } else {
+        sendPreparation(state.reason)
+      }
+    }
   })
 
   pi.on("input", event => {
@@ -160,6 +166,15 @@ export default function safeCompaction(pi: ExtensionAPI): void {
     const lifetime = ownershipLifetime
     const signal = AbortSignal.any([event.signal, lifetime.signal])
     if (signal.aborted) return { cancel: true }
+    if (ctx.model?.provider === "antigravity") {
+      latestCtx = ctx
+      if (state.phase !== "idle") persist(idleSafeCompactionState)
+      ctx.ui.notify(
+        "Compaction is not supported in Antigravity sessions because Antigravity uses append-only history and does not expose safe_compaction_ready. Start a fresh session or use /handover instead.",
+        "warning",
+      )
+      return { cancel: true }
+    }
     if (event.reason !== "manual") {
       const ownership = await Effect.runPromise(
         Effect.either(getAutomaticCompressionOwner(pi, ctx, signal)),
