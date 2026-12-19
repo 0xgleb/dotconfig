@@ -17,7 +17,7 @@ type Handler = (event: unknown, ctx: ExtensionContext) => unknown
 
 const loadHostSupport = async () => {
   const support: unknown = await import(
-    new URL("../../../test/pi-host-test-support.mjs", import.meta.url).href
+    new URL("../../../test/pi-host-test-support.ts", import.meta.url).href
   )
   assert.ok(
     typeof support === "object" &&
