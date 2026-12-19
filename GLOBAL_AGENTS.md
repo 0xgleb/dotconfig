@@ -445,6 +445,16 @@ invoked again, continue the current authorized task.
   blocker. Only the exceptions below are preauthorized; other deviations require
   explicit owner approval through `ask_user` and must be completely necessary.
   Plain-Git workflows outside managed main worktrees are unchanged.
+- Mixed-hunk isolation is routine within authorized publication scope. When
+  GitButler cannot separate changes, the publisher may temporarily replace dirty
+  files with scoped candidates or use a temporary local Git clone under ignored
+  `.tmp/` without asking again. Preserve the original files and index in a
+  verified recovery copy before replacement. Reconcile concurrent and hook edits
+  rather than overwriting them. Keep recovery material through interruptions or
+  conflicts until all changes are accounted for. Use normal hooks, including in
+  the clone. For this split, plain Git may fast-forward only the assigned PR
+  refs; reconcile moved tips before pushing. Verify the combined changes, return
+  to GitButler and remove the temporary clone after reconciliation.
 - **GitButler review diffs must not duplicate changes.** Each change has one
   owning PR. Check the diff GitHub actually presents against each PR's base:
   dependent PRs show only their own changes, and independent PRs do not repeat
