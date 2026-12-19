@@ -2649,7 +2649,9 @@ const classifiedWorkflows = (
     if (!workflowLifecycleActive || manualReloadPending) return
     if (continuationPaused || capabilityCircuit.open) return
     reconcileGoal(ctx)
-    if (goalState?.status !== "active") return
+    const candidate = settledCandidate
+    settledCandidate = undefined
+    if (goalState?.status !== "active" || candidate !== goalState) return
     const reply =
       settledReply?.goal === goalState && goalState.held
         ? {
