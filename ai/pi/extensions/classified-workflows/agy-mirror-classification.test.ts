@@ -400,4 +400,41 @@ test("Antigravity end-to-end: intent preservation, compaction checkpoint safety,
     undefined,
     "Deterministic ACP-allowed toolCallId must be skipped by pi.on('tool_result')",
   )
+
+  // 5. Mirror concurrency & ordering matrix:
+  //    In production pi-antigravity-thin-client, pi.on("tool_call") fires BEFORE
+  //    ACP_APPROVAL_REQUEST_EVENT arrives, and 5+ parallel agy_edit / agy_bash calls
+  //    mutate sibling files / Git refs concurrently. None may trigger duplicate semantic
+  //    classification or false context-changed blocks (ec20d2516dd7a963).
+  const preAcpBash = await host.emit("tool_call", {
+    type: "tool_call",
+    toolCallId: "pre-acp-race-bash-1",
+    toolName: "agy_bash",
+    input: { command: "but push docs/storage-guides" },
+  })
+  assert.equal(
+    preAcpBash,
+    undefined,
+    "agy_bash tool_call arriving before ACP must yield to ACP without blocking",
+  )
+
+  const parallelEdits = await Promise.all(
+    [1, 2, 3, 4, 5].map(index =>
+      host.emit("tool_call", {
+        type: "tool_call",
+        toolCallId: `parallel-agy-edit-${index}`,
+        toolName: "agy_edit",
+        input: {
+          path: `/repo/src/fixture-${index}.ts`,
+          oldText: "old",
+          newText: "new",
+        },
+      }),
+    ),
+  )
+  assert.deepEqual(
+    parallelEdits,
+    [undefined, undefined, undefined, undefined, undefined],
+    "Parallel agy_edit mirror tool_call events must not duplicate-classify or false-block",
+  )
 })
