@@ -2427,6 +2427,8 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       )
       return
     }
+    const acpToolCallId = extractAcpToolCallId(request.input)
+    if (acpToolCallId) acpInFlightCalls.add(acpToolCallId)
     request.respond(
       evaluateAcpShellApproval(request, {
         agentArtifacts: artifactPaths(artifactProvenance),
@@ -2484,7 +2486,25 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
             actionProjectContexts,
           )
         },
-      }),
+      })
+        .then(outcome => {
+          if (
+            acpToolCallId &&
+            (outcome.verdict === "allow" || outcome.verdict === "deny")
+          ) {
+            acpDecisionCorrelation.record(acpToolCallId)
+            if (
+              outcome.verdict === "allow" &&
+              outcome.audit === "deterministic"
+            ) {
+              deterministicResultAllowance.record(acpToolCallId)
+            }
+          }
+          return outcome
+        })
+        .finally(() => {
+          if (acpToolCallId) acpInFlightCalls.delete(acpToolCallId)
+        }),
     )
   })
 
