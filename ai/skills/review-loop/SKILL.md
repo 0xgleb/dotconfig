@@ -10,6 +10,9 @@ Run a full self-review loop on the current branch: review → auto-fix → CI �
 re-review → repeat until clean. Use this right before you push something you
 wrote yourself, to catch issues before reviewers do.
 
+Set `thinking: "low"` on every agent call, including delta re-reviews. Do not
+inherit reasoning effort from the parent session.
+
 The **review engine** (panel, probes, prompts, the `review-panel` Workflow,
 finding output) is shared with `/review-pr` and `/review-sweep` and lives in
 `../review-core/SKILL.md`. This skill **scopes the diff to the current branch**
@@ -760,6 +763,7 @@ const [verifications, sweep, markdown] = await parallel([
           label: `verify-fix:${finding.title}`,
           phase: "Verify fixes",
           model: lightModel,
+          thinking: "low",
           schema: VERIFY_FIX_SCHEMA,
         },
       ).then((result) => result && ({ finding, ...result }))
@@ -782,6 +786,7 @@ const [verifications, sweep, markdown] = await parallel([
         label: "delta-sweep",
         phase: "Sweep",
         model: lightModel,
+        thinking: "low",
         schema: SWEEP_SCHEMA,
       },
     ),
@@ -801,6 +806,7 @@ const [verifications, sweep, markdown] = await parallel([
           label: "markdown-consistency",
           phase: "Sweep",
           model: lightModel,
+          thinking: "low",
           tools: ["read"],
           schema: MARKDOWN_SCHEMA,
         },

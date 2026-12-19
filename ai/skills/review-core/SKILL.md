@@ -812,6 +812,7 @@ const verifyFinding = (finding) => {
     cwd: repoRoot,
     tools: sourceTools,
     model: lightModel,
+    thinking: "low",
     schema: VERDICT_SCHEMA,
   }).then((verdict) => {
     if (!verdict) {
@@ -1102,6 +1103,7 @@ const synthesis = await agent(synthesisPrompt, {
   cwd: repoRoot,
   tools: sourceTools,
   model: midModel,
+  thinking: "low",
   schema: {
     type: "object",
     properties: {

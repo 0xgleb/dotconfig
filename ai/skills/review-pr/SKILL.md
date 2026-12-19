@@ -10,6 +10,9 @@ Cross-review a pull request that is **not** currently checked out. The PR number
 or URL is passed in `$ARGUMENTS`. Use when you're reviewing someone else's PR
 and want independent native review lanes before commenting.
 
+Set `thinking: "low"` on every agent call. Do not inherit reasoning effort from
+the parent session.
+
 The **review engine** (panel, probes, prompts, the `review-panel` Workflow,
 finding output) is shared with `/review-loop` and `/review-sweep` and lives in
 `../review-core/SKILL.md`. This skill **scopes the diff to the PR (without
