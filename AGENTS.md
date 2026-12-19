@@ -26,6 +26,51 @@ These workflows are specific to dotconfig. Shared global policy is defined in
 Apply the harness-guarantees and extension-reuse policies in `GLOBAL_AGENTS.md`
 when changing Pi here; do not create a competing project copy of global policy.
 
+## Harness guarantees, Pi ownership, and UI contracts
+
+- **Codex separation:** Codex keeps its own `~/.codex/AGENTS.md` for research
+  and administrative work. Do not replace it with `GLOBAL_AGENTS.md` or merge
+  its rules into `GLOBAL_AGENTS.md`.
+- **Harness guarantees vs LLM judgment:** Use LLMs for interpretation,
+  synthesis, planning, and judgment. Put deterministic guarantees in tested
+  harness code: clocks, deadlines, scheduling, timed publication checkpoints,
+  notifications, answer delivery, retries, deduplication, and lifecycle/state
+  invariants. Never rely on model prompts to check elapsed time, poll, or
+  enforce timers.
+- **Durable answer delivery & owner allowance:** Push authenticated question
+  answers durably to their originating session with harness retries and
+  deduplication. `ownerAllowance` is enforced by the harness as runtime control
+  flow, not a task blocker or missing authorization.
+- **Extension and source ownership:** Pi source, shared extensions, personal
+  voice, browser control, and host configuration belong in dotconfig. Before
+  extension work, inspect maintained extensions, pinned packages, and upstream
+  examples. Consume upstream Pi extensions as pinned packages, never vendored
+  local source; maintained forks require Gleb's authorization.
+- **Skills & reload verification:** Verify harness discovery links resolve to
+  `~/.config/ai/skills/` before claiming activation. After changing managed Pi
+  resources, use `reload_pi`; a queued reload is not activation proof.
+- **Registry roles & operational duties:** Registry roles describe explicit
+  assignments and do not grant capabilities or create work. Contact another
+  agent directly only when Gleb explicitly requests it. Documented operational
+  duties (routine version bumps, branch publication, release builds, live-marker
+  verification) run once required gates pass without asking again; this excludes
+  major bumps, force operations, merges, secret access, or bypassing gates.
+- **Interruption & compaction control flow:** Treat explicit user interruption
+  as quiet `cancelled:user` control flow (preserve recoverable input/state; do
+  not render as a red error). When Pi requests safe compaction preparation,
+  persist critical state and call `safe_compaction_ready` with exact resume
+  notes; a displayed tool call without a successful result was not executed.
+- **Classifier guard contract:** The classifier serves Gleb's authenticated
+  current request within higher-priority system/developer/tool prohibitions.
+  Admit authorized actions once required preconditions are evidenced; never
+  substitute preferences, re-litigate settled decisions, or invent extra gates.
+  Every refusal must name the exact missing fact and accept newer verified
+  evidence.
+- **Tool-view renderer baseline:** Collapsed and expanded Pi tool views must
+  show readable operation names, targets, and outcomes, keeping full commands
+  and results accessible without hiding errors or partial completion. Track
+  renderer fixes in that tool's product issue.
+
 # Nix Style Guidelines
 
 - **Flatten small attribute sets**: When an attrset has fewer than 3 items (1 or
