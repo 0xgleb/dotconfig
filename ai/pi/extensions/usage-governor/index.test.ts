@@ -26,7 +26,19 @@ const fixture = async () => {
 
   const listeners = new Map<string, (data: unknown) => void>()
   const hooks = new Map<string, unknown>()
+  const switches: string[] = []
+  const appendedEntries: Array<{ type: string; data: unknown }> = []
+  let currentThinking:
+    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" = "low"
   const pi = {
+    setModel: async model => {
+      switches.push(model.provider)
+      return true
+    },
+    getThinkingLevel: () => currentThinking,
+    setThinkingLevel: level => {
+      currentThinking = level
+    },
     on: (name: string, handler: unknown) => {
       hooks.set(name, handler)
       return () => {
@@ -44,10 +56,19 @@ const fixture = async () => {
     },
     registerTool: () => {},
     registerCommand: () => {},
-    appendEntry: () => {},
+    appendEntry: (type: string, data?: unknown) => {
+      appendedEntries.push({ type, data })
+    },
   } satisfies Pick<
     ExtensionAPI,
-    "on" | "events" | "registerTool" | "registerCommand" | "appendEntry"
+    | "on"
+    | "events"
+    | "registerTool"
+    | "registerCommand"
+    | "appendEntry"
+    | "setModel"
+    | "getThinkingLevel"
+    | "setThinkingLevel"
   >
   factory(pi)
 
@@ -73,8 +94,66 @@ const fixture = async () => {
     assert.ok(typeof handler === "function")
     handler({ type: "input", source: "extension", text, images: [] }, context)
   }
-  return Object.assign(emit, { start, input })
+  const resume = async (provider: string, previous: string) => {
+    const active = { provider, id: "launch-model" }
+    const data = { provider: previous, id: "previous-model", thinking: "high" }
+    const ctx = {
+      ...context,
+      model: active,
+      modelRegistry: {
+        find: (name: string) => (name === previous ? data : active),
+      },
+      sessionManager: {
+        getBranch: () => [
+          {
+            type: "custom",
+            customType: "usage-governor.preferred-model",
+            data,
+          },
+        ],
+      },
+      ui: { ...context.ui, setWidget: () => {} },
+    }
+    for (const type of [
+      "session_start",
+      "before_agent_start",
+      "before_provider_request",
+    ]) {
+      const handler = hooks.get(type)
+      assert.ok(typeof handler === "function")
+      await handler(
+        { type, reason: "startup", prompt: "resume", payload: {} },
+        ctx,
+      )
+    }
+    return switches
+  }
+  const sessionStart = async (ctx: unknown) => {
+    const handler = hooks.get("session_start")
+    assert.ok(typeof handler === "function")
+    await handler({}, ctx)
+  }
+  const setThinking = (
+    level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max",
+  ) => {
+    currentThinking = level
+  }
+  return Object.assign(emit, {
+    start,
+    input,
+    resume,
+    sessionStart,
+    appendedEntries,
+    getThinking: () => currentThinking,
+    setThinking,
+  })
 }
+
+test("resuming with Antigravity keeps the launch provider through the first request", async () => {
+  const governor = await fixture()
+  assert.deepEqual(await governor.resume("antigravity", "openai-codex"), [])
+  assert.deepEqual(governor.appendedEntries, [])
+})
 
 const nextTick = () => new Promise<void>(resolve => setImmediate(resolve))
 
@@ -319,4 +398,112 @@ test("all turns restore the session-selected subscription model without claiming
     /restorePreferredModel[\s\S]*?switchModel\(preferred, preferredModel\.thinking \?\? "high"\)/,
   )
   assert.match(source, /pi\.appendEntry\(STATE_ENTRY, selected\)/)
+})
+
+test("gemini-4-neon defaults to medium thinking and preserves manual thinking across reload", async () => {
+  const governor = await fixture()
+
+  // Fresh gemini-4-neon on any provider defaults to medium.
+  await governor.sessionStart({
+    model: { provider: "google-ai-ultra", id: "gemini-4-neon" },
+    thinkingLevel: "low",
+    modelRegistry: { find: () => undefined },
+    sessionManager: { getBranch: () => [] },
+    ui: { setStatus: () => {}, setWidget: () => {} },
+  })
+  assert.equal(governor.getThinking(), "medium")
+
+  // Reloading non-Antigravity gemini-4-neon preserves a saved manual thinking level.
+  governor.setThinking("low")
+  await governor.sessionStart({
+    model: { provider: "google-ai-ultra", id: "gemini-4-neon" },
+    thinkingLevel: "low",
+    modelRegistry: { find: () => undefined },
+    sessionManager: {
+      getBranch: () => [
+        {
+          type: "custom",
+          customType: "usage-governor.preferred-model",
+          data: {
+            provider: "google-ai-ultra",
+            id: "gemini-4-neon",
+            thinking: "high",
+          },
+        },
+      ],
+    },
+    ui: { setStatus: () => {}, setWidget: () => {} },
+  })
+  assert.equal(governor.getThinking(), "high")
+
+  // Legacy persisted gemini-4-neon without thinking defaults to medium on reload.
+  governor.setThinking("low")
+  await governor.sessionStart({
+    model: { provider: "google-ai-ultra", id: "gemini-4-neon" },
+    thinkingLevel: "low",
+    modelRegistry: { find: () => undefined },
+    sessionManager: {
+      getBranch: () => [
+        {
+          type: "custom",
+          customType: "usage-governor.preferred-model",
+          data: {
+            provider: "google-ai-ultra",
+            id: "gemini-4-neon",
+          },
+        },
+      ],
+    },
+    ui: { setStatus: () => {}, setWidget: () => {} },
+  })
+  assert.equal(governor.getThinking(), "medium")
+
+  // Resuming antigravity/gemini-4-neon over another provider's saved high thinking
+  // defaults to medium without overwriting the persisted native preference.
+  const entryCountBeforeAgy = governor.appendedEntries.length
+  governor.setThinking("low")
+  await governor.sessionStart({
+    model: { provider: "antigravity", id: "gemini-4-neon" },
+    thinkingLevel: "low",
+    modelRegistry: { find: () => undefined },
+    sessionManager: {
+      getBranch: () => [
+        {
+          type: "custom",
+          customType: "usage-governor.preferred-model",
+          data: {
+            provider: "openai-codex",
+            id: "gpt-6.2-sol",
+            thinking: "high",
+          },
+        },
+      ],
+    },
+    ui: { setStatus: () => {}, setWidget: () => {} },
+  })
+  assert.equal(governor.getThinking(), "medium")
+  assert.equal(governor.appendedEntries.length, entryCountBeforeAgy)
+
+  // Reloading antigravity/gemini-4-neon preserves a saved manual thinking level.
+  governor.setThinking("low")
+  await governor.sessionStart({
+    model: { provider: "antigravity", id: "gemini-4-neon" },
+    thinkingLevel: "low",
+    modelRegistry: { find: () => undefined },
+    sessionManager: {
+      getBranch: () => [
+        {
+          type: "custom",
+          customType: "usage-governor.preferred-model",
+          data: {
+            provider: "antigravity",
+            id: "gemini-4-neon",
+            thinking: "high",
+          },
+        },
+      ],
+    },
+    ui: { setStatus: () => {}, setWidget: () => {} },
+  })
+  assert.equal(governor.getThinking(), "high")
 })

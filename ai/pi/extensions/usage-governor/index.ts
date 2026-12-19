@@ -773,12 +773,62 @@ const usageGovernor = (pi: ExtensionAPI): void => {
 
   pi.on("session_start", (_event, ctx) => {
     throttleLifecycleEpoch += 1
-    preferredModel = restoredModel(ctx)
-    if (!preferredModel && ctx.model)
-      rememberModel(
-        { provider: ctx.model.provider, id: ctx.model.id },
-        ctx.thinkingLevel,
-      )
+    // A resumed conversation can carry a native preference from before --agy.
+    // Keep the launch selection in memory without replacing that native default,
+    // while preserving any saved thinking level for the same model and
+    // defaulting gemini-4-neon to medium across all providers.
+    const restored = restoredModel(ctx)
+    const isNeon = ctx.model?.id === "gemini-4-neon"
+    if (ctx.model?.provider === "antigravity") {
+      const savedThinking =
+        restored?.provider === ctx.model.provider &&
+        restored.id === ctx.model.id
+          ? restored.thinking
+          : undefined
+      preferredModel = {
+        provider: ctx.model.provider,
+        id: ctx.model.id,
+        thinking:
+          savedThinking ??
+          (isNeon ? "medium" : (ctx.thinkingLevel ?? pi.getThinkingLevel())),
+      }
+      if (
+        preferredModel.thinking &&
+        pi.getThinkingLevel() !== preferredModel.thinking
+      ) {
+        pi.setThinkingLevel(preferredModel.thinking)
+      }
+    } else {
+      preferredModel = restored
+      if (!preferredModel && ctx.model) {
+        const thinking = isNeon
+          ? "medium"
+          : (ctx.thinkingLevel ?? pi.getThinkingLevel())
+        rememberModel(
+          { provider: ctx.model.provider, id: ctx.model.id },
+          thinking,
+        )
+        if (pi.getThinkingLevel() !== thinking) {
+          pi.setThinkingLevel(thinking)
+        }
+      } else if (
+        preferredModel &&
+        ctx.model &&
+        preferredModel.provider === ctx.model.provider &&
+        preferredModel.id === ctx.model.id
+      ) {
+        const thinking =
+          preferredModel.thinking ?? (isNeon ? "medium" : undefined)
+        if (thinking) {
+          if (!preferredModel.thinking) {
+            preferredModel = { ...preferredModel, thinking }
+          }
+          if (pi.getThinkingLevel() !== thinking) {
+            pi.setThinkingLevel(thinking)
+          }
+        }
+      }
+    }
 
     if (throttleTimer) clearInterval(throttleTimer)
     throttleControl = undefined
