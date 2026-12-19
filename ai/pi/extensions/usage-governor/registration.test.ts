@@ -6,7 +6,7 @@ import { RUNTIME_VERSION_REQUEST_EVENT } from "../shared/runtime-version.ts"
 
 test("the default usage extension remains callable through the real host loader", async () => {
   const support: unknown = await import(
-    new URL("../../../test/pi-host-test-support.mjs", import.meta.url).href
+    new URL("../../../test/pi-host-test-support.ts", import.meta.url).href
   )
 
   assert.ok(

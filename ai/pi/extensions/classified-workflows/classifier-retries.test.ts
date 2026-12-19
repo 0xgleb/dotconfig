@@ -12,7 +12,7 @@ const fixture = fileURLToPath(
   new URL("./test-fixtures/classifier-retries.ts", import.meta.url),
 )
 const support = fileURLToPath(
-  new URL("../../../test/pi-host-test-support.mjs", import.meta.url),
+  new URL("../../../test/pi-host-test-support.ts", import.meta.url),
 )
 const candidates = tierCandidates("mid", { now: () => Date.now() })
 const budget = Math.max(3, candidates.length + 1)

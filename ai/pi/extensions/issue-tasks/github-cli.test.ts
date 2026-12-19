@@ -14,7 +14,7 @@ import {
 
 const cwd = fileURLToPath(new URL("../../../../", import.meta.url))
 const program = fileURLToPath(
-  new URL("./test-fixtures/github-cli.mjs", import.meta.url),
+  new URL("./test-fixtures/github-cli.ts", import.meta.url),
 )
 const fixtureParent = fileURLToPath(
   new URL("../../../../.tmp/issue-github-cli-tests/", import.meta.url),

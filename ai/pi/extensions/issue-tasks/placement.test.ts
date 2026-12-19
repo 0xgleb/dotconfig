@@ -213,7 +213,7 @@ for (const mode of ["linked", "absent"]) {
       const closures: Promise<void>[] = []
       const launch: GitHubCliLaunch = (_args, options, callback) => {
         const program = fileURLToPath(
-          new URL("./test-fixtures/github-placement-cli.mjs", import.meta.url),
+          new URL("./test-fixtures/github-placement-cli.ts", import.meta.url),
         )
         const child = execFile(
           process.execPath,
