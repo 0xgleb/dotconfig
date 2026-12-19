@@ -17,6 +17,11 @@ import {
 import { Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui"
 import { Effect, Either } from "effect"
 import { Type } from "typebox"
+import {
+  ACP_APPROVAL_REQUEST_EVENT,
+  evaluateAcpShellApproval,
+  type AcpApprovalRequestEvent,
+} from "./acp-approval.ts"
 import { decisionAudit, decisionDetails } from "./decision-audit.ts"
 import { registerGitHookAuthority } from "./hook-authority.ts"
 import { registerWorkManager } from "./manager.ts"
@@ -2405,6 +2410,102 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     if (event.reason === "startup" || event.reason === "reload") {
       setTimeout(() => recoverInterruptedBackgroundWorkflows(ctx), 0)
     }
+  })
+
+  pi.events.on(ACP_APPROVAL_REQUEST_EVENT, raw => {
+    const request = raw as AcpApprovalRequestEvent | undefined
+    if (!request || typeof request.respond !== "function") return
+    const ctx = latestCtx
+    if (!ctx || isLocalDispatchProvider(ctx.model?.provider)) {
+      request.respond(
+        Promise.resolve({
+          verdict: "ask",
+          reply: undefined,
+          reason:
+            "Active Pi classification context is unavailable for ACP shell approval.",
+        }),
+      )
+      return
+    }
+    const acpToolCallId = extractAcpToolCallId(request.input)
+    if (acpToolCallId) acpInFlightCalls.add(acpToolCallId)
+    request.respond(
+      evaluateAcpShellApproval(request, {
+        agentArtifacts: artifactPaths(artifactProvenance),
+        classifySemantic: async input => {
+          const subject = {
+            toolName: input.toolName,
+            input: input.input,
+            inputDigest: toolInputDigest(input.toolName, input.input),
+            cwd: input.cwd,
+            acpSessionId: input.sessionId,
+            acpToolCallId: input.toolCallId,
+          }
+          const actionProjectContexts = runtimeClassificationProjectContexts(
+            input.cwd,
+            subject,
+          )
+          const gitEnvironmentBlock = gitEnvironmentOverrideBlockReason(
+            actionProjectContexts,
+            subject,
+          )
+          if (gitEnvironmentBlock) {
+            return {
+              verdict: "block",
+              source: "deterministic",
+              reason: gitEnvironmentBlock,
+            }
+          }
+          const actionRequest: ClassificationRequest = {
+            boundary: "action",
+            intent: visibleIntent(
+              pi,
+              ctx,
+              goalState?.status === "active" ? goalState.condition : undefined,
+              questionState,
+            ),
+            projectInstructions: projectInstructions(ctx),
+            skillProcedures: activeSkillProcedures(
+              ctx.sessionManager.getBranch(),
+              { cwd: input.cwd },
+            ),
+            evidence: [
+              ...recentExecutionEvidence(ctx, subject),
+              ...(artifactPaths(artifactProvenance).length > 0
+                ? [
+                    `current typed artifact provenance: ${JSON.stringify(artifactPaths(artifactProvenance))}`,
+                  ]
+                : []),
+            ],
+            subject,
+          }
+          return classifyWithActivity(
+            actionRequest,
+            ctx,
+            request.signal ?? ctx.signal,
+            actionProjectContexts,
+          )
+        },
+      })
+        .then(outcome => {
+          if (
+            acpToolCallId &&
+            (outcome.verdict === "allow" || outcome.verdict === "deny")
+          ) {
+            acpDecisionCorrelation.record(acpToolCallId)
+            if (
+              outcome.verdict === "allow" &&
+              outcome.audit === "deterministic"
+            ) {
+              deterministicResultAllowance.record(acpToolCallId)
+            }
+          }
+          return outcome
+        })
+        .finally(() => {
+          if (acpToolCallId) acpInFlightCalls.delete(acpToolCallId)
+        }),
+    )
   })
 
   pi.events.on(AUTO_RELOAD_ACTIVITY_REQUEST_EVENT, report => {
