@@ -42,11 +42,11 @@ and initialize a working `run.json` like this:
 }
 ```
 
-Run `node <skill-directory>/bracket.mjs <run-directory>/run.json` before
-starting and after each update. Stop on errors. Check the config against the
-frozen copy before every dispatch. Use 2 to 16 entrants in total, at least one
-per cohort; all counts must be integers and cohorts must total the requested
-count. Omit cohorts for unrestricted entrants.
+Run `node <skill-directory>/bracket.ts <run-directory>/run.json` before starting
+and after each update. Stop on errors. Check the config against the frozen copy
+before every dispatch. Use 2 to 16 entrants in total, at least one per cohort;
+all counts must be integers and cohorts must total the requested count. Omit
+cohorts for unrestricted entrants.
 
 ## Generate and judge
 
@@ -117,7 +117,7 @@ this batch. Record its workflow ID separately. Capture the full classified
 result array from the background workflow completion message (or assemble it
 from the persisted `.tmp/tournament-<run>/return-<tag>.json` files) before
 starting another batch. Pass JSON with `ids` from the saved batch and `results`
-from that array on stdin to `node <skill-directory>/bracket.mjs --recover`. Save
+from that array on stdin to `node <skill-directory>/bracket.ts --recover`. Save
 its full output in a new batch artifact. Stop on duplicate or unexpected IDs.
 Only `complete` entries may proceed to proposal or verdict validation.
 
@@ -134,7 +134,7 @@ preview. Report `unfinished` IDs and reasons. Never award those matches or retry
 quota failures. Preserve the run directory for resumption.
 
 Pipe only the raw judge output into
-`node <skill-directory>/bracket.mjs --verdict`. Copy its output into
+`node <skill-directory>/bracket.ts --verdict`. Copy its output into
 `matches[id]` only on exit zero and after checking the synthesis is standalone.
 Reject judge-supplied decisions, extra fields and incomplete syntheses.
 Recompute the bracket. For each entry in `choices`, foreground Astra compares
