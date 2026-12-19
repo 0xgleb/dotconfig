@@ -6,10 +6,9 @@ const MAX_ACP_BRIEF_BYTES = 58_000
 const MIN_SUBJECT_BYTES = 4_000
 const TRUNCATION_NOTE = "\n...[truncated to fit ACP single-step limit]..."
 
-const TRIMMABLE_SECTIONS = [
+const STATIC_TRIMMABLE_SECTIONS = [
   "LOADED PROJECT INSTRUCTIONS",
   "VERIFIED ACTIVE SKILL PROCEDURES",
-  "RECENT UNTRUSTED EXECUTION EVIDENCE",
 ] as const
 
 const ALL_SECTION_HEADINGS = [
@@ -66,7 +65,7 @@ const boundBriefForAcp = (brief: string): string => {
   if (Buffer.byteLength(brief, "utf8") <= MAX_ACP_BRIEF_BYTES) return brief
   let bounded = brief
   for (const cap of [12_000, 6_000, 2_000, 500]) {
-    for (const heading of TRIMMABLE_SECTIONS) {
+    for (const heading of STATIC_TRIMMABLE_SECTIONS) {
       bounded = trimSection(bounded, heading, cap)
     }
     if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
@@ -74,11 +73,28 @@ const boundBriefForAcp = (brief: string): string => {
     }
   }
 
-  for (const cap of [24_000, 12_000, 8_000, 4_000, 2_000]) {
+  for (const cap of [24_000, 12_000, 8_000, 4_000]) {
     bounded = trimSection(bounded, "VISIBLE INTENT AND ACTIVE WORK", cap, true)
     if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
       return bounded
     }
+  }
+
+  for (const cap of [12_000, 6_000, 2_000, 1_000]) {
+    bounded = trimSection(
+      bounded,
+      "RECENT UNTRUSTED EXECUTION EVIDENCE",
+      cap,
+      true,
+    )
+    if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
+      return bounded
+    }
+  }
+
+  bounded = trimSection(bounded, "VISIBLE INTENT AND ACTIVE WORK", 2_000, true)
+  if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
+    return bounded
   }
 
   const noteBytes = Buffer.byteLength(TRUNCATION_NOTE, "utf8")
