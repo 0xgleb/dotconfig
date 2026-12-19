@@ -1078,12 +1078,14 @@ for (const order of ["registry-first", "tasks-first"]) {
 
       const populateRegistry = () =>
         run(
-          registry.enqueue({
+          registry.claim({
+            agent: { id: "fixture-worker", pid: 4242 },
             project: "/fixture/project",
-            role: "worker",
-            requesterId: "fixture-worker",
-            text: "Retain registry data",
+            role: "driver-worker",
+            mode: "task",
+            policyDigest: "fixture-policy-digest",
             now: 1_000,
+            ttlMs: 60_000,
           }),
         )
 
@@ -1105,8 +1107,8 @@ for (const order of ["registry-first", "tasks-first"]) {
 
         const snapshot = await run(registry.snapshot(1_000))
 
-        assert.equal(snapshot.requests.length, 1)
-        if (request) assert.equal(snapshot.requests[0]?.id, request.id)
+        assert.equal(snapshot.leases.length, 1)
+        if (request) assert.equal(snapshot.leases[0]?.id, request.lease.id)
         await withStore(path, async store => {
           const page = await run(store.readTasks(issue(), { limit: 10 }))
 
@@ -1118,7 +1120,7 @@ for (const order of ["registry-first", "tasks-first"]) {
         sql(path, database => {
           assert.equal(
             database.prepare("PRAGMA user_version").get()?.user_version,
-            5,
+            8,
           )
           assert.equal(
             database.prepare("SELECT COUNT(*) AS count FROM issue_plans").get()

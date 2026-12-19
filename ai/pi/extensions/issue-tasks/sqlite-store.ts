@@ -23,14 +23,10 @@ import {
   type IssueTask,
   type IssueTaskRevision,
   type IssueTaskPage,
-  type IssueTaskDetail,
   type IssueTaskProgress,
   type TaskPageInput,
   type TaskFilter,
-  type TaskReadQuery,
-  type IssueTaskPageResult,
   MutationBatchIdSchema,
-  type MutationBatchId,
   type TaskId,
 } from "./model.ts"
 import {
@@ -38,7 +34,6 @@ import {
   DraftKeySchema,
   MAX_TASK_MUTATIONS,
   MAX_TASK_DEPENDENCIES,
-  type TaskMutationError,
   type TaskMutationBatch,
   type TaskReference,
 } from "./mutations.ts"
@@ -53,11 +48,26 @@ import {
   type IssueCandidate,
   type TaskSnapshot,
   type PreparedTaskChanges,
-  type TaskTransitionError,
   type TaskIdAllocation,
   type TaskChangeSummary,
-  type TaskMutationContext,
 } from "./transition.ts"
+import {
+  TaskStoreError,
+  TaskRequestConflictError,
+  TaskCommitUnknownError,
+  type TaskStore,
+  type TaskApplyContext,
+  type TaskApplyResult,
+} from "./store.ts"
+
+export {
+  TaskStoreError,
+  TaskRequestConflictError,
+  TaskCommitUnknownError,
+  type TaskApplyContext,
+  type TaskApplyResult,
+  type TaskApplyError,
+} from "./store.ts"
 
 const StorageIssueIdSchema = Schema.UUID.pipe(
   Schema.brand("StorageIssueRowId"),
@@ -121,80 +131,8 @@ export type {
   IssueTaskPageResult,
 } from "./model.ts"
 
-export class TaskStoreError extends Data.TaggedError("TaskStoreError")<{
-  readonly code:
-    | "invalid_input"
-    | "invalid_path"
-    | "unsupported_schema"
-    | "corrupt_state"
-    | "busy"
-    | "capacity"
-    | "closed"
-    | "io"
-  readonly message: string
-}> {}
-
-export interface TaskApplyContext {
-  readonly actorId: string
-  readonly requestId: string
-  readonly now: number
-  readonly cancellation: TaskMutationContext["cancellation"]
-}
-
-export interface TaskApplyResult {
-  readonly kind: "saved"
-  readonly receipt: "committed" | "replayed" | "recovered"
-  readonly batchId: MutationBatchId
-  readonly issues: readonly IssueTaskRevision[]
-  readonly changed: readonly TaskChangeSummary[]
-  readonly created: readonly TaskIdAllocation[]
-  readonly eventCount: number
-}
-
-export class TaskRequestConflictError extends Data.TaggedError(
-  "TaskRequestConflictError",
-)<{
-  readonly code: "request_conflict"
-  readonly message: string
-}> {}
-
-export class TaskCommitUnknownError extends Data.TaggedError(
-  "TaskCommitUnknownError",
-)<{
-  readonly code: "unknown_completion"
-  readonly batchId: MutationBatchId
-  readonly requestId: string
-  readonly message: string
-  readonly cause: unknown
-}> {}
-
-export type TaskApplyError =
-  | TaskStoreError
-  | TaskMutationError
-  | TaskTransitionError
-  | TaskRequestConflictError
-  | TaskCommitUnknownError
-
-export interface SqliteTaskStore {
-  readonly apply: (
-    input: unknown,
-    context: TaskApplyContext,
-  ) => Effect.Effect<TaskApplyResult, TaskApplyError>
-  readonly readTask: (
-    issue: IssueReference,
-    id: TaskId,
-  ) => StoreEffect<Option.Option<IssueTaskDetail>>
-  readonly readTasks: (
-    issue: IssueReference,
-    page: TaskPageInput,
-    filter?: TaskFilter,
-  ) => StoreEffect<Option.Option<IssueTaskPage>>
-  readonly readProgress: (
-    issue: IssueReference,
-  ) => StoreEffect<Option.Option<IssueTaskProgress>>
-  readonly readManyTasks: (
-    queries: readonly TaskReadQuery[],
-  ) => StoreEffect<readonly IssueTaskPageResult[]>
+export interface SqliteTaskStore extends TaskStore {
+  /** Release the adapter connection after all active calls drain. */
   readonly close: () => StoreEffect<void>
 }
 

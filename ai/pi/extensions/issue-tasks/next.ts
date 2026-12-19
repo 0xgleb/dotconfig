@@ -33,7 +33,7 @@ import {
   type TaskAddress,
   type TaskStatus,
 } from "./model.ts"
-import type { SqliteTaskStore, TaskStoreError } from "./sqlite-store.ts"
+import type { TaskStore, TaskStoreError } from "./store.ts"
 
 export interface IssueNextQuery {
   readonly repository: IssueRepository
@@ -66,7 +66,7 @@ export type IssueNextObserver = (
 export interface IssueNextReaderOptions {
   readonly projects: GitHubProjectReader
   readonly github: Pick<GitHubIssueReader, "get">
-  readonly tasks: Pick<SqliteTaskStore, "readTasks" | "readTask">
+  readonly tasks: Pick<TaskStore, "readTasks" | "readTask">
 }
 
 export interface IssueNextObservation {

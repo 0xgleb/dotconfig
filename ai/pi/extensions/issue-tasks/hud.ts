@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/pi-tui"
 import { framedChromeInset } from "../shared/chrome.ts"
 import type { IssueTaskCounts, IssueTaskProgress } from "./model.ts"
-import type { TaskStoreError } from "./sqlite-store.ts"
+import type { TaskStoreError } from "./store.ts"
 import type { TaskHudFocus, TaskHudFocusError } from "./hud-focus.ts"
 
 export type ConfirmedTaskHudFocus = Extract<

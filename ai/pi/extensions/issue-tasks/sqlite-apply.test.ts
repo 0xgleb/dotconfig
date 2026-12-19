@@ -3996,13 +3996,15 @@ test("version-two history upgrades without losing registry data, history or old 
     let retainedId = ""
     let priorHistory: readonly unknown[] = []
     try {
-      const request = await run(
-        registry.enqueue({
+      const claimed = await run(
+        registry.claim({
+          agent: { id: "fixture-worker", pid: 4242 },
           project: "/fixture/project",
-          role: "worker",
-          requesterId: "fixture-worker",
-          text: "Keep unrelated registry data",
+          role: "driver-worker",
+          mode: "task",
+          policyDigest: "fixture-policy-digest",
           now: 1_000,
+          ttlMs: 60_000,
         }),
       )
       await withStore(path, async store => {
@@ -4050,14 +4052,14 @@ test("version-two history upgrades without losing registry data, history or old 
         )
         assert.equal(
           database.prepare("PRAGMA user_version").get()?.user_version,
-          5,
+          8,
         )
       })
 
       const snapshot = await run(registry.snapshot(1_000))
 
-      assert.equal(snapshot.requests.length, 1)
-      assert.equal(snapshot.requests[0]?.id, request.id)
+      assert.equal(snapshot.leases.length, 1)
+      assert.equal(snapshot.leases[0]?.id, claimed.lease.id)
     } finally {
       registry.close()
     }

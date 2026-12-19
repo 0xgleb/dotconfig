@@ -18,7 +18,7 @@ import type {
   GitHubSchedulingProject,
 } from "./github-project-read.ts"
 import { IssuePickupWriteError } from "./pickup.ts"
-import type { TaskApplyResult } from "./sqlite-store.ts"
+import type { TaskApplyResult } from "./store.ts"
 import type { TaskNativeCall } from "./tool.ts"
 
 export const GITHUB_PROJECT_MEMBERSHIP_DOCUMENT = `query TaskProjectMembership($owner: String!, $name: String!, $number: Int!, $first: Int!, $after: String) {

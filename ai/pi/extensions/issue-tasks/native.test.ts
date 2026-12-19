@@ -11,11 +11,13 @@ import { dirname, join } from "node:path"
 import test, { after, mock } from "node:test"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { Cause, Deferred, Effect, Either, Exit, Scope } from "effect"
+import { Cause, Deferred, Effect, Either, Exit, Option, Scope } from "effect"
+import { decodeIssueReference } from "./identity.ts"
 import type { ToolCall } from "@earendil-works/pi-ai"
 import type { NativeTaskToolOptions } from "./native.ts"
 import type { IssueTaskTool } from "./tool.ts"
-import { openSqliteTaskStore, type TaskStoreError } from "./sqlite-store.ts"
+import { openSqliteTaskStore } from "./sqlite-store.ts"
+import { TaskStoreError } from "./store.ts"
 
 const executable = realpathSync(
   execFileSync("which", ["pi"], { encoding: "utf8" }).trim(),
@@ -164,6 +166,60 @@ test("native composition executes SDK-validated local actions and closes with it
     } finally {
       await close(scope)
     }
+  }))
+
+test("the selected workspace supplies both task writes and HUD reads", () =>
+  fixture(async root => {
+    const scope = Effect.runSync(Scope.make())
+    const selected = join(root, "selected.sqlite")
+    const input = options(root)
+    const ref = decodeIssueReference(issue)
+    assert.ok(Either.isRight(ref))
+    const binding = {
+      ...input,
+      backlog: () => ({}),
+      acquireStore: (cwd: string) => {
+        assert.equal(cwd, root)
+        return Effect.acquireRelease(
+          openSqliteTaskStore({ databasePath: selected }),
+          store => store.close().pipe(Effect.catchAll(input.onCloseFailure)),
+        )
+      },
+    }
+    try {
+      const tool = await acquire(scope, binding)
+      assert.equal((await invoke(tool, add)).details.outcome.kind, "saved")
+      assert.ok(tool.readProgress)
+      const progress = await Effect.runPromise(tool.readProgress(ref.right))
+      assert.ok(Option.isSome(progress))
+      assert.equal(progress.value.counts.todo, 1)
+      assert.equal(existsSync(selected), true)
+      assert.equal(existsSync(input.databasePath), false)
+    } finally {
+      await close(scope)
+    }
+  }))
+
+test("an unavailable workspace never falls back to a default database", () =>
+  fixture(async root => {
+    const input = options(root)
+    const failure = new TaskStoreError({
+      code: "invalid_path",
+      message: "Checkout does not belong to this workspace",
+    })
+    const result = await Effect.runPromise(
+      Effect.either(
+        Effect.scoped(
+          native.acquireNativeTaskTool({
+            ...input,
+            acquireStore: () => Effect.fail(failure),
+          }),
+        ),
+      ),
+    )
+    assert.ok(Either.isLeft(result))
+    assert.equal(result.left, failure)
+    assert.equal(existsSync(input.databasePath), false)
   }))
 
 test("independent native scopes share persisted tasks but not connection lifetime", () =>
