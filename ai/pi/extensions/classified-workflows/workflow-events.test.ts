@@ -13,7 +13,7 @@ import { TELEGRAM_RESUME_EVENT } from "../shared/telegram-resume.ts"
 const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8")
 const harness = () => {
   const start = source.indexOf("  const validWorkflowQuestionId =")
-  const end = source.indexOf('  pi.on("agent_start",', start)
+  const end = source.indexOf("  let reviewRound =", start)
   assert.ok(start >= 0 && end > start)
   const listeners = new Map<string, (value: unknown) => void>()
   const initial = {

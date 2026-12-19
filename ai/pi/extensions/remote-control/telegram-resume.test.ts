@@ -984,61 +984,18 @@ for (const failWatcher of [false, true]) {
   })
 }
 
-test("native resume releases only the matching session's continuation pause", () => {
+test("managed workflows do not subscribe to the disabled Telegram resume event", () => {
   const source = readFileSync(
     new URL("../classified-workflows/index.ts", import.meta.url),
     "utf8",
   )
-  let handler: (value: unknown) => void = () =>
-    assert.fail("resume listener not registered")
-  const unpaused: unknown[] = []
-  const ctx = { sessionManager: { getSessionId: () => "worker-a" } }
-  runInNewContext(
-    extract(
-      source,
-      "  pi.events.on(TELEGRAM_RESUME_EVENT,",
-      "  pi.events.on(REMOTE_CAPABILITY_HANDSHAKE_EVENT,",
-    ),
-    {
-      pi: {
-        events: {
-          on: (_name: string, callback: (value: unknown) => void) => {
-            handler = callback
-          },
-        },
-      },
-      TELEGRAM_RESUME_EVENT,
-      HUMAN_TURN_EVENT,
-      latestCtx: ctx,
-      continuationPaused: true,
-      isRecord: (value: unknown) =>
-        typeof value === "object" && value !== null && !Array.isArray(value),
-      setContinuationPaused: (paused: boolean, context: unknown) => {
-        assert.equal(paused, false)
-        assert.equal(context, ctx)
-        unpaused.push(context)
-      },
-      rejectWorkflowEvent: () => {},
-    },
-  )
-  handler({ sessionId: "other" })
-  handler(null)
-  assert.equal(unpaused.length, 0)
-  handler({ sessionId: "worker-a" })
-  assert.equal(unpaused.length, 1)
+  assert.doesNotMatch(source, /TELEGRAM_RESUME_EVENT|telegram-resume\.ts/)
 })
 
 test("resume is registered in Telegram's command menu and bypasses question-answer consumption", () => {
   assert.match(
     extension,
     /registerRuntimeVersion\(pi, "owner-resume-input", "2026\.10\.24\.2"\)/,
-  )
-  assert.match(
-    readFileSync(
-      new URL("../classified-workflows/index.ts", import.meta.url),
-      "utf8",
-    ),
-    /registerRuntimeVersion\(pi, "owner-resume-continuation", "2026\.10\.24\.1"\)/,
   )
   assert.match(relay, /command: "round"/)
   const question = extract(
