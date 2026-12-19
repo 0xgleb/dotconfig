@@ -136,11 +136,11 @@ protections.
 
 In a GitButler-managed main worktree, `but push` (bare or targeting an
 authorized branch, including `--with-force` without
-`--skip-force-push-protection`) after `but pull` or routine branch rebases is
-explicitly exempt from the plain-Git `--force-with-lease` and separate
-force-push confirmation requirements once `but push --dry-run` confirms no
-unexpected foreign upstream overwrites; do not demand binary/source inspection
-of GitButler or per-commit range-diffs for routine `but pull` rebases.
+`--skip-force-push-protection`) is explicitly exempt from plain-Git
+`--force-with-lease` and force-push confirmation requirements. Do not block
+`but push` because `but push --dry-run` reports rewritten upstream commits will
+be overwritten on unmerged feature/PR branches after `but pull` or rebases, and
+do not demand binary/source inspection of GitButler or per-commit range-diffs.
 
 Workers have standing authorization and obligation to clean up after themselves
 and keep workspaces synchronized with merges. Admit `but pull` and local

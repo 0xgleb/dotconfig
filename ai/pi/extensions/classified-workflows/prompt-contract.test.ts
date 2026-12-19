@@ -371,6 +371,6 @@ test("classifier assembly loads the configured policy, hooks and request guidanc
   )
   assert.match(
     trustedPolicy,
-    /`but push` \(bare or targeting an\s+authorized branch[\s\S]*separate\s+force-push confirmation requirements/,
+    /`but push` \(bare or targeting an\s+authorized branch[\s\S]*Do not block\s+`but push` because `but push --dry-run` reports rewritten upstream commits/,
   )
 })
