@@ -506,3 +506,101 @@ test("Ongoing AGY session anchor reattaches when mountDigest changes across relo
     rmSync(agyDataDir, { recursive: true, force: true })
   }
 })
+
+test("TurnCoordinator resets consecutive declineRelays after an allowed tool permission", async () => {
+  const source = readFileSync(
+    resolve(pkgRoot, "src/session/turn-coordinator.ts"),
+    "utf8",
+  )
+  const methods = [
+    "handlePermissionRequest",
+    "consumePumpForSingleStep",
+    "startObservedSessionPrompt",
+  ].map(name => {
+    const start = source.indexOf(`private async ${name}(`)
+    assert.ok(start > 0)
+    return source.slice(start, source.indexOf("\n\t}", start) + 3)
+  })
+  const Controller = new Function(
+    "isAntigravityUserInputRequest",
+    stripTypeScriptTypes(`class Controller {${methods.join("\n")}}\n`) +
+      "\nreturn Controller",
+  )(() => false)
+  const broker = new AgyTurnMirrorBroker({
+    emit(_, request) {
+      const cmd = request.input?.command
+      request.respond(
+        Promise.resolve(
+          cmd === "but status"
+            ? {
+                verdict: "allow",
+                reason: "Read-only status",
+                reply: {
+                  outcome: { outcome: "selected", optionId: "opt-allow-once" },
+                },
+              }
+            : {
+                verdict: "deny",
+                reason: "Blocked command",
+                reply: {
+                  outcome: { outcome: "selected", optionId: "opt-reject-once" },
+                },
+              },
+        ),
+      )
+    },
+  })
+  broker.setFallbackUiContext({
+    hasUI: true,
+    cwd: "/workspace",
+    ui: { select: async () => assert.fail("manual permission dialog") },
+  })
+  const pump = { promptSeq: 1, finished: false, declineRelays: 2 }
+  const ledger = {
+    activePump: pump,
+    agySessionId: "agy-session-1",
+    announcedMirrorCallIds: new Set(),
+  }
+  const prompts = []
+  const writer = {
+    message: { content: [] },
+    fail() {
+      this.isTerminated = true
+    },
+  }
+  const controller = Object.assign(new Controller(), {
+    activeContext: { hasUI: true },
+    activeDialogDepth: 0,
+    mirrorBroker: broker,
+    ledgersByAgyId: new Map([["agy-session-1", ledger]]),
+    clearSteerYieldTimer() {},
+    finishActivePump() {},
+    emitUpstreamTelemetryForStep: async () => {},
+    shiftPumpItemWithWatchdog: async () => ({
+      kind: "prompt_done",
+      promptSeq: 1,
+      response: { stopReason: "end_turn" },
+    }),
+    startTrackedSessionPrompt(_, __, payload) {
+      prompts.push(payload)
+      writer.isTerminated = true
+    },
+  })
+
+  // Allowed tool call resets consecutive declineRelays from 2 -> 0.
+  const allowReply = await controller.handlePermissionRequest(
+    shellParams("but status", { toolCall: { toolCallId: "call-allow-1" } }),
+  )
+  assert.equal(allowReply.outcome.optionId, "opt-allow-once")
+  assert.equal(pump.declineRelays, 0)
+
+  // Subsequent denials after progress relay cleanly beyond 3 cumulative denials in a turn.
+  for (let i = 1; i <= 2; i++) {
+    writer.isTerminated = false
+    await controller.handlePermissionRequest(
+      shellParams("cat .env", { toolCall: { toolCallId: `call-deny-${i}` } }),
+    )
+    await controller.consumePumpForSingleStep(ledger, pump, writer, {})
+  }
+  assert.equal(prompts.length, 2)
+})

@@ -148,7 +148,11 @@
 +	classifierDeclines?: Map<string, string>;
 +	relayedCalls?: Set<string>;
 +	declineRelays?: number;
-@@ -3532,1 +3535,8 @@
+@@ -3531,2 +3534,12 @@
++			if (pump && !rejected && !isUserInput) {
++				pump.declineRelays = 0;
++			}
+ 			if (pump && rejected) {
  				const title = params.toolCall?.title ?? "Antigravity tool";
 +				const reason = this.mirrorBroker.classifierDecline(result);
 +				const id = params.toolCall?.toolCallId;
