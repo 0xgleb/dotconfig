@@ -2273,7 +2273,6 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       !capabilityCircuit.open &&
       goalState?.status !== "active" &&
       loopState?.status !== "active" &&
-      Either.isRight(ownerAllowance.admit()) &&
       pi.getActiveTools().includes("task"),
   )
 
