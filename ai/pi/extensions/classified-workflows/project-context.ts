@@ -314,6 +314,7 @@ export const runtimeProjectContext = (cwd: string): RuntimeProjectContext => {
   const status = spawnSync(
     "git",
     [
+      "--no-optional-locks",
       "-C",
       resolvedCwd,
       "status",

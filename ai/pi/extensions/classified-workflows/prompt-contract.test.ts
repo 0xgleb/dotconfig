@@ -365,4 +365,8 @@ test("classifier assembly loads the configured policy, hooks and request guidanc
       '{"verdict":"allow"|"remediate"|"block","reason":"brief explanation"}',
     ),
   )
+  assert.match(
+    trustedPolicy,
+    /Workers have standing authorization and obligation to clean up after themselves[\s\S]*but branch delete/,
+  )
 })
