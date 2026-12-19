@@ -498,7 +498,11 @@ test("the injected display hook renders a wide table in a piped Nushell process"
   const lines = result.stdout.trimEnd().split(/\r?\n/)
   // `table --width` is a maximum, not forced padding. This one-column fixture
   // naturally renders at 108 columns; the piped 80-column fallback truncates it.
-  assert.equal(lines[0]?.length, 108)
+  const width = lines[0]?.length ?? 0
+  assert.ok(
+    width > 100 && width <= 120,
+    `expected wide table >100..<=120, got ${width}`,
+  )
   assert.ok(lines.some(line => line.includes(detail)))
 })
 

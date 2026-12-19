@@ -607,6 +607,8 @@ const MANAGEMENT_TOOLS: readonly string[] = [
   "edit",
   "ask_user",
   "report_owner",
+  "web_search",
+  "web_fetch",
   "workflow",
 ]
 const SCOPE_ENTRY = "manager.native-scope.v1"

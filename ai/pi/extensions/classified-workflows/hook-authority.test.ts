@@ -163,7 +163,7 @@ test("static wiring: the runtime uses the registered authority boundary", () => 
     true,
   )
   assert.equal(source.includes("return withGitHookAuthority("), true)
-  assert.match(source, /classify\(\s*checkedRequest,\s*ctx,\s*signal,/u)
+  assert.match(source, /classify\(\s*checkedRequest,\s*ctx,\s*signal/u)
 })
 
 test("only exact registered modes are accepted, with typed failure for malformed input", () => {

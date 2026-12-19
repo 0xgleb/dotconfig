@@ -135,7 +135,7 @@ test("voice notes authenticate before bounded local transcription", () => {
 test("forwarded Telegram conversations keep typed attribution through bridge enqueue", () => {
   assert.match(
     source,
-    /text: `\$\{reactionContext\}\$\{telegramOwnerConversationText\(update\.message, update\.message\.userId\)\}`/,
+    /text:[\s\S]*?`\$\{reactionContext\}\$\{telegramOwnerConversationText\(update\.message, update\.message\.userId\)\}`/,
   )
   assert.match(
     source,

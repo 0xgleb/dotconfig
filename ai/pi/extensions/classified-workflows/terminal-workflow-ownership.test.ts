@@ -5,7 +5,7 @@ import { workflowAuditEvidence, type WorkflowAudit } from "./workflow-audit.ts"
 
 const assertContract = (prompt: string, pattern: RegExp): void =>
   assert.ok(
-    pattern.test(prompt),
+    pattern.test(prompt.replace(/\s+/gu, " ")),
     `Missing classifier contract: ${pattern.source}`,
   )
 
@@ -58,21 +58,14 @@ for (const status of ["failed", "cancelled", "completed"] as const) {
     })
     assert.ok(prompt.includes(`typed workflow audit: wf-7 status=${status}`))
     assert.ok(prompt.includes("review coverage incomplete"))
+    assertContract(prompt, /Workflow ownership covers that semantic task/i)
     assertContract(
       prompt,
-      /A terminal workflow audit is execution-state evidence, not a live ownership lease\./,
+      /Do not call independent work a duplicate without concrete overlap/i,
     )
     assertContract(
       prompt,
-      /same-session workflow identity and evidence that all of its children have settled/i,
-    )
-    assertContract(
-      prompt,
-      /incomplete assessment or missing checkpoint does not make settled execution active/i,
-    )
-    assertContract(
-      prompt,
-      /apply this distinction to ordinary source actions as well as new workflow launches/i,
+      /Leave workflow accounting, phase allowances, reset conditions, and execution\s+state to authoritative runtime context/i,
     )
   })
 }
@@ -91,22 +84,15 @@ test("classifier prompt preserves completed evidence and independent gates", () 
   })
   assertContract(
     prompt,
-    /retain usable completed child evidence and reject unchanged duplicate work/i,
+    /Retain usable completed evidence without treating partial\s+coverage as convergence or rerunning unchanged completed work/i,
+  )
+  assertContract(prompt, /Workflow ownership covers that semantic task/i)
+  assertContract(
+    prompt,
+    /Read-only parallel investigation does not authorize concurrent mutations/i,
   )
   assertContract(
     prompt,
-    /a running child or newer active successor retains its actual delegated scope/i,
-  )
-  assertContract(
-    prompt,
-    /A terminal status alone does not prove that every child has stopped/i,
-  )
-  assertContract(
-    prompt,
-    /does not grant mutation, TTDD, review, publication, or secret-access authority/i,
-  )
-  assertContract(
-    prompt,
-    /do not transfer workflow identifiers or state between sessions/i,
+    /Independent review workflows remain subject to their existing scope/i,
   )
 })

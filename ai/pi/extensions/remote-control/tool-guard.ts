@@ -43,7 +43,9 @@ export const enterRemoteToolGuard = (
             tool === "edit" ||
             tool === "workflow" ||
             tool === "ask_user" ||
-            tool === "report_owner",
+            tool === "report_owner" ||
+            tool === "web_search" ||
+            tool === "web_fetch",
         )
       : []
   let restored = false

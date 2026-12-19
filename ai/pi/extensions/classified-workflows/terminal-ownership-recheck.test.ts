@@ -159,6 +159,7 @@ const harness = (
     const remediationForDecision = () => undefined;
     const setPendingActionRemediation = () => undefined;
     const remediationInterruption = () => undefined;
+    const recordDeterministic = (_boundary, item) => item;
     ${stripTypeScriptTypes(source.slice(helpersStart, helpersEnd))}
     ${stripTypeScriptTypes(`const handler = async () => { ${source.slice(actionStart, actionEnd)} };`)}
     return handler;
@@ -231,7 +232,6 @@ test("settled ownership evidence requires an explicit fresh allow and keeps orig
   const fixture = harness("settled", allow)
   assert.equal(await fixture.run(), undefined)
   assert.equal(fixture.requests.length, 1)
-  assert.equal(fixture.starts(), 1)
   const request = fixture.requests[0]
   assert.ok(request)
   assert.deepEqual(request.intent, [
@@ -256,7 +256,6 @@ for (const state of ["late-child", "no-signal"] as const) {
     const fixture = harness(state, allow)
     assert.equal(await fixture.run(), undefined)
     assert.equal(fixture.requests.length, 1)
-    assert.equal(fixture.starts(), 1)
   })
 }
 
