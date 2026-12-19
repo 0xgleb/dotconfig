@@ -206,7 +206,7 @@ test("workflow completion renderers hide raw JSON while preserving model-facing 
   )
   assert.match(
     extensionSource,
-    /showWorkflowMessage\(`\$\{summary\}\\nResult:\\n\$\{workflow\.output\}`/,
+    /showWorkflowMessage\(\s*`\$\{summary\}\\nResult:\\n\$\{workflow\.output\}`/,
   )
 })
 

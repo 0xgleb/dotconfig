@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { createTournamentReturnHooks } from "./tournament-return.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { basename, isAbsolute, resolve } from "node:path"
@@ -1590,8 +1591,15 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       parentEvidence,
       { background: true, workflowId: id },
     )
+    const tournamentHooks = createTournamentReturnHooks(
+      label,
+      repositoryRootForPath(ctx.cwd) ?? ctx.cwd,
+      artifactPaths(artifactProvenance),
+    )
     const runAgent = auditedAgentRunner(
-      classifiedRunAgent,
+      tournamentHooks
+        ? tournamentHooks.guardRunner(classifiedRunAgent)
+        : classifiedRunAgent,
       childAudits,
       sanitizeProcessDiagnostic,
       event => {
@@ -1602,6 +1610,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
         )
         renderWorkflowPanel(ctx)
       },
+      tournamentHooks?.persistNormalizedResult,
     )
 
     void runWorkflowScript(
@@ -3417,8 +3426,15 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
         skillProcedures,
         parentEvidence,
       )
+      const tournamentHooks = createTournamentReturnHooks(
+        auditLabel,
+        repositoryRootForPath(ctx.cwd) ?? ctx.cwd,
+        artifactPaths(artifactProvenance),
+      )
       const runAgent = auditedAgentRunner(
-        classifiedRunAgent,
+        tournamentHooks
+          ? tournamentHooks.guardRunner(classifiedRunAgent)
+          : classifiedRunAgent,
         childAudits,
         sanitizeProcessDiagnostic,
         event => {
@@ -3432,6 +3448,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
             progress,
           })
         },
+        tournamentHooks?.persistNormalizedResult,
       )
 
       let requestDetach = (): void => {}

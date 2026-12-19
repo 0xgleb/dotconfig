@@ -378,6 +378,7 @@ export const auditedAgentRunner = (
   audits: ChildAudit[],
   sanitize: (text: string) => string,
   onEvent?: (event: ChildAuditEvent) => void,
+  persistResult?: (request: AgentRequest, result: AgentResult) => AgentResult,
 ): ((
   request: AgentRequest,
   signal: AbortSignal,
@@ -455,6 +456,10 @@ export const auditedAgentRunner = (
               usageTokens: result.usageTokens,
             }
           : result
+      const finalResult =
+        !observerFailure && persistResult
+          ? persistResult(request, normalizedResult)
+          : normalizedResult
       const audit: ChildAudit = {
         index,
         ...(task ? { task } : {}),
@@ -462,8 +467,8 @@ export const auditedAgentRunner = (
         tools,
         startedAt,
         finishedAt: Date.now(),
-        status: normalizedResult.status,
-        usageTokens: normalizedResult.usageTokens,
+        status: finalResult.status,
+        usageTokens: finalResult.usageTokens,
         outputCharacters: result.output.length,
         ...(result.output
           ? {
@@ -473,11 +478,11 @@ export const auditedAgentRunner = (
               ),
             }
           : {}),
-        ...(normalizedResult.status === "completed"
+        ...(finalResult.status === "completed"
           ? completedDiagnostic
             ? { reason: sanitize(completedDiagnostic).slice(0, 1_000) }
             : {}
-          : { reason: sanitize(normalizedResult.reason).slice(0, 1_000) }),
+          : { reason: sanitize(finalResult.reason).slice(0, 1_000) }),
       }
       notify({ kind: "finished", audit })
       if (observerFailure) {
@@ -490,7 +495,7 @@ export const auditedAgentRunner = (
         }
       }
       audits.push(audit)
-      return normalizedResult
+      return finalResult
     } catch (error) {
       const audit: ChildAudit = {
         index,
