@@ -188,7 +188,7 @@ Verify prerequisites before doing anything:
    ```
    If dirty, tell the user and stop.
 
-Build every independent pass with `pass.mjs` as described in [neon.md](neon.md).
+Build every independent pass with `pass.ts` as described in [neon.md](neon.md).
 Never dispatch the unwrapped templates or launch external model CLIs.
 
 ## 2. Resolve scope & prepare workspace
