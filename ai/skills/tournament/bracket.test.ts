@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { start, bracket } from "./bracket.mjs"
+import { start, bracket } from "./bracket.ts"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { readFileSync } from "node:fs"
@@ -11,10 +11,10 @@ test("judge input cannot supply a foreground decision", () => {
     combined: "Complete alternative",
     rationale: "Simpler",
   }
-  const check = input =>
+  const check = (input: unknown) =>
     spawnSync(
       process.execPath,
-      [fileURLToPath(new URL("./bracket.mjs", import.meta.url)), "--verdict"],
+      [fileURLToPath(new URL("./bracket.ts", import.meta.url)), "--verdict"],
       { input: JSON.stringify(input), encoding: "utf8" },
     )
   assert.deepEqual(JSON.parse(check(verdict).stdout), verdict)
@@ -31,7 +31,8 @@ const config = { objective: "Design a store", rubric: "Prefer recovery" }
 
 test("batch preserves a supplied original length and distinguishes identical open briefs", async () => {
   const skill = readFileSync(new URL("./SKILL.md", import.meta.url), "utf8")
-  const code = skill.match(/```javascript\n([\s\S]+?)\n```/)[1]
+  const code = skill.match(/```javascript\n([\s\S]+?)\n```/)?.[1]
+  assert.ok(code)
   const run = new Function(
     "jobs",
     "agent",
@@ -41,8 +42,20 @@ test("batch preserves a supplied original length and distinguishes identical ope
     "phaseLabel",
     "cwd",
     code,
-  )
-  const prompts = []
+  ) as (
+    jobs: readonly { id: string; brief: string; tag: string }[],
+    agent: (prompt: string) => Promise<{
+      status: string
+      output: string
+      outputCharacters: number
+    }>,
+    parallel: (jobs: readonly (() => Promise<unknown>)[]) => Promise<unknown[]>,
+    phase: () => void,
+    route: string,
+    phaseLabel: string,
+    cwd: string,
+  ) => Promise<{ reply: { outputCharacters: number } }[]>
+  const prompts: string[] = []
   const results = await run(
     ["slot1", "slot2"].map((id, index) => ({
       id,
@@ -65,10 +78,10 @@ test("batch preserves a supplied original length and distinguishes identical ope
 })
 
 test("recovery preserves full returns and never awards a truncated or missing match", () => {
-  const recover = data =>
+  const recover = (data: unknown) =>
     spawnSync(
       process.execPath,
-      [fileURLToPath(new URL("./bracket.mjs", import.meta.url)), "--recover"],
+      [fileURLToPath(new URL("./bracket.ts", import.meta.url)), "--recover"],
       { input: JSON.stringify(data), encoding: "utf8" },
     )
   const output = "A".repeat(3200)
@@ -110,11 +123,13 @@ test("recovery preserves full returns and never awards a truncated or missing ma
 
 test("default tournament advances only foreground choices across four rounds", () => {
   const run = start(config)
+  assert.ok(!run.error)
   assert.equal(run.entrants.length, 16)
   const proposals = run.entrants.map((_, i) => `Proposal ${i}`)
-  const matches = {}
+  const matches: Record<string, Record<string, unknown>> = {}
   for (const size of [8, 4, 2, 1]) {
     const round = bracket(run, proposals, matches)
+    assert.ok(!round.error && "pending" in round && round.pending)
     assert.equal(round.pending.length, size)
     for (const { id } of round.pending) {
       matches[id] = {
@@ -124,16 +139,18 @@ test("default tournament advances only foreground choices across four rounds", (
       }
     }
     const judged = bracket(run, proposals, matches)
+    assert.ok(!judged.error && "choices" in judged && judged.choices)
     assert.equal(judged.pending.length, 0)
     assert.equal(judged.choices.length, size)
     for (const { id } of judged.choices) {
-      matches[id].decision = {
+      matches[id]!.decision = {
         advance: size === 1 ? "combined" : "winner",
         rationale: "Fits the constraints",
       }
     }
   }
   const result = bracket(run, proposals, matches)
+  assert.ok(!result.error && "winner" in result)
   assert.equal(result.winner, "Design 4.1")
   assert.equal(result.judged, 15)
   assert.equal(result.advanced, 15)
@@ -145,14 +162,17 @@ test("mixed cohorts, byes and incomplete pairs retain exact source proposals", (
     count: 3,
     cohorts: [{ count: 2, direction: "SQL" }, { count: 1 }],
   })
+  assert.ok(!run.error)
   assert.deepEqual(run.entrants, ["SQL", "SQL", null])
   const proposals = ["A", "B", "C"]
   const first = bracket(run, proposals, {})
+  assert.ok(!first.error && "bye" in first)
   assert.equal(first.bye, "C")
   assert.equal(first.winner, undefined)
   const verdict = { winner: "B", combined: "Combined", rationale: "Better" }
   const decision = { advance: "winner", rationale: "Simpler" }
   const second = bracket(run, proposals, { 1.1: { ...verdict, decision } })
+  assert.ok(!second.error && "pending" in second)
   assert.deepEqual(second.pending, [{ id: "2.1", A: "B", B: "C" }])
   for (const invalid of [
     {},

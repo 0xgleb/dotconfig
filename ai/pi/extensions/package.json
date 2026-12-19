@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "format": "prettier --write --no-error-on-unmatched-pattern --config ../../../prettier.config.mjs ../../../ai/**/*.{ts,tsx,mts,cts}",
-    "format:check": "prettier --check --no-error-on-unmatched-pattern --config ../../../prettier.config.mjs ../../../ai/**/*.{ts,tsx,mts,cts}",
+    "format": "prettier --write --no-error-on-unmatched-pattern --config ../../../prettier.config.ts ../../../ai/**/*.{ts,tsx,mts,cts}",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern --config ../../../prettier.config.ts ../../../ai/**/*.{ts,tsx,mts,cts}",
     "typecheck": "nix build --no-link ../../..#pi-extension-typecheck"
   },
   "keywords": [

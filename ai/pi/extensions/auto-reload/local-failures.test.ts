@@ -10,7 +10,7 @@ const fixture = fileURLToPath(
   new URL("./test-fixtures/local-failure.ts", import.meta.url),
 )
 const hostSupport = fileURLToPath(
-  new URL("../../../test/pi-host-test-support.mjs", import.meta.url),
+  new URL("../../../test/pi-host-test-support.ts", import.meta.url),
 )
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null

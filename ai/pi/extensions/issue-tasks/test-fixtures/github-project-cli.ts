@@ -1,7 +1,13 @@
+interface ProjectRequest {
+  readonly variables: {
+    readonly project: string
+  }
+}
+
 const mode = process.argv[2]
 let input = ""
 process.stdin.setEncoding("utf8")
-process.stdin.on("data", chunk => {
+process.stdin.on("data", (chunk: string) => {
   input += chunk
 })
 process.stdin.on("end", () => {
@@ -11,9 +17,9 @@ process.stdin.on("end", () => {
     return
   }
 
-  const request = JSON.parse(input)
+  const request = JSON.parse(input) as ProjectRequest
   const personal = request.variables.project === "PVT_kwHOAl_tIc4BpO1U"
-  const field = (id, name, backing) => ({
+  const field = (id: string, name: string, backing: string | null) => ({
     __typename: "ProjectV2Field",
     id,
     name,
@@ -22,7 +28,7 @@ process.stdin.on("end", () => {
     issueField:
       backing === null ? null : { __typename: "IssueFieldNumber", id: backing },
   })
-  const number = (id, value) =>
+  const number = (id: string, value: number) =>
     personal
       ? {
           __typename: "ProjectV2ItemFieldNumberValue",

@@ -1,12 +1,25 @@
 import assert from "node:assert/strict"
 
+interface PlacementRequest {
+  readonly query: string
+  readonly variables: {
+    readonly owner?: string
+    readonly name?: string
+    readonly number?: number
+    readonly input?: {
+      readonly projectId?: string
+      readonly contentId?: string
+    }
+  }
+}
+
 let input = ""
 process.stdin.setEncoding("utf8")
-process.stdin.on("data", chunk => {
+process.stdin.on("data", (chunk: string) => {
   input += chunk
 })
 process.stdin.on("end", () => {
-  const request = JSON.parse(input)
+  const request = JSON.parse(input) as PlacementRequest
   const project = "PVT_kwHOAl_tIc4BpO1U"
   const repository = "0xgleb/dotconfig"
   const number = 179
@@ -16,7 +29,7 @@ process.stdin.on("end", () => {
     isArchived: false,
     project: { id: project },
   }
-  let data
+  let data: Record<string, unknown>
   if (request.query.startsWith("query TaskProjectMembership")) {
     assert.equal(request.variables.owner, "0xgleb")
     assert.equal(request.variables.name, "dotconfig")
@@ -37,8 +50,8 @@ process.stdin.on("end", () => {
     }
   } else {
     assert.ok(request.query.startsWith("mutation TaskProjectPlacement"))
-    assert.equal(request.variables.input.projectId, project)
-    assert.equal(request.variables.input.contentId, issueId)
+    assert.equal(request.variables.input?.projectId, project)
+    assert.equal(request.variables.input?.contentId, issueId)
     data = {
       addProjectV2ItemById: {
         item: {

@@ -69,7 +69,7 @@
         prettier = {
           enable = true;
           excludes = [ "\\.md$" ];
-          settings.configPath = "${./prettier.config.mjs}";
+          settings.configPath = "${./prettier.config.ts}";
         };
       };
       gitHooks = nixpkgs.lib.genAttrs hookSystems (

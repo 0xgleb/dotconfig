@@ -42,7 +42,7 @@ test("the installed pre-commit runner preserves unrelated index and worktree byt
       path.endsWith(".json") ? "{}\n" : "export const baseline = 1\n",
     )
   }
-  for (const path of [".pre-commit-config.yaml", "prettier.config.mjs"]) {
+  for (const path of [".pre-commit-config.yaml", "prettier.config.ts"]) {
     copyFileSync(join(project, path), join(fixture, path))
   }
   git("add", "--all")

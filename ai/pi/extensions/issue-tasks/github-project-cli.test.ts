@@ -13,7 +13,7 @@ import { GITHUB_PROJECT_SCHEDULING_DOCUMENT } from "./github-project-read.ts"
 
 const cwd = fileURLToPath(new URL("../../../../", import.meta.url))
 const program = fileURLToPath(
-  new URL("./test-fixtures/github-project-cli.mjs", import.meta.url),
+  new URL("./test-fixtures/github-project-cli.ts", import.meta.url),
 )
 const probe = (mode = "success", fixtureProgram = program) => {
   const children: ChildProcess[] = []
@@ -75,7 +75,7 @@ test("native pickup uses the same bounded subprocess transport for read and narr
   const pickup = probe(
     "success",
     fileURLToPath(
-      new URL("./test-fixtures/github-pickup-cli.mjs", import.meta.url),
+      new URL("./test-fixtures/github-pickup-cli.ts", import.meta.url),
     ),
   )
   t.after(source.cleanup)

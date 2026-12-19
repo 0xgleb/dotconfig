@@ -19,7 +19,7 @@ const processes: typeof import("node:child_process") = require("node:child_proce
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null
 const support: unknown = await import(
-  new URL("../../../test/pi-host-test-support.mjs", import.meta.url).href
+  new URL("../../../test/pi-host-test-support.ts", import.meta.url).href
 )
 
 assert.ok(record(support) && typeof support.loadHostExtension === "function")

@@ -5,7 +5,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
-import { loadHostExtension } from "../../../test/pi-host-test-support.mjs"
+import { loadHostExtension } from "../../../test/pi-host-test-support.ts"
 import {
   QUESTION_REMOTE_RESOLUTION_EVENT,
   QUESTION_STATE_ENTRY,

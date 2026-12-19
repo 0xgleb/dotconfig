@@ -24,11 +24,13 @@ const terminal = {
   usage: { kind: "unknown" },
 }
 
-// This consumer is JavaScript deliberately: malformed wire values must reach
-// the runtime boundary without being cast into validated TypeScript types.
-test("malformed persisted inputs fail through the JavaScript call boundary", async () => {
+const untypedDecide = decideAttemptEvent as (
+  ...args: readonly unknown[]
+) => Effect.Effect<{ readonly kind: string }, AttemptEventError>
+
+test("malformed persisted inputs fail through the untyped runtime call boundary", async () => {
   const accepted = await Effect.runPromise(
-    decideAttemptEvent(snapshot, identity, absent, terminal),
+    untypedDecide(snapshot, identity, absent, terminal),
   )
   assert.equal(accepted.kind, "appended")
   for (const args of [
@@ -36,7 +38,7 @@ test("malformed persisted inputs fail through the JavaScript call boundary", asy
     [snapshot, { ...identity, fence: "not-a-uuid" }, absent, terminal],
     [snapshot, identity, { kind: "recorded" }, terminal],
   ]) {
-    const effect = Reflect.apply(decideAttemptEvent, undefined, args)
+    const effect = Reflect.apply(untypedDecide, undefined, args)
     assert.ok(Effect.isEffect(effect))
     const result = await Effect.runPromise(Effect.either(effect))
     assert.equal(result._tag, "Left")

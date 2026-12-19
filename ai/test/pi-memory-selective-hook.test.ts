@@ -53,7 +53,7 @@ test("the installed hook preserves peer bytes for the exact memory configuration
     mkdirSync(dirname(join(fixture, path)), { recursive: true })
     writeFileSync(join(fixture, path), "baseline fixture content\n")
   }
-  for (const path of [".pre-commit-config.yaml", "prettier.config.mjs"])
+  for (const path of [".pre-commit-config.yaml", "prettier.config.ts"])
     copyFileSync(join(project, path), join(fixture, path))
   git("add", "--all")
   git("commit", "--quiet", "-m", "fixture baseline")

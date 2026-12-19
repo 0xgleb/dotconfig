@@ -252,7 +252,7 @@ const dispatch = async (name: string, event: unknown) => {
 
 try {
   const support: unknown = await import(
-    new URL("../../../../test/pi-host-test-support.mjs", import.meta.url).href
+    new URL("../../../../test/pi-host-test-support.ts", import.meta.url).href
   )
 
   assert.ok(

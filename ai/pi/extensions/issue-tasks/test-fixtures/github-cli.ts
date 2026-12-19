@@ -1,7 +1,16 @@
+interface GraphQlRequest {
+  readonly variables: {
+    readonly owner: string
+    readonly name: string
+    readonly number?: number
+    readonly states?: readonly string[]
+  }
+}
+
 const mode = process.argv[2]
 let input = ""
 process.stdin.setEncoding("utf8")
-process.stdin.on("data", chunk => {
+process.stdin.on("data", (chunk: string) => {
   input += chunk
 })
 process.stdin.on("end", () => {
@@ -22,7 +31,7 @@ process.stdin.on("end", () => {
     process.stdout.write("{", () => process.exit(0))
     return
   }
-  const request = JSON.parse(input)
+  const request = JSON.parse(input) as GraphQlRequest
   const variables = request.variables
   const repository = `${variables.owner}/${variables.name}`
   const number = variables.number ?? 1
@@ -69,7 +78,7 @@ process.stdin.on("end", () => {
       : mode === "oversize"
         ? json + " ".repeat(1_048_577)
         : mode === "unicode-over"
-          ? "😀".repeat(262_145)
+          ? "\u{1F600}".repeat(262_145)
           : json
   process.stdout.write(payload, () => process.exit(0))
 })

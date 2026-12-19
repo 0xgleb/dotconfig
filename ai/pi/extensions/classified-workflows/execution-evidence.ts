@@ -1803,7 +1803,7 @@ export const selectRelevantExecutionEvidence = (
       ".git/hooks/post-commit",
       ".git/hooks/pre-push",
       ".pre-commit-config.yaml",
-      "prettier.config.mjs",
+      "prettier.config.ts",
       ".prettierignore",
     ]
     const latestSourceReads = new Map<string, number>()
