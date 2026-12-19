@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import childProcess from "node:child_process"
-import { EventEmitter } from "node:events"
+import { EventEmitter, once } from "node:events"
 import { syncBuiltinESMExports } from "node:module"
 import { homedir } from "node:os"
 import { mock } from "node:test"
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url"
 import { Type } from "typebox"
 import type {
   ExtensionAPI,
+  ExtensionCommandContext,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
 import { classifierAttemptBudget } from "../lifecycle.ts"
@@ -38,6 +39,8 @@ const expectedCalls =
 const control = new AbortController()
 const probes: unknown[] = []
 const processes: { command: unknown; args: unknown; options: unknown }[] = []
+const evaluationEvents = new EventEmitter()
+let racing = false
 const unexpected: unknown[] = []
 const failures: string[] = []
 let hostAborts = 0
@@ -82,11 +85,15 @@ const asynchronous = mock.method(
       },
     })
 
-    queueMicrotask(() => {
+    queueMicrotask(async () => {
+      if (racing && ordinal === 1) {
+        evaluationEvents.emit("started")
+        await once(evaluationEvents, "release")
+      }
       if (scenario === "cancelled")
         control.abort(new Error("Cancelled by user"))
 
-      if (scenario === "process-error" && ordinal === 1) {
+      if (!racing && scenario === "process-error" && ordinal === 1) {
         child.emit(
           "error",
           new DOMException("This operation was aborted", "AbortError"),
@@ -106,6 +113,7 @@ const asynchronous = mock.method(
               {
                 type: "text",
                 text: JSON.stringify({
+                  ...(racing ? { met: ordinal === 1 } : {}),
                   verdict: scenario === "blocked" ? "block" : "allow",
                   reason: "classified fixture operation",
                 }),
@@ -142,6 +150,9 @@ const messages: unknown[] = []
 const tools = new Set<string>()
 let executions = 0
 
+let goalCommand:
+  ((args: string, ctx: ExtensionCommandContext) => Promise<void>) | undefined
+
 const pi = {
   on: (name, callback) => {
     const callbacks = hooks.get(name) ?? new Set()
@@ -172,7 +183,9 @@ const pi = {
   registerTool: definition => {
     tools.add(definition.name)
   },
-  registerCommand: () => {},
+  registerCommand: (name, command) => {
+    if (name === "goal") goalCommand = command.handler
+  },
   registerMessageRenderer: () => {},
   registerEntryRenderer: () => {},
   getActiveTools: () => [...tools],
@@ -203,7 +216,7 @@ const ui = {
   setWidget: () => {},
   notify: () => {},
 } satisfies Pick<ExtensionContext["ui"], "setStatus" | "setWidget" | "notify">
-const branch = [
+const branch: ReturnType<ExtensionContext["sessionManager"]["getBranch"]> = [
   {
     id: "fixture-input",
     parentId: null,
@@ -218,10 +231,11 @@ const branch = [
 ] satisfies ReturnType<ExtensionContext["sessionManager"]["getBranch"]>
 const session = {
   getBranch: () => branch,
+  getEntries: () => branch,
   getSessionId: () => "fixture-session",
 } satisfies Pick<
   ExtensionContext["sessionManager"],
-  "getBranch" | "getSessionId"
+  "getBranch" | "getEntries" | "getSessionId"
 >
 const partialUi: Partial<ExtensionContext["ui"]> = ui
 const partialSession: Partial<ExtensionContext["sessionManager"]> = session
@@ -229,6 +243,8 @@ const partialContext = {
   cwd: root,
   mode: "print",
   hasUI: false,
+  isIdle: () => true,
+  hasPendingMessages: () => false,
   ui: partialUi as ExtensionContext["ui"],
   sessionManager: partialSession as ExtensionContext["sessionManager"],
   signal: control.signal,
@@ -291,6 +307,182 @@ try {
     },
   })
 
+  if (scenario === "blocked") {
+    branch.push({
+      id: "fixture-held-goal",
+      parentId: "fixture-input",
+      type: "custom",
+      timestamp: new Date(0).toISOString(),
+      customType: "classified-workflows.goal",
+      data: {
+        status: "active",
+        condition: "Deliver the fix",
+        startedAt: 1,
+        turns: 1,
+        tokens: 0,
+        held: true,
+      },
+    })
+    await dispatch("session_start", { reason: "reload" })
+    await dispatch("agent_end", { messages: [] })
+    await dispatch("agent_settled", {})
+    assert.equal(
+      processes.length,
+      0,
+      "a held goal must not invoke its evaluator",
+    )
+    assert.equal(
+      messages.length,
+      0,
+      "a held goal must not dispatch a follow-up",
+    )
+    assert.ok(goalCommand)
+    await goalCommand("Deliver the fix", ctx as ExtensionCommandContext)
+    assert.deepEqual(
+      entries.at(-1),
+      {
+        customType: "classified-workflows.goal",
+        data: {
+          status: "active",
+          condition: "Deliver the fix",
+          startedAt: 1,
+          turns: 1,
+          tokens: 0,
+        },
+      },
+      "matching owner direction resumes the held goal without losing its identity",
+    )
+    assert.equal(messages.length, 1)
+    assert.match(JSON.stringify(messages[0]), /"triggerTurn":true/)
+    messages.length = 0
+    hostAborts = 0
+    probes.length = 0
+  } else if (scenario === "process-error") {
+    branch.push({
+      type: "custom",
+      customType: "classified-workflows.goal",
+      timestamp: new Date(0).toISOString(),
+      id: "fixture-reserved-goal",
+      parentId: "fixture-input",
+      data: {
+        status: "active",
+        condition: "Deliver the fix",
+        startedAt: 1,
+        turns: 1,
+        tokens: 0,
+        followUpReserved: true,
+      },
+    })
+    await dispatch("session_start", { reason: "reload" })
+    await dispatch("agent_settled", {})
+    assert.equal(processes.length, 0, "reload cannot replay a settled run")
+    racing = true
+    await dispatch("agent_end", { messages: [] })
+    const started = once(evaluationEvents, "started")
+    const older = dispatch("agent_settled", {})
+    await started
+    await dispatch("agent_end", { messages: [] })
+    const newer = dispatch("agent_settled", {})
+    evaluationEvents.emit("release")
+    await Promise.all([older, newer])
+    assert.equal(processes.length, 2)
+    assert.equal(messages.length, 1)
+    assert.doesNotMatch(
+      JSON.stringify(messages),
+      /Goal achieved/,
+      "the stale first evaluator returned met=true after the second run settled",
+    )
+    assert.match(JSON.stringify(messages), /Goal on hold/)
+    assert.ok(goalCommand)
+    await goalCommand("Deliver test/project#7", ctx as ExtensionCommandContext)
+    await dispatch("agent_end", { messages: [] })
+    await dispatch("agent_settled", {})
+    assert.match(JSON.stringify(entries.at(-1)), /"followUpReserved":true/)
+    const issue = { repository: "test/project", number: 7 }
+    const id = "01a12345-6789-4abc-8123-123456789abc"
+    const progress = {
+      role: "toolResult",
+      toolName: "task",
+      toolCallId: "saved",
+      isError: false,
+      content: [],
+      timestamp: Date.now(),
+      details: {
+        outcome: {
+          kind: "saved",
+          result: {
+            kind: "saved",
+            receipt: "committed",
+            changed: [{ issue, id, revision: 2, fields: ["status"] }],
+          },
+        },
+        displayTasks: [
+          { issue, task: { id, text: "Publish", status: "done" } },
+        ],
+      },
+    }
+    const beforeProgress = messages.length
+    for (const expected of ["Goal remains active", "Goal on hold"]) {
+      await dispatch("agent_end", { messages: [progress] })
+      await dispatch("agent_settled", {})
+      assert.equal(
+        messages
+          .slice(beforeProgress)
+          .filter(message =>
+            JSON.stringify(message).includes('"triggerTurn":true'),
+          ).length,
+        1,
+        "an in-scope committed task completion replenishes the exhausted follow-up budget exactly once, including after replay",
+      )
+      assert.ok(
+        JSON.stringify(messages.at(-1)).includes(expected),
+        `expected ${expected} after task receipt`,
+      )
+    }
+    racing = false
+    processes.length = 0
+    messages.length = 0
+    hostAborts = 0
+    probes.length = 0
+  }
+
+  if (scenario === "exhausted" || scenario === "aborted") {
+    const goal = {
+      condition: "Deliver the fix",
+      startedAt: 1,
+      tokens: 0,
+      turns: 1,
+      status: "active",
+    }
+    const entry = {
+      id: "initial",
+      parentId: "fixture-input",
+      type: "custom" as const,
+      timestamp: new Date(1).toISOString(),
+      customType: "classified-workflows.goal",
+      data: goal,
+    }
+    branch.push(entry)
+    await dispatch("session_start", { reason: "reload" })
+    await dispatch("agent_end", { messages: [] })
+    branch.push({
+      ...entry,
+      id: "updated",
+      parentId: entry.id,
+      data: {
+        ...goal,
+        turns: 2,
+        ...(scenario === "aborted"
+          ? { held: true, lastReason: "Waiting for owner" }
+          : { status: "achieved", finishedAt: 2, lastReason: "Complete" }),
+      },
+    })
+    await dispatch("agent_settled", {})
+    assert.equal(processes.length, 0, "a newer durable disposition wins")
+    assert.equal(messages.length, 0)
+    hostAborts = 0
+    probes.length = 0
+  }
   const beforeEntries = structuredClone(entries)
   events.length = 0
 

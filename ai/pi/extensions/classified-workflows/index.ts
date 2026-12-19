@@ -101,6 +101,7 @@ import {
   applyGoalEvaluation,
   assistantUsageTokens,
   buildGoalEvaluatorPrompt,
+  creditGoalProgress,
   formatGoalStatus,
   latestCompactionSummary,
   parseGoalCommand,
@@ -781,6 +782,7 @@ async function evaluateGoal(
   transcript: string[],
   ctx: Pick<ExtensionContext, "cwd" | "model">,
   sessionSignal: AbortSignal,
+  reply?: { text: string; reason?: string },
 ): Promise<GoalEvaluation> {
   const controller = new AbortController()
   const timer = setTimeout(
@@ -806,7 +808,7 @@ async function evaluateGoal(
         "low",
         "--system-prompt",
         GOAL_EVALUATOR_SYSTEM_PROMPT,
-        buildGoalEvaluatorPrompt(condition, transcript),
+        buildGoalEvaluatorPrompt(condition, transcript, reply),
       ],
       ctx.cwd,
       AbortSignal.any([controller.signal, sessionSignal]),
@@ -1001,7 +1003,10 @@ const WorkflowParameters = Type.Object({
   ),
 })
 
-const classifiedWorkflows = (pi: ExtensionAPI): void => {
+const classifiedWorkflows = (
+  pi: ExtensionAPI,
+  evaluateSettledGoal: typeof evaluateGoal = evaluateGoal,
+): void => {
   const withGitHookAuthority = registerGitHookAuthority(pi)
   registerRuntimeVersion(pi, "classified-workflows", "2026.10.17.28")
   const childTokenLimitResult = Effect.runSync(
@@ -1046,7 +1051,10 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     })
   }
   let goalState: GoalState | undefined
-  let goalEvaluating = false
+  let settledCandidate: GoalState | undefined
+  let heldReply: { goal: GoalState; text: string } | undefined
+  let settledReply: typeof heldReply
+  let goalRunRevision = 0
   let goalRunTokens = 0
   let loopState: LoopState | undefined
   let loopTimer: ReturnType<typeof setTimeout> | undefined
@@ -1861,7 +1869,9 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   const updateGoalStatus = (ctx: ExtensionContext) => {
     const status =
       goalState?.status === "active"
-        ? `/goal · ${goalState.turns} turns`
+        ? goalState.held
+          ? "/goal held · /goal resume"
+          : `/goal · ${goalState.turns} turns`
         : undefined
     ctx.ui.setStatus("pi-goal", status)
     if (ctx.hasUI) ctx.ui.setWidget("pi-goal", undefined)
@@ -2029,25 +2039,38 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     }
 
     if (!ctx.isIdle()) await ctx.waitForIdle()
+    const held =
+      goalState?.status === "active" &&
+      goalState.held &&
+      (command.action === "resume" || goalState.condition === command.condition)
+        ? goalState
+        : undefined
+    const condition =
+      command.action === "resume" ? held?.condition : command.condition
+    if (!condition) {
+      showGoalMessage("No held goal to resume.")
+      return
+    }
     goalState = {
       status: "active",
-      condition: command.condition,
-      startedAt: Date.now(),
-      turns: 0,
-      tokens: 0,
+      condition,
+      startedAt: held?.startedAt ?? Date.now(),
+      turns: held?.turns ?? 0,
+      tokens: held?.tokens ?? 0,
+      ...(held?.creditedTasks ? { creditedTasks: held.creditedTasks } : {}),
     }
     goalRunTokens = 0
     pi.appendEntry(GOAL_ENTRY, goalState)
     updateGoalStatus(ctx)
     showGoalMessage(
-      `Work toward this goal until it is fully achieved:\n${command.condition}`,
+      `Work toward this goal until it is fully achieved:\n${condition}`,
       true,
     )
   }
 
   pi.registerCommand("goal", {
     description:
-      "Set a durable completion condition; no argument shows status, and exact 'clear' clears it",
+      "Set a durable goal; no argument shows status, 'resume' resumes a hold, 'clear' clears it",
     handler: handleGoalCommand,
   })
 
@@ -2465,6 +2488,14 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
 
   pi.on("input", (event, ctx) => {
     if (event.source !== "interactive" || !event.text.trim()) return
+    goalRunRevision += 1
+    settledCandidate = undefined
+    heldReply =
+      goalState?.status === "active" &&
+      goalState.held &&
+      !event.text.trimStart().startsWith("/")
+        ? { goal: goalState, text: event.text.trim() }
+        : undefined
     if (continuationPaused) setContinuationPaused(false, ctx)
     if (capabilityCircuit.open && pi.getActiveTools().length > 0) {
       setCapabilityCircuit(
@@ -2566,8 +2597,14 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   })
 
   pi.on("agent_end", async (event, ctx) => {
-    if (goalState?.status === "active")
+    goalRunRevision += 1
+    if (goalState?.status === "active") {
       goalRunTokens += assistantUsageTokens(event.messages)
+      goalState = creditGoalProgress(goalState, event.messages, ctx.cwd)
+    }
+    settledCandidate = goalState
+    settledReply = heldReply
+    heldReply = undefined
     if (wasRunAborted(event.messages) && !managedReloadPreemptPending)
       setContinuationPaused(true, ctx)
     if (skipNextCapabilityOutcome) {
@@ -2584,28 +2621,71 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
     )
   })
 
+  const reconcileGoal = (ctx: ExtensionContext) => {
+    if (goalState?.status !== "active") return
+    const entry = ctx.sessionManager
+      .getBranch()
+      .findLast(row => row.type === "custom" && row.customType === GOAL_ENTRY)
+    if (entry?.type !== "custom") return
+    const stored = parseStoredGoal(entry.data)
+    if (
+      !stored ||
+      stored.condition !== goalState.condition ||
+      stored.startedAt !== goalState.startedAt ||
+      stored.turns < goalState.turns ||
+      (stored.status === "active" &&
+        stored.held &&
+        goalState.held &&
+        stored.turns === goalState.turns &&
+        stored.lastReason === goalState.lastReason) ||
+      (stored.status === "active" && !stored.held)
+    )
+      return
+    goalState = stored
+    updateGoalStatus(ctx)
+  }
+
   pi.on("agent_settled", async (_event, ctx) => {
     if (!workflowLifecycleActive || manualReloadPending) return
     if (continuationPaused || capabilityCircuit.open) return
-    if (goalState?.status !== "active") return
-    if (goalEvaluating) return
+    reconcileGoal(ctx)
+    const candidate = settledCandidate
+    settledCandidate = undefined
+    if (goalState?.status !== "active" || candidate !== goalState) return
+    const reply =
+      settledReply?.goal === goalState && goalState.held
+        ? {
+            text: settledReply.text,
+            ...(goalState.lastReason !== undefined
+              ? { reason: goalState.lastReason }
+              : {}),
+          }
+        : undefined
+    settledReply = undefined
+    if (goalState.held && !reply) {
+      goalRunTokens = 0
+      return
+    }
+    const revision = goalRunRevision
     const evaluating = goalState
     const usageTokens = goalRunTokens
     goalRunTokens = 0
-    goalEvaluating = true
-    const evaluation = await evaluateGoal(
+    const evaluation = await evaluateSettledGoal(
       evaluating.condition,
       goalTranscript(ctx),
       ctx,
       workflowSession.signal,
+      reply,
     )
-    goalEvaluating = false
 
+    reconcileGoal(ctx)
     if (
       !workflowLifecycleActive ||
-      goalState?.status !== "active" ||
-      goalState.condition !== evaluating.condition ||
-      goalState.startedAt !== evaluating.startedAt
+      goalState !== evaluating ||
+      revision !== goalRunRevision ||
+      manualReloadPending ||
+      continuationPaused ||
+      capabilityCircuit.open
     ) {
       return
     }
@@ -2616,9 +2696,14 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       usageTokens,
       Date.now(),
     )
+    if (goalState === evaluating) return
     pi.appendEntry(GOAL_ENTRY, goalState)
     updateGoalStatus(ctx)
-    if (goalState.status === "active") {
+    if (goalState.status === "active" && goalState.held) {
+      showGoalMessage(
+        `Goal on hold: ${goalState.lastReason?.slice(0, 320)}\nUse /goal resume to continue.`,
+      )
+    } else if (goalState.status === "active") {
       showGoalMessage(
         "Goal remains active · continue working toward the explicit goal.",
         true,

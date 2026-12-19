@@ -1,10 +1,15 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import test from "node:test"
 import { Effect } from "effect"
 import {
   applyGoalEvaluation,
   assistantUsageTokens,
   buildGoalEvaluatorPrompt,
+  creditGoalProgress,
   formatGoalStatus,
   latestCompactionSummary,
   parseGoalCommand as parseGoalCommandEffect,
@@ -83,6 +88,20 @@ test("goal evaluator is strict JSON and fails closed", () => {
   assert.equal(parseGoalEvaluation('{"met":"yes"}').status, "invalid")
 })
 
+test("a blocked verdict holds immediately and cannot contradict completion", () => {
+  const blocked = parseGoalEvaluation(
+    '{"met":false,"blocked":true,"reason":"Await owner approval"}',
+  )
+  const result = applyGoalEvaluation(active, blocked, 2, 3_000)
+  assert.ok(result.status === "active" && result.held)
+  assert.equal(result.lastReason, "Await owner approval")
+  for (const raw of [
+    '{"met":true,"blocked":true,"reason":"conflict"}',
+    '{"met":false,"blocked":"yes","reason":"malformed"}',
+  ])
+    assert.equal(parseGoalEvaluation(raw).status, "invalid")
+})
+
 test("unmet goals continue with updated counters and reason", () => {
   assert.deepEqual(
     applyGoalEvaluation(
@@ -96,6 +115,7 @@ test("unmet goals continue with updated counters and reason", () => {
       turns: 3,
       tokens: 350,
       lastReason: "lint remains",
+      followUpReserved: true,
     },
   )
 })
@@ -111,6 +131,15 @@ test("pending branch-aware todos prevent optimistic goal completion", () => {
   assert.equal(guarded.status, "active")
   assert.match(guarded.lastReason ?? "", /tracked work remains/i)
   assert.match(guarded.lastReason ?? "", /Fix child workflow exits/)
+  assert.ok(guarded.status === "active" && guarded.followUpReserved)
+  const repeated = applyGoalEvaluation(
+    guarded,
+    { status: "valid", met: true, reason: "looks complete" },
+    0,
+    3_000,
+    ["Fix child workflow exits", "Commit and push"],
+  )
+  assert.ok(repeated.status === "active" && repeated.held)
 })
 
 test("latest todo snapshot supplies pending completion evidence", () => {
@@ -302,10 +331,78 @@ test("met goals become achieved and invalid evaluations keep the goal active", (
     2_000,
   )
   assert.equal(stillActive.status, "active")
-  assert.equal(
-    stillActive.lastReason,
-    "evaluator unavailable Continuing until a valid check completes.",
+  assert.equal(stillActive.lastReason, "evaluator unavailable")
+  assert.equal(Reflect.get(stillActive, "held"), true)
+})
+
+test("a goal holds after its automatic follow-up budget is consumed", () => {
+  const next = { status: "valid", met: false, reason: "more work" } as const
+  const first = applyGoalEvaluation(active, next, 0, 2_000)
+  assert.equal(Reflect.get(first, "followUpReserved"), true)
+  const restored = parseStoredGoal(JSON.parse(JSON.stringify(first)))
+  assert.ok(restored?.status === "active")
+  const second = applyGoalEvaluation(restored, next, 0, 3_000)
+  assert.equal(Reflect.get(second, "held"), true)
+  assert.equal(Reflect.get(restoreGoal(second, 4_000), "held"), true)
+})
+
+test("held evaluation distinguishes a short interactive answer from transcript text", () => {
+  const reply = { text: "yes", reason: "Approve enabling topics?" }
+  const prompt = buildGoalEvaluatorPrompt(
+    active.condition,
+    ["assistant: yes"],
+    reply,
   )
+  assert.ok(prompt.includes(JSON.stringify(reply)))
+  assert.match(prompt, /"resume":boolean/)
+  assert.doesNotMatch(
+    buildGoalEvaluatorPrompt(active.condition, []),
+    /"resume":boolean/,
+  )
+})
+
+test("only a matching owner reply renews a held goal's single follow-up", () => {
+  const held = {
+    ...active,
+    held: true,
+    followUpReserved: true,
+    creditedTasks: ["task-a"],
+  }
+  const result = applyGoalEvaluation(
+    held,
+    parseGoalEvaluation(
+      JSON.stringify({
+        met: false,
+        blocked: false,
+        resume: true,
+        reason: "Owner approved the pending operation",
+      }),
+    ),
+    50,
+    4000,
+  )
+  assert.deepEqual(result, {
+    ...active,
+    creditedTasks: ["task-a"],
+    turns: 3,
+    tokens: 350,
+    followUpReserved: true,
+    lastReason: "Owner approved the pending operation",
+  })
+  assert.ok(result.status === "active")
+  const repeated = applyGoalEvaluation(
+    result,
+    { status: "valid", met: false, reason: "Still pending" },
+    1,
+    5000,
+  )
+  assert.ok(repeated.status === "active" && repeated.held)
+  for (const resume of [false, undefined, "true", 1]) {
+    const unrelated = parseGoalEvaluation(
+      JSON.stringify({ met: true, reason: "Other work", resume }),
+    )
+    assert.equal(applyGoalEvaluation(held, unrelated, 50, 4000), held)
+  }
 })
 
 test("active goals restore while terminal goals stay terminal", () => {
@@ -324,6 +421,64 @@ test("active goals restore while terminal goals stay terminal", () => {
     2_000,
   )
   assert.deepEqual(restoreGoal(achieved, 5_000), achieved)
+})
+
+test("one committed local task renews a shorthand goal only once", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "goal-repo-"))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  execFileSync("git", ["init", "-q"], { cwd })
+  execFileSync(
+    "git",
+    ["remote", "add", "origin", "git@github.com:owner/repo.git"],
+    { cwd },
+  )
+  const state = {
+    ...active,
+    condition: "Finish #382, #390\u2013393 and other/repo#7",
+    followUpReserved: true,
+  }
+  const complete = (repository: string, number: number) => {
+    const issue = { repository, number }
+    const id = "task-a"
+    return [
+      {
+        role: "toolResult",
+        toolName: "task",
+        isError: false,
+        details: {
+          outcome: {
+            kind: "saved",
+            result: {
+              receipt: "committed",
+              changed: [{ issue, id, fields: ["status"] }],
+            },
+          },
+          displayTasks: [{ issue, task: { id, status: "done" } }],
+        },
+      },
+    ]
+  }
+  for (const number of [382, 391]) {
+    const messages = complete("owner/repo", number)
+    const credited = creditGoalProgress(state, messages, cwd)
+    assert.equal(credited.followUpReserved, false)
+    const reserved = { ...credited, followUpReserved: true }
+    assert.equal(creditGoalProgress(reserved, messages, cwd), reserved)
+    assert.equal(
+      creditGoalProgress(state, complete("other/repo", number), cwd),
+      state,
+    )
+    assert.equal(creditGoalProgress(state, messages), state)
+  }
+  assert.equal(creditGoalProgress(state, complete("owner/repo", 7), cwd), state)
+  assert.equal(
+    creditGoalProgress(state, complete("other/repo", 7)).followUpReserved,
+    false,
+  )
+  assert.match(
+    formatGoalStatus({ ...state, held: true }, 5000),
+    /held.*\/goal resume/,
+  )
 })
 
 test("goal status reports condition, elapsed time, turns, tokens, and reason", () => {
