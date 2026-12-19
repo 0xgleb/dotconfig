@@ -66,7 +66,7 @@ const restoredCapabilityState = (evidence: readonly string[]): number => {
 export const boundedConversationIntentEvidence = (
   entries: readonly unknown[],
   maxRecent = 12,
-  maxHuman = 8,
+  maxHuman = 24,
 ): string[] => {
   const evidence = conversationIntentEvidence(entries)
   const selected = new Set<number>()

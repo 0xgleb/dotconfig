@@ -61,6 +61,45 @@ const trimSection = (
   return `${text.slice(0, bodyStart + 1)}${trimmed}${text.slice(end)}`
 }
 
+const HUMAN_INTENT_ITEM_PATTERN =
+  /^- (?:Human message:|Newest human message \(|Most recent retained human message \(|Active explicit goal:)/
+
+const trimVisibleIntentPreservingHumanMessages = (
+  text: string,
+  maxBodyChars: number,
+): string => {
+  const heading = "VISIBLE INTENT AND ACTIVE WORK"
+  const marker = `\n${heading}`
+  const start = text.indexOf(marker)
+  if (start < 0) return text
+  const bodyStart = text.indexOf("\n", start + 1)
+  if (bodyStart < 0) return text
+  let end = text.length
+  for (const next of ALL_SECTION_HEADINGS) {
+    if (next === heading) continue
+    const idx = text.indexOf(`\n\n${next}`, bodyStart)
+    if (idx >= 0 && idx < end) end = idx
+  }
+  const body = text.slice(bodyStart + 1, end)
+  if (body.length <= maxBodyChars) return text
+
+  // Split bullet items (`- ...` at line start) so verbose assistant output or
+  // lifecycle/todo entries never evict Gleb's actual human instructions.
+  const items = body.split(/\n(?=- )/)
+  const humanItems = items.filter(item => HUMAN_INTENT_ITEM_PATTERN.test(item))
+  if (humanItems.length > 0) {
+    const humanOnly = humanItems.join("\n")
+    if (humanOnly.length <= maxBodyChars) {
+      const prefix = `${TRUNCATION_NOTE.trimStart()}\n`
+      return `${text.slice(0, bodyStart + 1)}${prefix}${humanOnly}${text.slice(end)}`
+    }
+    const keep = Math.max(0, maxBodyChars - TRUNCATION_NOTE.length)
+    const trimmed = `${TRUNCATION_NOTE.trimStart()}\n${humanOnly.slice(humanOnly.length - keep)}`
+    return `${text.slice(0, bodyStart + 1)}${trimmed}${text.slice(end)}`
+  }
+
+  return trimSection(text, heading, maxBodyChars, true)
+}
 const boundBriefForAcp = (brief: string): string => {
   if (Buffer.byteLength(brief, "utf8") <= MAX_ACP_BRIEF_BYTES) return brief
   let bounded = brief
@@ -74,7 +113,7 @@ const boundBriefForAcp = (brief: string): string => {
   }
 
   for (const cap of [24_000, 12_000, 8_000, 4_000]) {
-    bounded = trimSection(bounded, "VISIBLE INTENT AND ACTIVE WORK", cap, true)
+    bounded = trimVisibleIntentPreservingHumanMessages(bounded, cap)
     if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
       return bounded
     }
@@ -92,7 +131,7 @@ const boundBriefForAcp = (brief: string): string => {
     }
   }
 
-  bounded = trimSection(bounded, "VISIBLE INTENT AND ACTIVE WORK", 2_000, true)
+  bounded = trimVisibleIntentPreservingHumanMessages(bounded, 2_000)
   if (Buffer.byteLength(bounded, "utf8") <= MAX_ACP_BRIEF_BYTES) {
     return bounded
   }
