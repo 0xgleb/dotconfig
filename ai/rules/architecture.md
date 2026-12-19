@@ -1,14 +1,5 @@
 # Architecture direction
 
-## Interface-driven development
-
-For proposals, issue interfaces, implementation and review, apply Data Clique's
-[Interface-driven development](https://github.com/dataclique/workspace/blob/31ab9bf9ef36c15a653c5223c6193db3de66b9a1/rules/architecture.md#interface-driven-development)
-rule. Read that section in `~/code/dataclique/rules/architecture.md` or the
-configured Data Clique checkout. If absent, use the linked revision. If neither
-is available, report the missing rule before treating the design or review as
-complete.
-
 ## Evidence hierarchy
 
 1. Current project instructions, accepted ADRs/specifications, confirmed
@@ -21,6 +12,44 @@ complete.
    isolation, migration, operability, testability, and reversibility.
 4. External documentation or popularity is supporting evidence only; fashion is
    not project direction.
+
+## Interface-driven development
+
+Design each independently replaceable capability from its caller's needs. Start
+with the smallest contract that lets the caller enforce its invariants. Use the
+same contract in the issue, implementation and tests.
+
+1. **Show the boundary before choosing an implementation.** In the issue's
+   `Interface` section, name the caller and contract owner. Show the proposed
+   signature, message or schema and the relevant operations of existing
+   dependencies. Specify observable effects, domain failures and the guarantees
+   that matter for correctness, such as ordering, atomicity, retries or
+   recovery. Identify unresolved guarantees instead of assuming a library
+   provides them.
+2. **Keep policy independent of adapters.** The domain owns the capability and
+   its input, output and error types. Business logic is polymorphic over the
+   capabilities it uses. Adapters translate external data and failures at the
+   edge. A caller should not inspect a driver error, branch on a backend name,
+   construct a storage key or reproduce a vendor's sequence of calls.
+3. **Choose implementations at the edges.** Expose the interface and its domain
+   types by default. Keep concrete implementations and their dependencies out of
+   the default dependency path. In Rust, follow the
+   [crate interface and feature rules](rust.md): expose the trait and associated
+   types by default. Gate live and test adapters behind opt-in Cargo features.
+   Keep business logic generic over its dependencies; select concrete types for
+   monomorphization in live entry points and tests. In other languages, inject
+   implementations there rather than importing them into policy modules.
+4. **Test substitution.** Exercise the same policy with a test implementation
+   and run shared contract cases against each adapter. Include failures and
+   prohibited effects. A replacement should change wiring, adapter tests and any
+   data migration, not the policy or its tests. If it cannot meet a required
+   guarantee, reject that configuration or revise the contract explicitly.
+
+For example, if two workers can race, expose an atomic claim returning either
+ownership or a conflict. A `read` followed by a `write` makes every caller solve
+that race. A wrapper that simply renames those calls still leaks the protocol.
+
+Apply this discipline at real boundaries, not to every pure helper.
 
 ## Approach and boundaries
 
@@ -100,3 +129,10 @@ preferred.
 - Dependency churn without a concrete present requirement and migration case.
 - Minor interface compatibility details unless the boundary placement itself is
   the architectural defect.
+
+## Data Clique conventions
+
+- Organize by business capability. Start with one file per feature. Keep its
+  types, errors, behavior and tests together. Import shared types from their
+  owner. Do not create catch-all modules such as `types`, `models`, `errors`,
+  `utils`, `helpers`, `traits`, `constants`, `config`, `shared` or `core`.

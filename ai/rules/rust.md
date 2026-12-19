@@ -63,15 +63,15 @@ affected surface and consumer evidence rather than mechanically removing every
 ## Import scope
 
 Import enum variants locally when they make match arms, destructuring or
-repeated enum references easier to read. For a match that repeats the enum
-qualifier, put `use Enum::{...};` in its smallest enclosing local block; the
-first lines of a loop body are an appropriate scope. Import the variants used by
-that match, even when that includes all variants of the enum. Keep unrelated
-isolated constructions and error returns qualified, such as
-`SignedArtifactError::HashMismatch`, rather than hoisting every variant used
-anywhere in a function. Retain qualification when it clarifies the variant's
-origin or resolves a name collision. Use initializer-local imports in `const` or
-`static` initializers.
+repeated enum references easier to read. When patterns in a `match` or
+`matches!` repeat an enum qualifier, put `use Enum::{...};` in its smallest
+enclosing local block; the first lines of a loop body are an appropriate scope.
+Import the variants used by that match, even when that includes all variants of
+the enum. Keep unrelated isolated constructions and error returns qualified,
+such as `SignedArtifactError::HashMismatch`, rather than hoisting every variant
+used anywhere in a function. Retain qualification when it clarifies the
+variant's origin or resolves a name collision. Use initializer-local imports in
+`const` or `static` initializers.
 
 Keep all other imports at module/file scope, including types, traits and
 functions; test-module imports remain at that module's scope. General
@@ -101,3 +101,80 @@ version declaration.
 General spacing, qualification and cross-language identifier discipline are
 covered by `style.md` and `types.md`; their required conventions are not
 optional just because they are easy to fix.
+
+## Data Clique conventions
+
+- Use newtypes for identifiers, quantities and units. Convert to SDK primitives
+  at the adapter. Prefer named destructuring over `.0`. Match owned enums
+  exhaustively so adding a variant forces a decision. Use `let-else` and `?`.
+
+- Implement arithmetic on domain newtypes with `std::ops` traits (`Add`, `Sub`,
+  `Mul`, `Div`, etc.). Set `Output = Result<DomainValue, ArithmeticError>` and
+  use checked operations inside the implementation. For example,
+  `impl Mul<UnitPrice> for Quantity` returns
+  `Result<Notional, ArithmeticError>`; callers write
+  `let notional = (quantity * price)?;`. Implement only meaningful operand
+  combinations. Adding a price to a quantity should not compile.
+
+- Keep primitive arithmetic inside the newtype implementation. Do not unwrap
+  amounts to calculate in business logic, expose unchecked operators alongside
+  checked methods, or substitute free functions or named arithmetic methods for
+  operators. Distinguish overflow, division by zero and forbidden precision loss
+  in typed errors where applicable. Make permitted rounding an explicit domain
+  decision. Test result units, failure cases and precision boundaries.
+
+- Return `Result` with `thiserror` enums. Preserve source errors with `#[from]`
+  or `#[source]`; name conversion variants after the source type. Use `map_err`
+  for additional context or conversions that cannot use `From`. Do not flatten
+  errors into strings or fabricate another crate's errors.
+
+- No production `unwrap`, `expect`, `panic!`, `unimplemented!`, panicking
+  indexing or unchecked arithmetic that can overflow. Use `get` and checked
+  operations. Remove `todo!` stubs before delivery.
+
+- Use `unreachable!` in production only when both conditions hold:
+  1. A `proptest` checks that the branch is unreachable across the full input
+     domain of the relevant type.
+  2. The type's smart constructor enforces the invariant that makes the branch
+     unreachable. Every parser uses that constructor, and no construction path
+     can bypass the invariant.
+
+- Default to private. Widen to `pub(super)`, `pub(crate)` or `pub` only for a
+  real consumer. Do not export internals for tests or to hide dead code. Use
+  `//!` for modules and `///` for public APIs and fields, including restricted
+  visibility. Keep macros limited to mechanical repetition.
+
+- Group external imports before internal imports with a blank line between
+  groups. Import tracing macros unqualified. Keep imports at module scope except
+  for enum variants.
+
+- When `match` or `matches!` patterns repeat an enum qualifier, import every
+  variant of that enum used in the patterns, even those used only once. Use the
+  smallest enclosing block, including the initializer for a `const` or `static`.
+  The exception is a name collision or ambiguous origin: keep that variant
+  qualified. Leave unrelated isolated errors qualified.
+
+- Use compile-time macros for hardcoded values when available, such as `dec!`
+  for `Decimal`. Reserve runtime parsing for dynamic input at system boundaries.
+
+- Expose a crate's capability trait by default. Gate real and mock
+  implementations behind Cargo features and make their heavy dependencies
+  optional. Write business logic against the trait. For tests, add the crate
+  itself as a dev-dependency with the required implementation features enabled.
+
+- Use `backon` by default for retries and backoff. Prefer its retry predicates,
+  delay adjustments and notification hooks to handwritten counters, sleep loops
+  or exponential-delay calculations. Use custom retry logic only when a concrete
+  requirement makes `backon` unsuitable. Document that requirement alongside the
+  implementation.
+
+- Prefer `cargo add <crate>` when useful. Manual manifest edits are fine with
+  verified versions. Preserve each crate's features and optional dependencies
+  when moving dependencies to workspace inheritance.
+
+- Generate SQLx migrations with `sqlx migrate add <name>` in the owning project.
+  Never create migration files manually.
+
+- Use `cargo check` for compilation, the project's test runner for behavior, and
+  Clippy and rustfmt for final verification. Never use `cargo build` for
+  verification. Build only when you need the binary.

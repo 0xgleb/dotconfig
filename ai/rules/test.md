@@ -100,3 +100,24 @@ value):
 - Integration paths through multiple real layers.
 - Calculation and algorithm correctness.
 - State machine transitions.
+
+## Data Clique conventions
+
+- Follow the [development workflow](../docs/workflow.md) to choose the starting
+  test, reproduce a failure and verify the fix.
+
+- Prefer property tests for invariants and unit tests for edge cases. Exercise
+  valid and malformed inputs, exact failures and prohibited effects. Use
+  integration tests for component interactions and end-to-end tests for startup,
+  recovery and orchestration through public interfaces. Mock external systems,
+  not the behavior under test.
+
+- A public library API alone does not make a test an integration test. Keep Rust
+  unit and `proptest` cases beside the implementation. Reserve `tests/` for
+  integration and end-to-end coverage. In both locations, group tests, test-only
+  imports, helpers and fixtures in a flat `#[cfg(test)] mod tests`, not at the
+  crate root. Verify structured log fields and levels with `tracing-test`.
+
+- Assert exact values and error variants, not just `is_ok`, `is_err` or
+  `is_some`. Compare serialized output against independent literals, never the
+  same serializer applied to the expected type.

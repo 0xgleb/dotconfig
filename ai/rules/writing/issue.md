@@ -14,6 +14,10 @@ and its desired outcome.
 - **Use the issue template:** Follow the repository's issue template when
   present (for example `Outcome` / `Interface` / `Acceptance criteria`). Never
   use a PR `Motivation` / `Solution` structure for an issue.
+- **Show the contract:** Apply
+  [interface-driven development](../architecture.md#interface-driven-development)
+  in `Interface`. Show what each caller can rely on, not a list of components or
+  the steps an adapter takes.
 - **Stable code references:** Refer to code by module, type, or function name
   rather than brittle line numbers.
 - **Clean formatting:** Keep each paragraph or list item on one source line (no

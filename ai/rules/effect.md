@@ -39,3 +39,17 @@
 - `catchTag` / `catchTags` for targeted recovery
 - `runPromise`/`runMain` only in the entrypoint or tests
 - Layers composed with `Layer.provide` / `Layer.merge`
+
+## Data Clique conventions
+
+- Use Effect for all asynchronous operations. Import submodules such as
+  `effect/Effect`, never the barrel. Return typed, tagged errors with
+  `Effect.fail`. Use `Effect.try` or `Effect.tryPromise` only to translate a
+  throwing external API.
+
+- Do not use `throw`, `Promise.reject` or `try/catch` outside documented
+  exceptions in context hooks, application bootstrap or imperative third-party
+  callbacks.
+
+- Route HTTP through the project's typed client instead of raw `fetch`. Forward
+  cancellation and map errors to meaningful UI messages at the boundary.

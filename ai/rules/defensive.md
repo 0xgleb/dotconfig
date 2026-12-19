@@ -54,3 +54,36 @@ canonical derivation already enforces the invariant across every entry path.
   boundary-controlled state.
 - An invariant added without malformed, boundary, transition, and cross-view
   regression tests.
+
+## Data Clique conventions
+
+- Treat configuration, persisted state and external responses as fallible.
+  Return specific typed errors for missing required fields, invalid ranges,
+  precision loss, overflow and broken invariants. Never silently clamp, coerce,
+  invent defaults or continue with partially trusted state. Get explicit
+  approval before adding defaults such as `#[serde(default)]` or `unwrap_or`.
+  Keep monetary quantities exact and distinguish units in the type system.
+
+- Log structured runtime values once at the operation that owns the outcome.
+  Prefer completion records. Use error for actionable failures, warn for
+  unexpected recovery, info for lifecycle, debug for operations and trace for
+  fine detail. Verify required log fields and levels alongside behavior.
+
+## Error management
+
+- **Never collapse unrelated failure classes.** Keep domain/policy rejections,
+  infrastructure/transport failures, timeouts/cancellations, malformed inputs,
+  and missing evidence as distinct typed variants or structured error codes
+  across every boundary. Two failures with different causes or remedies must not
+  share one opaque error.
+- **Preserve causal chains across boundaries.** Carry the underlying cause,
+  origin/source, and correlation identifiers across process, RPC, and adapter
+  boundaries. Never replace an upstream error with a generic catch-all message,
+  and never drop an earlier failure or denial reason when a subsequent error
+  occurs.
+- **Keep attribution honest.** Never attribute an automated, policy, or
+  infrastructure decision to a human operator (or vice versa), and never report
+  missing evidence as a confirmed cause.
+- **Make diagnostics actionable.** Surface the failing boundary, operation, and
+  verbatim underlying reason (redacting secrets only) so callers and operators
+  can diagnose the root cause without guessing.

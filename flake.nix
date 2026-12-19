@@ -71,6 +71,15 @@
           excludes = [ "\\.md$" ];
           settings.configPath = "${./prettier.config.mjs}";
         };
+        rules-parity = {
+          enable = true;
+          name = "rules-parity";
+          entry = "${
+            nixpkgs.legacyPackages.${system}.nodejs
+          }/bin/node --experimental-strip-types --test ai/test/rules-parity.test.ts";
+          files = "^ai/rules/";
+          pass_filenames = false;
+        };
       };
       gitHooks = nixpkgs.lib.genAttrs hookSystems (
         system:
