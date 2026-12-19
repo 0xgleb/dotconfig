@@ -369,4 +369,8 @@ test("classifier assembly loads the configured policy, hooks and request guidanc
     trustedPolicy,
     /Workers have standing authorization and obligation to clean up after themselves[\s\S]*but branch delete/,
   )
+  assert.match(
+    trustedPolicy,
+    /`but push` \(bare or targeting an\s+authorized branch[\s\S]*separate\s+force-push confirmation requirements/,
+  )
 })

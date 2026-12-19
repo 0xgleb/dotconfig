@@ -134,12 +134,13 @@ requires reconciliation before pushing. Verify the published tip and return
 immediately to the normal GitButler workflow. Keep normal hooks and branch
 protections.
 
-In a GitButler-managed main worktree, bare `but push` (including `--with-force`
-without `--skip-force-push-protection`) after `but pull` is explicitly exempt
-from the plain-Git `--force-with-lease` requirement once `but push --dry-run`
-confirms no unexpected upstream overwrites; do not demand binary/source
-inspection of GitButler or per-commit range-diffs for routine `but pull`
-rebases.
+In a GitButler-managed main worktree, `but push` (bare or targeting an
+authorized branch, including `--with-force` without
+`--skip-force-push-protection`) after `but pull` or routine branch rebases is
+explicitly exempt from the plain-Git `--force-with-lease` and separate
+force-push confirmation requirements once `but push --dry-run` confirms no
+unexpected foreign upstream overwrites; do not demand binary/source inspection
+of GitButler or per-commit range-diffs for routine `but pull` rebases.
 
 Workers have standing authorization and obligation to clean up after themselves
 and keep workspaces synchronized with merges. Admit `but pull` and local
