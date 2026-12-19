@@ -56,7 +56,7 @@ let
 
     const hostRoot = ${builtins.toJSON hostRoot}
     const host = createRequire(hostRoot + "/package.json")
-    const aliases = {
+    const aliases: Record<string, string> = {
       typebox: host.resolve("typebox"),
       "@earendil-works/pi-tui": host.resolve("@earendil-works/pi-tui"),
       "@earendil-works/pi-ai": hostRoot + "/node_modules/@earendil-works/pi-ai/dist/compat.js",
@@ -70,7 +70,7 @@ let
         nextResolve(aliases[specifier] ?? specifier, context),
     })
 
-    export const loadHostExtension = async path => {
+    export const loadHostExtension = async (path: string): Promise<unknown> => {
       const { createJiti } = await import(
         hostRoot + "/dist/core/extensions/jiti-loader.js"
       )
