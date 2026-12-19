@@ -188,8 +188,8 @@ Verify prerequisites before doing anything:
    ```
    If dirty, tell the user and stop.
 
-Delta re-reviews use native Pi `openai-codex/gpt-6.3-astra`. Do not probe or
-launch external model CLIs, subscription wrappers or other providers.
+Build every independent pass with `pass.ts` as described in [neon.md](neon.md).
+Never dispatch the unwrapped templates or launch external model CLIs.
 
 ## 2. Resolve scope & prepare workspace
 
@@ -364,7 +364,8 @@ read-only, apply valid repairs centrally under the existing fix authority, and
 re-review the updated set until complete. No extra opt-in or prose draft is
 required. Unread Markdown prevents a clean completion claim.
 
-Use review-core's model assignments for the full panel.
+Use review-core's full panel scope with Neon independent lanes and Astra
+verification.
 
 Run the shared engine in `../review-core/SKILL.md` (steps 1–7: scope → shared
 rules → reviewer assignments → the `review-panel` Workflow → after-workflow
@@ -517,7 +518,7 @@ the smallest correct change, add required regression coverage, and record the
 owned delta. If the fix grows beyond its authorized scope, re-triage instead of
 silently expanding it. Keep review-only callers read-only.
 
-Separate mutating workers/worktrees require the independently owner-authorized
+Separate mutating workers/worktrees require the independently Gleb-authorized
 concurrency allowed by global policy; assigning disjoint files is not itself
 permission. Ordinary review-loop fan-out remains read-only.
 
@@ -595,24 +596,22 @@ inline workflow from step 4) when any of:
   the cost here even for a small delta.
 
 **Otherwise run delta mode** — the default and fast path. One small workflow: a
-fix-verifier per fixed finding plus one independent native broad sweep of the
-fix delta. Pass `args`:
+fix-verifier per fixed finding plus one independent Neon broad sweep of the fix
+delta. Pass `args`:
 `{fixedFindings: <findings fixed this loop so far>, deltaDiffPath,
 fullDiffPath, repoRoot, docsPaths, reviewSource, tierModels, markdownFiles,
 markdownPromptPath}`.
 Always supply `markdownFiles` from the scoped manifest, including an explicit
 empty array when none exist. For a nonempty list, supply an existing Markdown
 prompt using power-unslop's whole-set contract. Never infer that a missing
-Markdown result means there were no Markdown files. `tierModels` is retained for
-compatibility; both fields name `openai-codex/gpt-6.3-astra`, and the workflow
-pins that model rather than selecting by provider or tier. `reviewSource` must
-contain `mode` (`single` or `stack`), `branch`, `parentSha`, `headSha`,
-`sourceRoot`, and `ownedDeltaPath`, all resolved from step 2. In stack mode
-`sourceRoot` is the exported committed branch source, never the combined
-workspace; in single mode it is the current source root. Both modes name the
-exact owned delta artifact. Missing scope is blocked, not a clean review. Reuse
-the returned `scriptPath` only with refreshed scope and artifact inputs on later
-passes.
+Markdown result means there were no Markdown files. `tierModels` is ignored for
+Neon assignments. `reviewSource` must contain `mode` (`single` or `stack`),
+`branch`, `parentSha`, `headSha`, `sourceRoot`, and `ownedDeltaPath`, all
+resolved from step 2. In stack mode `sourceRoot` is the exported committed
+branch source, never the combined workspace; in single mode it is the current
+source root. Both modes name the exact owned delta artifact. Missing scope is
+blocked, not a clean review. Reuse the returned `scriptPath` only with refreshed
+scope and artifact inputs on later passes.
 
 ```javascript
 const meta = {
@@ -742,7 +741,7 @@ const MARKDOWN_SCHEMA = {
 
 const [verifications, sweep, markdown] = await parallel([
   () =>
-    parallel(fixedFindings.map((finding) => () =>
+    parallel(fixedFindings.map((finding, index) => () =>
       agent(
         sourceContext +
           `A code review flagged this finding and a fix was applied:\n` +
@@ -757,7 +756,7 @@ const [verifications, sweep, markdown] = await parallel([
           `directly adjacent to the fix.`,
         {
           cwd: repoRoot,
-          label: `verify-fix:${finding.title}`,
+          label: `verify-fix:${index}`,
           phase: "Verify fixes",
           model: lightModel,
           schema: VERIFY_FIX_SCHEMA,
@@ -1077,9 +1076,8 @@ does not impose an end-only publication gate.
 10. Cap at 4 review passes (full or delta). Convergence requires a clean pass —
     never end on a fix. Stop and ask the user if you don't converge.
 11. The review pass runs as a single `Workflow` invocation (review-core), using
-    read-only native lanes and the model assignments above. Do not launch
-    external model CLIs. Verification and synthesis happen inside the workflow,
-    never in the main session.
+    read-only Neon criticism. Foreground Astra adjudicates every finding after
+    workflow verification and synthesis.
 12. Delta mode is only valid when the fix delta is small (~200 lines) and
     confined to files implicated by fixed findings — otherwise escalate to a
     full panel pass.
