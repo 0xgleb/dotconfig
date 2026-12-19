@@ -12,8 +12,8 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [ pkgs.nodejs ];
   doCheck = true;
   checkPhase = ''
-    node --import ${../../test/pi-host-test-support.mjs} \
-      ${../../test/pi-antigravity-auto-approval.offline.mjs} .
+    node --experimental-strip-types --import ${../../test/pi-host-test-support.ts} \
+      ${../../test/pi-antigravity-auto-approval.offline.ts} .
   '';
   installPhase = ''
     runHook preInstall
