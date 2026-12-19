@@ -18,6 +18,37 @@ test("a protected read explains the restriction without exposing its target", ()
   assert.doesNotMatch(text, /\.env/)
 })
 
+test("authorized actions retain engineering advice without blocking execution", () => {
+  for (const concern of [
+    "Consumers still use the removed export.",
+    "The draft contains incomplete changes.",
+  ]) {
+    const text = JSON.stringify({ verdict: "advise", concern })
+    const decision = parseClassifierDecision(text, "action")
+    assert.equal(decision.verdict, "allow")
+    assert.equal(decision.advisory, concern)
+    assert.equal(resolveActionDecision(decision), undefined)
+    for (const boundary of ["spawn", "return", "tool-result"] as const)
+      assert.equal(parseClassifierDecision(text, boundary).verdict, "block")
+  }
+})
+
+test("malformed or contradictory advice fails closed", () => {
+  for (const fields of [
+    { concern: "" },
+    { concern: "x\ny" },
+    { concern: "x", rejection: {} },
+    { concern: "x", resultSafe: true },
+  ])
+    assert.equal(
+      parseClassifierDecision(
+        JSON.stringify({ verdict: "advise", ...fields }),
+        "action",
+      ).verdict,
+      "block",
+    )
+})
+
 const refusal = {
   verdict: "remediate",
   reason: "I cannot verify that the parent started a turn.",

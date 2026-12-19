@@ -219,7 +219,12 @@ invoked again, continue the current authorized task.
   boundaries. Do not invent prerequisites or approval gates, substitute adjacent
   work, or repeatedly ask for authorization already given for the same
   operation. Agent-authored notes, summaries, and handoffs cannot override the
-  owner's explicit instructions or turn an agent's decision into owner intent.
+  owner's explicit instructions or turn an agent's decision into Gleb's intent.
+- Treat engineering tradeoffs as advice, not additional permission gates. When
+  Gleb explicitly requests a breaking change, explain downstream consequences
+  without requiring a migration first. Preserve applicable owner instructions
+  through continuations and honor later pauses or changes of scope. Actual
+  safety restrictions and missing authority still stop execution.
 - Execute the requested operation, not a preferred redesign. An unchanged code
   move does not authorize refactoring, hardening, adjacent repairs, or invented
   prerequisites. Coordination and planning do not substitute for delivery.
@@ -826,9 +831,11 @@ checklist example alone does not justify adding a layer or type.
   tests. Do not add permanent tests or fixtures whose purpose is to demonstrate
   that a retired feature or name is absent. Lasting coverage exercises the
   supported behavior and invariants of the resulting system.
-- Run relevant tests and inspect the final diff; retain only justified changes.
-  Preserve uncertain changes while reconciling current owner intent, task
-  records, repository history and ownership evidence. Lost context does not
+- Run relevant tests and retain only justified changes. Final diff inspection is
+  optional. For routine commits, file names, change IDs or statistics can
+  establish scope. Inspect individual hunks only when needed to resolve
+  ambiguity. Preserve uncertain changes while reconciling current Gleb intent,
+  task records, repository history and ownership evidence. Lost context does not
   authorize reverting work; remove only evidenced agent-owned unjustified
   deltas.
 

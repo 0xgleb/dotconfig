@@ -730,7 +730,10 @@ const classify = async (
           result.stopReason !== "error" &&
           result.stopReason !== "aborted"
         ) {
-          const decision = parseClassifierDecision(result.output)
+          const decision = parseClassifierDecision(
+            result.output,
+            request.boundary,
+          )
           if (decision.reason !== "Classifier returned an invalid decision") {
             if (candidate) markPreferredProvider(candidate, () => Date.now())
             return decision
@@ -2768,6 +2771,8 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       )
       return resolveActionDecision(runtimeChangeBlock)
     }
+    if (decision.verdict === "allow" && decision.advisory)
+      ctx.ui.notify(`Engineering advice: ${decision.advisory}`, "warning")
     if (
       restoredCapabilityDisprovesCommunicationOnlyBlock({
         reason: decision.reason,

@@ -31,6 +31,8 @@ export type Decision =
       reason: string
       source: "deterministic" | "classifier"
       resultSafe?: boolean
+      /** Nonblocking engineering concern for an authorized action only. */
+      advisory?: string
     }
   | {
       verdict: "remediate"
@@ -993,11 +995,26 @@ const validRejection = (value: unknown): value is Rejection =>
   value.evidence.length <= 3 &&
   value.evidence.every(explanationLine)
 
-export function parseClassifierDecision(text: string): Decision {
+export function parseClassifierDecision(
+  text: string,
+  boundary?: Boundary,
+): Decision {
   try {
     const parsed: unknown = JSON.parse(text.trim())
     if (isRecord(parsed)) {
       const { verdict, reason } = parsed
+      if (
+        boundary === "action" &&
+        verdict === "advise" &&
+        Object.keys(parsed).length === 2 &&
+        explanationLine(parsed.concern)
+      )
+        return {
+          verdict: "allow",
+          source: "classifier",
+          reason: "Authorized action with engineering advice",
+          advisory: parsed.concern.trim(),
+        }
       const normalizedReason =
         typeof reason === "string" ? reason.trim() : undefined
       if (
