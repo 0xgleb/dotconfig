@@ -38,9 +38,9 @@ The delivered Telegram message begins with an immutable provenance line such as
 `Agent report · claude-review-duty · direct via Piece of Pi`. Report content
 cannot impersonate an owner command, and it never enters an agent inbox.
 
-A final EOD or team update explicitly prepared for the owner to forward
-unchanged to stakeholders is not an agent report. Native Pi sessions use the
-separate typed lane:
+A final EOD or team update explicitly prepared for Gleb to forward unchanged to
+stakeholders is not an agent report. Native Pi sessions use the separate typed
+lane:
 
 ```
 deliver_stakeholder_update { text: "<exact verified update>" }
@@ -91,8 +91,8 @@ required content fits.
 
 ## Shape
 
-Lead with what needs the owner. Sort by what they must do, never chronologically
-and never by which agent produced it.
+Lead with what needs Gleb. Sort by what they must do, never chronologically and
+never by which agent produced it.
 
 Historical example; verify current status before reusing any item:
 
@@ -124,7 +124,7 @@ Rules that make it scannable:
 ## Links that carry a route
 
 A link is the only interactive element the renderer has, so it is the whole
-budget for getting the owner from the report to the thing. Spend it on the
+budget for getting Gleb from the report to the thing. Spend it on the
 destination that answers the question the item raises, and build it from
 identifiers you already hold — never guess a URL.
 
@@ -164,6 +164,6 @@ issue number to complete a plausible-looking link.
 
 A session ending has one extra duty: everything it knows dies with it. Name each
 open item, its current diagnosis, and who or what it is blocked on — an item
-that only says "unowned" forces the owner to rediscover what you already knew.
-Then verify delivery before tearing down, because a sign-off that failed to send
-is indistinguishable from a session that had nothing to say.
+that only says "unowned" forces Gleb to rediscover what you already knew. Then
+verify delivery before tearing down, because a sign-off that failed to send is
+indistinguishable from a session that had nothing to say.
