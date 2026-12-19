@@ -2478,8 +2478,7 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
       workflowLifecycleActive &&
       !manualReloadPending &&
       !continuationPaused &&
-      !capabilityCircuit.open &&
-      Either.isRight(ownerAllowance.admit()),
+      !capabilityCircuit.open,
     save: (goal, ctx, run) => {
       goalState = goal
       goalRunTokens = 0
