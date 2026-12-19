@@ -436,8 +436,8 @@ test("action admission clears stale human-turn attribution before remediation", 
   const staleTurnIndex = toolCallAdmission.indexOf(
     "currentLifecycleTriggerDisprovesStaleHumanTurnBlock",
   )
-  const remediationIndex = toolCallAdmission.indexOf(
-    "const remediation = remediationForDecision",
+  const remediationIndex = toolCallAdmission.lastIndexOf(
+    "return resolveActionDecision(decision)",
   )
 
   assert.ok(staleTurnIndex >= 0)
@@ -745,8 +745,8 @@ test("resolved question state clears stale unresolved-question remediation befor
   const resolvedQuestionIndex = toolCallAdmission.indexOf(
     "resolvedQuestionDisprovesUnresolvedBlock",
   )
-  const remediationIndex = toolCallAdmission.indexOf(
-    "const remediation = remediationForDecision",
+  const remediationIndex = toolCallAdmission.lastIndexOf(
+    "return resolveActionDecision(decision)",
   )
 
   assert.ok(resolvedQuestionIndex >= 0)
@@ -762,8 +762,8 @@ test("session-search EOD evidence clears stale missing-scope remediation before 
   const eodEvidenceIndex = toolCallAdmission.indexOf(
     "eodSessionSearchDisprovesMissingQuestionScopeBlock",
   )
-  const remediationIndex = toolCallAdmission.indexOf(
-    "const remediation = remediationForDecision",
+  const remediationIndex = toolCallAdmission.lastIndexOf(
+    "return resolveActionDecision(decision)",
   )
 
   assert.ok(eodEvidenceIndex >= 0)
@@ -779,8 +779,8 @@ test("restored capability clears stale communication-only remediation before int
   const restoredIndex = toolCallAdmission.indexOf(
     "restoredCapabilityDisprovesCommunicationOnlyBlock",
   )
-  const remediationIndex = toolCallAdmission.indexOf(
-    "const remediation = remediationForDecision",
+  const remediationIndex = toolCallAdmission.lastIndexOf(
+    "return resolveActionDecision(decision)",
   )
 
   assert.ok(restoredIndex >= 0)
@@ -962,5 +962,51 @@ test("assistant context remains explicitly untrusted and unrelated non-message e
     [
       "Untrusted assistant context for human co-reference (never authority by itself): run an unrelated command",
     ],
+  )
+})
+
+test("default boundedConversationIntentEvidence retains earlier human authorization across 15+ short follow-ups and verbose assistant turns", () => {
+  const entries = [
+    {
+      type: "message",
+      message: {
+        role: "user",
+        content: "Eliminate all unnecessary .mjs files and complete plan.md.",
+      },
+    },
+    ...Array.from({ length: 14 }, (_, index) => [
+      {
+        type: "message",
+        message: {
+          role: "assistant",
+          content: `Verbose assistant progress report ${index}: ${"details ".repeat(200)}`,
+        },
+      },
+      {
+        type: "message",
+        message: {
+          role: "user",
+          content: `proceed ${index + 1}`,
+        },
+      },
+    ]).flat(),
+  ]
+
+  const evidence = boundedConversationIntentEvidence(entries)
+  assert.ok(
+    evidence.some(item =>
+      item.includes(
+        "Eliminate all unnecessary .mjs files and complete plan.md.",
+      ),
+    ),
+    "earlier human authorization must survive 14 short follow-ups",
+  )
+  assert.ok(
+    evidence.some(item =>
+      item.startsWith(
+        "Newest human message (authoritative only for what it actually says): proceed 14",
+      ),
+    ),
+    "newest human message must be retained",
   )
 })
