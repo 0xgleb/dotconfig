@@ -37,12 +37,23 @@ import {
   type ReleaseLeaseInput,
 } from "./registry.ts"
 
+export interface StaleLeaseReleaseInput {
+  readonly leaseId: string
+  readonly ownerId: string
+  readonly project: string
+  readonly role: string
+  readonly now: number
+}
+
 export interface SqliteRegistryStore extends RegistryStore {
   /** Read a request by its durable ID, including acknowledged history. */
   readonly getRequest: (
     id: string,
   ) => Effect.Effect<RegistryRequest, RegistryError>
   readonly close: () => void
+  readonly releaseStale: (
+    input: StaleLeaseReleaseInput,
+  ) => Effect.Effect<void, RegistryError>
 }
 const SCHEMA_VERSION = 7
 const requestColumns = `request_id, project, role, requester_id, requester_label,
@@ -973,9 +984,12 @@ const currentAdditiveSchemaEffect = (
     )
   })
 
+type DatabasePurpose = "normal" | "stale-release"
+
 const initializeEffect = (
   database: DatabaseSync,
   databasePath: string,
+  purpose: DatabasePurpose,
 ): RegistryEffect<void> =>
   Effect.gen(function* () {
     const journalRaw = yield* dbCall("Could not initialize registry", () => {
@@ -1007,12 +1021,18 @@ const initializeEffect = (
       observedVersion === SCHEMA_VERSION &&
       (yield* currentAdditiveSchemaEffect(database))
     ) {
-      yield* validateStoredRolesEffect(database)
+      if (purpose === "normal") yield* validateStoredRolesEffect(database)
       yield* dbCall("Could not secure registry database", () =>
         chmodSync(databasePath, 0o600),
       )
       return
     }
+    if (purpose === "stale-release")
+      return yield* failRegistry(
+        "corrupt_state",
+        "stale lease repair requires the current registry schema",
+      )
+
     if (![0, 1, 2, 3, 4, 5, 6, 7].includes(observedVersion))
       return yield* failRegistry(
         "corrupt_state",
@@ -1241,7 +1261,10 @@ interface DatabaseAccess {
   readonly close: () => void
 }
 
-const makeDatabaseAccess = (databasePath: string): DatabaseAccess => {
+const makeDatabaseAccess = (
+  databasePath: string,
+  purpose: DatabasePurpose = "normal",
+): DatabaseAccess => {
   let database: DatabaseSync | undefined
   let closed = false
   const accessGate = Effect.unsafeMakeSemaphore(1)
@@ -1255,7 +1278,8 @@ const makeDatabaseAccess = (databasePath: string): DatabaseAccess => {
         mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 })
         return new DatabaseSync(databasePath)
       }),
-      opened => initializeEffect(opened, databasePath).pipe(Effect.as(opened)),
+      opened =>
+        initializeEffect(opened, databasePath, purpose).pipe(Effect.as(opened)),
       (opened, exit) =>
         Exit.isSuccess(exit)
           ? Effect.sync(() => {
@@ -1432,6 +1456,7 @@ export const makeSqliteRegistryStore: (
 ) => SqliteRegistryStore = (root, options = {}) => {
   const databasePath = join(root, "registry.sqlite")
   const databaseAccess = makeDatabaseAccess(databasePath)
+  const repairAccess = makeDatabaseAccess(databasePath, "stale-release")
   const withDatabase = databaseAccess.use
   const transactionBeginSignal = options.transactionBeginSignal ?? Effect.void
   const transactionEffect = <T>(
@@ -1446,7 +1471,10 @@ export const makeSqliteRegistryStore: (
     )
 
   return {
-    close: databaseAccess.close,
+    close: () => {
+      databaseAccess.close()
+      repairAccess.close()
+    },
     getRequest: id =>
       useDatabaseEffect(databaseAccess, "Could not read registry request", db =>
         requestByIdEffect(db, id),
@@ -1797,6 +1825,63 @@ export const makeSqliteRegistryStore: (
             }
           }),
         ),
+      ),
+
+    releaseStale: (input: StaleLeaseReleaseInput) =>
+      useDatabaseEffect(
+        repairAccess,
+        "Could not release stale lease",
+        database =>
+          databaseTransactionEffect(
+            database,
+            Effect.gen(function* () {
+              const now = yield* validateTimeEffect("now", input.now)
+              const project = yield* canonicalProjectEffect(input.project)
+              const leaseId = yield* boundedTextEffect(
+                "lease id",
+                input.leaseId,
+                128,
+              )
+              const ownerId = yield* boundedTextEffect(
+                "owner id",
+                input.ownerId,
+                128,
+              )
+              const role = yield* boundedTextEffect(
+                "historical role",
+                input.role,
+                128,
+              )
+              if (Either.isRight(decodeAgentRole(role)))
+                return yield* failRegistry(
+                  "invalid_input",
+                  "stale repair requires an unsupported historical role",
+                )
+
+              const changes = yield* dbCall(
+                "Could not release stale lease",
+                () =>
+                  Number(
+                    database
+                      .prepare(
+                        `DELETE FROM leases
+                 WHERE lease_id = ? AND owner_id = ? AND project = ? AND role = ?
+                   AND (status = 'paused' OR expires_at <= ?)`,
+                      )
+                      .run(leaseId, ownerId, project, role, now).changes,
+                  ),
+              )
+              if (changes !== 1)
+                return yield* failRegistry(
+                  "stale_lease",
+                  "stale lease no longer matches the confirmed identity",
+                )
+
+              yield* validateStoredRolesEffect(database)
+            }),
+            transactionBeginSignal,
+            repairAccess.retire,
+          ),
       ),
 
     release: (input: ReleaseLeaseInput) =>
