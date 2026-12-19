@@ -118,6 +118,10 @@ let
     config.allowUnfree = true;
   };
   piWithPrivateTraces = import ./ai/pi/host/managed-pi.nix unstable;
+  piExtensions = import ./scripts/pi-extensions.nix {
+    inherit pkgs;
+    piHost = piWithPrivateTraces;
+  };
   piWithTranscriptClocks = import ./ai/pi/host/with-transcript-clocks.nix (piWithPrivateTraces);
   nuConfigDir =
     if isDarwin && !config.xdg.enable then
@@ -397,7 +401,10 @@ in
       mergePiConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         pi_settings="${piDir}/settings.json"
         managed_settings="${aiDir}/pi.settings.json"
-        $DRY_RUN_CMD ${pkgs.coreutils}/bin/mkdir -p "${piDir}"
+        $DRY_RUN_CMD ${pkgs.coreutils}/bin/mkdir -p "${piDir}/packages"
+        if [ ! -e "${piDir}/packages/pi-extensions" ]; then
+          $DRY_RUN_CMD ${pkgs.coreutils}/bin/ln -sfn "${piExtensions}" "${piDir}/packages/pi-extensions"
+        fi
         if [ -f "$pi_settings" ]; then
           $DRY_RUN_CMD ${pkgs.jq}/bin/jq -s '.[0] * .[1]' "$pi_settings" "$managed_settings" > "$pi_settings.tmp"
         else

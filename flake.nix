@@ -121,6 +121,20 @@
           piHost = import ./ai/pi/host/managed-pi.nix unstable;
         };
 
+      piExtensions =
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          unstable = import inputs.nixpkgs-unstable {
+            inherit system;
+            config.allowUnfree = true;
+          };
+        in
+        import ./scripts/pi-extensions.nix {
+          inherit pkgs;
+          piHost = import ./ai/pi/host/managed-pi.nix unstable;
+        };
+
       codexSystemCryptoCheck =
         system:
         let
@@ -178,6 +192,7 @@
         in
         {
           pi-extension-typecheck = piExtensionTypecheck "aarch64-darwin";
+          pi-extensions = piExtensions "aarch64-darwin";
           pi-transcript-preview = import ./ai/pi/host/with-transcript-clocks.nix inputs.nixpkgs-unstable.legacyPackages.aarch64-darwin.pi-coding-agent;
           jf = import ./nushell/jf.nix {
             inherit pkgs;
@@ -185,7 +200,10 @@
           };
         };
 
-      packages.x86_64-linux.pi-extension-typecheck = piExtensionTypecheck "x86_64-linux";
+      packages.x86_64-linux = {
+        pi-extension-typecheck = piExtensionTypecheck "x86_64-linux";
+        pi-extensions = piExtensions "x86_64-linux";
+      };
 
       checks.aarch64-darwin =
         let
@@ -224,6 +242,7 @@
         {
           git-hooks = gitHooks.aarch64-darwin;
           pi-extension-typecheck = piExtensionTypecheck "aarch64-darwin";
+          pi-extensions = piExtensions "aarch64-darwin";
           codex-system-crypto = codexSystemCryptoCheck "aarch64-darwin";
 
           atuin-darwin =
