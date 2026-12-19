@@ -70,7 +70,7 @@
 +				const record = (verdict: string, reason: string) => this.recordDecision?.({ sessionId: params.sessionId, toolCallId: callId, kind: params.toolCall?.kind, verdict, reason, audit });
 +				const reject = (reason: string): AcpRequestPermissionResult => {
 +					record("deny", reason);
-+					uiCtx.ui.notify?.(`Pi denied ${callId}: ${reason}`, "warning");
++					uiCtx.ui.notify?.(reason, "warning");
 +					const option = params.options.find(opt => opt.kind === "reject_once" && unique(opt.optionId));
 +					const reply: AcpRequestPermissionResult = option
 +						? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } };
@@ -158,7 +158,7 @@
 +				const id = params.toolCall?.toolCallId;
 +				if (reason && id && ledger?.activePump === pump && !pump.relayedCalls?.has(id)) {
 +					(pump.classifierDeclines ??= new Map()).set(id, reason);
-+					pump.permissionDeclined = `Pi denied ${id}: ${reason}`;
++					pump.permissionDeclined = reason;
 +					return result;
 +				}
 @@ -4020,1 +4030,20 @@

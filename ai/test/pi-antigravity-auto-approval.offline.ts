@@ -19,10 +19,10 @@ const standardOptions = [
 
 test("file permissions await a bound classifier reply before opening a dialog", async () => {
   const path = "/workspace/scripts/check-repo-rules.nu"
-  const calls = []
+  const calls: [string, any][] = []
   let prompts = 0
   const broker = new AgyTurnMirrorBroker({
-    emit(name, request) {
+    emit(name: string, request: any) {
       calls.push([name, request.input])
       request.respond(
         Promise.resolve({
@@ -67,8 +67,8 @@ test("file permissions await a bound classifier reply before opening a dialog", 
       result.outcome.optionId,
       kind === "read" ? "opt-allow-once" : "opt-reject-once",
     )
-    assert.equal(calls.at(-1)[0], "pi:acp-shell-approval.v1")
-    assert.equal(calls.at(-1)[1].file.locations[0].path, path)
+    assert.equal(calls.at(-1)?.[0], "pi:acp-shell-approval.v1")
+    assert.equal(calls.at(-1)?.[1].file.locations[0].path, path)
   }
   assert.equal(prompts, 0)
 })
@@ -83,7 +83,7 @@ test("native run_workflow resolves the actual ACP permission without opening sel
     }
     const optionId = verdict === "allow" ? "opt-allow-once" : "opt-reject-once"
     const broker = new AgyTurnMirrorBroker({
-      emit(name, request) {
+      emit(name: string, request: any) {
         assert.equal(name, "pi:acp-shell-approval.v1")
         assert.deepEqual(request.input.native, toolCall)
         request.respond(
@@ -109,7 +109,13 @@ test("native run_workflow resolves the actual ACP permission without opening sel
   }
 })
 
-const shellParams = (command, overrides = {}) => ({
+const shellParams = (
+  command: string,
+  overrides: {
+    readonly toolCall?: Record<string, unknown>
+    readonly options?: readonly Record<string, unknown>[]
+  } = {},
+) => ({
   sessionId: "agy-session-1",
   toolCall: {
     toolCallId: "agy-call-1",
@@ -149,7 +155,7 @@ test("Auto rejection returns reject_once and relays feedback once without retryi
       announcedMirrorCallIds: new Set(),
     }
     const broker = new AgyTurnMirrorBroker({
-      emit(_, request) {
+      emit(_: string, request: any) {
         request.respond(
           Promise.resolve(
             manual
@@ -171,10 +177,14 @@ test("Auto rejection returns reject_once and relays feedback once without retryi
     broker.setFallbackUiContext({
       hasUI: true,
       cwd: "/workspace",
-      ui: { select: async (_, labels) => labels[2] },
+      ui: { select: async (_: string, labels: string[]) => labels[2] },
     })
-    const prompts = []
-    const writer = {
+    const prompts: any[] = []
+    const writer: {
+      message: { content: { type: string; text: string }[] }
+      isTerminated?: boolean
+      fail(): void
+    } = {
       message: { content: [] },
       fail() {
         this.isTerminated = true
@@ -193,7 +203,7 @@ test("Auto rejection returns reject_once and relays feedback once without retryi
         promptSeq: 1,
         response: { stopReason: "end_turn" },
       }),
-      startTrackedSessionPrompt(_, __, payload) {
+      startTrackedSessionPrompt(_: unknown, __: unknown, payload: unknown) {
         prompts.push(payload)
         writer.isTerminated = true
       },
@@ -244,12 +254,12 @@ test("unavailable or invalid decisions reject without a permission dialog", asyn
     undefined,
     { emit() {} },
     {
-      emit(_, request) {
+      emit(_: string, request: any) {
         request.respond(Promise.reject(new Error("offline")))
       },
     },
     {
-      emit(_, request) {
+      emit(_: string, request: any) {
         request.respond(
           Promise.resolve({
             verdict: "allow",
@@ -288,12 +298,12 @@ test("unavailable or invalid decisions reject without a permission dialog", asyn
 })
 
 test("Pi Auto returns one-time decisions and fails closed on uncertainty or warnings", async () => {
-  const received = []
+  const received: any[] = []
   let selectCalls = 0
-  const records = []
-  const notices = []
+  const records: any[] = []
+  const notices: string[] = []
   const events = {
-    emit(name, payload) {
+    emit(name: string, payload: any) {
       if (name !== "pi:acp-shell-approval.v1") return
       received.push(payload)
       const cmd = payload.input?.command
@@ -330,13 +340,15 @@ test("Pi Auto returns one-time decisions and fails closed on uncertainty or warn
       )
     },
   }
-  const broker = new AgyTurnMirrorBroker(events, entry => records.push(entry))
+  const broker = new AgyTurnMirrorBroker(events, (entry: any) =>
+    records.push(entry),
+  )
   broker.setFallbackUiContext({
     hasUI: true,
     cwd: "/Users/example/project",
     ui: {
-      notify: text => notices.push(text),
-      select: async (_title, labels) => {
+      notify: (text: string) => notices.push(text),
+      select: async (_title: string, labels: string[]) => {
         selectCalls++
         return labels[0]
       },
@@ -363,7 +375,7 @@ test("Pi Auto returns one-time decisions and fails closed on uncertainty or warn
   })
   assert.equal(selectCalls, 0)
 
-  assert.match(notices[0] ?? "", /Blocked secret read/)
+  assert.equal(notices[0], "Blocked secret read.")
   assert.deepEqual(
     records.map(r => r.verdict),
     ["allow", "deny"],
@@ -401,7 +413,7 @@ test("Pi Auto returns one-time decisions and fails closed on uncertainty or warn
 
 test("Mirrored tool failure surfaces the classifier verdict instead of generic AGY denial text", async () => {
   const broker = new AgyTurnMirrorBroker({
-    emit(_, request) {
+    emit(_: string, request: any) {
       request.respond(
         Promise.resolve({
           verdict: "deny",
@@ -452,7 +464,8 @@ test("Mirrored tool failure surfaces the classifier verdict instead of generic A
   })
   await assert.rejects(
     pending,
-    err => err instanceof Error && err.message === "Blocked secret read.",
+    (err: unknown) =>
+      err instanceof Error && err.message === "Blocked secret read.",
   )
 })
 
@@ -527,7 +540,7 @@ test("TurnCoordinator resets consecutive declineRelays after an allowed tool per
       "\nreturn Controller",
   )(() => false)
   const broker = new AgyTurnMirrorBroker({
-    emit(_, request) {
+    emit(_: string, request: any) {
       const cmd = request.input?.command
       request.respond(
         Promise.resolve(
@@ -561,8 +574,12 @@ test("TurnCoordinator resets consecutive declineRelays after an allowed tool per
     agySessionId: "agy-session-1",
     announcedMirrorCallIds: new Set(),
   }
-  const prompts = []
-  const writer = {
+  const prompts: any[] = []
+  const writer: {
+    message: { content: unknown[] }
+    isTerminated?: boolean
+    fail(): void
+  } = {
     message: { content: [] },
     fail() {
       this.isTerminated = true
@@ -581,7 +598,7 @@ test("TurnCoordinator resets consecutive declineRelays after an allowed tool per
       promptSeq: 1,
       response: { stopReason: "end_turn" },
     }),
-    startTrackedSessionPrompt(_, __, payload) {
+    startTrackedSessionPrompt(_: unknown, __: unknown, payload: unknown) {
       prompts.push(payload)
       writer.isTerminated = true
     },
