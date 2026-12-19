@@ -5,6 +5,7 @@ import { registryListingResult } from "./listing.ts"
 import {
   boundedRegistryRequestPreview,
   registryListText,
+  registryOverviewText,
   registryRequestDetailText,
   registryWidgetLines,
   requestDeliveryStatus,
@@ -99,6 +100,33 @@ const snapshot: RegistrySnapshot = {
     },
   ],
 }
+
+test("the complete overview separates live sessions from reachable requests", () => {
+  const request = snapshot.requests[0]
+  assert.ok(request)
+  const overview = registryOverviewText(
+    {
+      ...snapshot,
+      requests: [
+        request,
+        { ...request, id: "stale-target", targetLeaseId: "old-lease" },
+        { ...request, id: "no-manager-lease", role: "manager" },
+      ],
+    },
+    "agent-a",
+    60_001,
+  )
+  const [overviewRows, withoutRecipient] = overview.split(
+    "Queued requests with no live recipient:",
+  )
+  assert.match(
+    overviewRows ?? "",
+    /Live sessions without an active receiving role:\n◦ example PR reviewer/u,
+  )
+  assert.match(withoutRecipient ?? "", /stale-target/u)
+  assert.match(withoutRecipient ?? "", /no-manager-lease/u)
+  assert.doesNotMatch(withoutRecipient ?? "", /request-12345678/u)
+})
 
 test("project scoping excludes unrelated agents, leases, and requests", () => {
   const scoped = registrySnapshotForProject(snapshot, "/Users/example/.config")

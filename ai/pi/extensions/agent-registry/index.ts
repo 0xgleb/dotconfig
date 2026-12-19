@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import {
+  TARGETED_RECEIPT_CAPABILITY,
+  TARGETED_RECEIPT_VERSION,
+} from "./bridge-workers.ts"
+import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent"
@@ -47,7 +51,7 @@ import { sessionTokenUsage } from "./usage.ts"
 import { registryStateRoot } from "./paths.ts"
 import {
   boundedRegistryRequestPreview,
-  registryListText,
+  registryOverviewText,
   registryRequestDetailText,
   requestDeliveryStatus,
   requestNotificationDetails,
@@ -185,7 +189,12 @@ const receiptDetails = (
 }
 
 const registryExtension: (pi: ExtensionAPI) => void = pi => {
-  registerRuntimeVersion(pi, "agent-registry", "2026.09.15.4")
+  registerRuntimeVersion(pi, "agent-registry", "2026.12.10.1")
+  registerRuntimeVersion(
+    pi,
+    TARGETED_RECEIPT_CAPABILITY,
+    TARGETED_RECEIPT_VERSION,
+  )
   pi.registerMessageRenderer(MESSAGE_TYPE, (message, options, theme) => {
     const details = receiptDetails(message.details)
     if (!details)
@@ -713,6 +722,8 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
               candidate =>
                 candidate.project === lease.project &&
                 candidate.role === lease.role &&
+                (candidate.targetLeaseId === undefined ||
+                  candidate.targetLeaseId === lease.id) &&
                 candidate.status === "queued" &&
                 !notifiedRequests.has(candidate.id),
             )
@@ -732,6 +743,8 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
             { deliverAs: "followUp" },
           )
           for (const request of requests) {
+            if (request.targetLeaseId !== undefined && request.id !== newest.id)
+              continue
             await run(
               store
                 .receiveRequest({
@@ -812,7 +825,7 @@ const registryExtension: (pi: ExtensionAPI) => void = pi => {
     const snapshot = await run(store.snapshot(now))
     pi.sendMessage({
       customType: MESSAGE_TYPE,
-      content: registryListText(snapshot, identity(ctx).id, now),
+      content: registryOverviewText(snapshot, identity(ctx).id, now),
       display: true,
     })
   }
