@@ -16,7 +16,22 @@ export interface RegisterContent {
   linewise: boolean
 }
 
-const registers: Map<string, RegisterContent> = new Map()
+const REGISTERS_SYMBOL = Symbol.for("pi-vim.registers.v1")
+
+type GlobalWithRegisters = typeof globalThis & {
+  [REGISTERS_SYMBOL]?: Map<string, RegisterContent>
+}
+
+const registersStore = (): Map<string, RegisterContent> => {
+  const host = globalThis as GlobalWithRegisters
+  const existing = host[REGISTERS_SYMBOL]
+  if (existing instanceof Map) return existing
+  const created = new Map<string, RegisterContent>()
+  host[REGISTERS_SYMBOL] = created
+  return created
+}
+
+const registers: Map<string, RegisterContent> = registersStore()
 
 /**
  * Check if a register name is valid.
