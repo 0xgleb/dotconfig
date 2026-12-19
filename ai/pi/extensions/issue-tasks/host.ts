@@ -5,6 +5,7 @@ import type { TaskStore, TaskStoreError } from "./store.ts"
 import { registerTaskContinuation } from "./continuation.ts"
 import { acquireTaskHud, TaskHudError } from "./hud-controller.ts"
 import { TaskHostError } from "./tool.ts"
+import { pickupScope } from "./intake.ts"
 
 export interface NativeTaskHostOptions extends Omit<
   NativeTaskToolOptions,
@@ -73,6 +74,7 @@ export const registerNativeTaskHost = (
           if (prepareDatabase !== undefined) yield* prepareDatabase
           const tool = yield* acquireNativeTaskTool({
             ...nativeOptions,
+            eligibility: () => pickupScope(ctx.sessionManager.getBranch()),
             cwd: ctx.cwd,
             bindStore: store => {
               lifetime.store = store
