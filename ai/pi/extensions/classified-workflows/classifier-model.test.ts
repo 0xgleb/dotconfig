@@ -36,6 +36,18 @@ test("classifier candidate selection retains the SDK session model and supports 
   )
   const resolve: unknown = install(tierCandidates, () => undefined)
   assert.ok(typeof resolve === "function")
+  const agy = {
+    cwd: "/project",
+    model: { provider: "antigravity", id: "gemini-4-carbon" },
+  }
+  const previousLauncher = install(
+    tierCandidates,
+    () => "google-ai-ultra/gemini-4-neon",
+  )
+  assert.deepEqual(previousLauncher(agy), ["antigravity/gemini-4-neon"])
+  assert.deepEqual(Reflect.apply(resolve, undefined, [agy]), [
+    "antigravity/gemini-4-neon",
+  ])
   const seed = getModels("openai")[0]
   assert.ok(seed, "configured SDK must provide its built-in model catalog")
   const model = { ...seed, id: "distinct-session-model-fixture" }
@@ -59,7 +71,10 @@ test("classifier candidate selection retains the SDK session model and supports 
 test("each classifier attempt runs on its own tier candidate", () => {
   const start = source.indexOf("const candidates = classifierCandidates(ctx)")
   assert.notEqual(start, -1, "classify must resolve tier candidates")
-  const body = source.slice(start, start + 1600)
+  const body = source.slice(
+    start,
+    source.indexOf("async function evaluateGoal(", start),
+  )
   assert.match(body, /attempt < attempts/)
   assert.match(
     body,

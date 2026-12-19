@@ -191,8 +191,8 @@ def live-safe-pi-resume [
 # Launch Pi with its configured thinking and classified workflows. Pass `--claude` for
 # Claude Code's high-effort Auto Mode, or `--dispatcher` for a Pi session on the
 # local Ollama model that loops the shared dispatcher skill (ollama serve is
-# started on demand). All modes resume the current project by default when a
-# session exists; `--new` forces a fresh session.
+# started on demand). `--agy` selects Antigravity without changing Pi session selection.
+# `--new` starts fresh.
 export def --wrapped clanker [...args: string] {
   let claude_dir = $"($env.HOME)/.claude/projects/(claude-project-dirname $env.PWD)"
   let pi_dir = $"($env.HOME)/.pi/agent/sessions/(pi-project-dirname $env.PWD)"

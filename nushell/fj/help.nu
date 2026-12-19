@@ -17,6 +17,8 @@ const command_help = {
     fj clanker \"refactor the router\"   resume, then send an initial prompt
     fj clanker --new                   force a fresh Pi session
     fj clanker --session <id>          select a specific Pi session
+    fj clanker --agy                   resume Pi with Antigravity and Neon classification
+    fj clanker --agy --model antigravity/gemini-4-carbon    change foreground model only
     fj clanker --claude                launch Claude Code instead
     fj clanker --dispatcher            Pi on the local Ollama model, looping the dispatcher skill
   Any other args pass straight through to the selected agent."

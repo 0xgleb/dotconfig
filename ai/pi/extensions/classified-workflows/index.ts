@@ -262,6 +262,8 @@ const sessionClassifierModel = (
 const classifierCandidates = (
   ctx: Pick<ExtensionContext, "cwd" | "model">,
 ): string[] => {
+  if (ctx.model?.provider === "antigravity")
+    return ["antigravity/gemini-4-neon"]
   const override = classifierModelOverride()
   const sessionModel = sessionClassifierModel(ctx)
   const candidates = tierCandidates("mid", {
@@ -375,6 +377,20 @@ async function runPi(
       stopReason: "aborted",
       errorMessage: "Child process cancelled before launch.",
     }
+  if (
+    args.includes("--no-tools") &&
+    args[args.indexOf("--model") + 1] === "antigravity/gemini-4-neon"
+  ) {
+    const { runAgyDecision } = await import("./agy-decision.ts")
+    const { reviewerFor } = await import("./approval-reviewer.ts")
+    return runAgyDecision(
+      args,
+      signal ?? new AbortController().signal,
+      args[args.indexOf("--system-prompt") + 1] === CLASSIFIER_SYSTEM_PROMPT
+        ? reviewerFor(runPi).review
+        : undefined,
+    )
+  }
   return new Promise(resolve => {
     const invocation = piInvocation(args)
     const env = {
@@ -758,6 +774,13 @@ const classify = async (
       }
 
       if (signal?.aborted) break
+      if (
+        candidates[0] === "antigravity/gemini-4-neon" &&
+        !/timed out|timeout|transient unavailable|ACP request failed|incomplete (Neon response|reviewer decision)/i.test(
+          lastClassifierFailure,
+        )
+      )
+        break
       if (attempt + 1 < attempts) {
         try {
           await classifierBackoff(attempt, signal)
@@ -1070,6 +1093,10 @@ const classifiedWorkflows = (pi: ExtensionAPI): void => {
   const activeForegroundWorkflowControllers = new Set<AbortController>()
   let detachableForegroundWorkflow: DetachableForegroundWorkflow | undefined
   registerWorkManager(pi)
+  pi.on("session_shutdown", async () => {
+    const { closeReviewer } = await import("./approval-reviewer.ts")
+    await closeReviewer(runPi)
+  })
 
   const audit = decisionAudit()
   const auditHash = (value: string) =>
