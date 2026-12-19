@@ -811,6 +811,22 @@ const usageGovernor = (pi: ExtensionAPI): void => {
         if (pi.getThinkingLevel() !== thinking) {
           pi.setThinkingLevel(thinking)
         }
+      } else if (
+        preferredModel &&
+        ctx.model &&
+        preferredModel.provider === ctx.model.provider &&
+        preferredModel.id === ctx.model.id
+      ) {
+        const thinking =
+          preferredModel.thinking ?? (isNeon ? "medium" : undefined)
+        if (thinking) {
+          if (!preferredModel.thinking) {
+            preferredModel = { ...preferredModel, thinking }
+          }
+          if (pi.getThinkingLevel() !== thinking) {
+            pi.setThinkingLevel(thinking)
+          }
+        }
       }
     }
 
